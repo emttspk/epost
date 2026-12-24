@@ -45,9 +45,7 @@ import { isExpectedMoPrintTarget } from "./mo/print-target";
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const monitoringUrl =
   import.meta.env.VITE_MONITOR_URL?.replace(/\/$/, "") ?? "";
-const adminUrl =
-  import.meta.env.VITE_ADMIN_URL ??
-  "https://getfreeseeds-admin-staging.get-free-seeds.workers.dev/";
+const adminUrl = import.meta.env.VITE_ADMIN_URL?.trim() ?? "";
 const sampleHeaders = [
   "Order ID",
   "Name",
@@ -227,7 +225,7 @@ function currentPaperPreset() {
 }
 
 function nav() {
-  return `<header class="topbar"><a class="brand" href="#upload" data-view="upload"><span class="brand-mark">GS</span><span><b>Garden Shop</b><small>LABEL STUDIO / INTERNAL</small></span></a><a class="admin-return" id="backToAdmin" href="${esc(adminUrl)}" rel="noopener noreferrer">← Back to Admin</a><nav aria-label="Main navigation">${[
+  return `<header class="topbar"><a class="brand" href="#upload" data-view="upload"><span class="brand-mark">eP</span><span><b>ePost.pk</b><small>LABELS · MONEY ORDERS</small></span></a>${adminUrl ? `<a class="admin-return" id="backToAdmin" href="${esc(adminUrl)}" rel="noopener noreferrer">← Back to Admin</a>` : ""}<nav aria-label="Main navigation">${[
     ["upload", "Import"],
     ["review", "Review"],
     ["preview", "Sheet preview"],
@@ -443,7 +441,7 @@ function renderPrint() {
     ${excluded.length ? `<p class="mapping-warning" role="alert">${excluded.length} selected label${excluded.length === 1 ? "" : "s"} will be excluded from output until corrected or deselected.</p>` : ""}${blocked ? `<p class="mapping-warning" role="alert">Label ${blockedItem!.index + 1}: ${esc(blockedReason ?? "Resolve this record in Review before printing.")}</p>` : ""}
     <label>Start at position<select id="printStart">${Array.from({ length: 18 }, (_, i) => `<option value="${i + 1}" ${startPosition === i + 1 ? "selected" : ""}>Label ${i + 1}</option>`).join("")}</select></label>
     <label>Number of labels<input id="countLimit" type="number" min="0" max="${chosen.length}" value="${countValue}" aria-describedby="countHelp"></label><small id="countHelp">Set to ${chosen.length} to print the full valid selection.</small>
-    <label class="confirm-print"><input id="colorAccent" type="checkbox" ${colorAccent ? "checked" : ""}> Use the Garden Shop green accent (color printer)</label>
+    <label class="confirm-print"><input id="colorAccent" type="checkbox" ${colorAccent ? "checked" : ""}> Use the green accent (color printer)</label>
     <div class="print-actions"><button class="button primary" id="printNow" ${blocked ? "disabled" : ""}>Print ${chosen.length} labels</button><button class="button secondary" id="savePdf" ${blocked ? "disabled" : ""}>Download PDF</button><button class="button ghost" id="printOne" ${activeLabel < 0 || !rows[activeLabel] || printBlocker(rows[activeLabel]) ? "disabled" : ""}>Print individual</button></div>
     <label class="confirm-print"><input id="confirmPrinted" type="checkbox"> I confirm the print job completed on the printer.</label></div>
     <div class="print-notice"><b>Print requests are not print proof.</b><p>Browser print is logged as a request. Only the separate confirmation above records staff-confirmed completion; neither signal comes from printer telemetry.</p><p>Check one test sheet with a ruler before using pre-cut stock. Physical dimensions depend on printer and driver.</p></div></section><p class="status-line" role="status">${esc(statusMessage)}</p>`;
@@ -543,7 +541,7 @@ function reloadMoLayout(): void {
 function resetMoLayoutSession(): void {
   try {
     moLayout = resetMoLayout(window.localStorage);
-    moLayoutStatus = "Layout reset to the reusable blank MO-51 default.";
+    moLayoutStatus = "Layout reset to the reusable blank Money Orders default.";
     moLayoutError = "";
     moSelectedLayoutFieldId = undefined;
     moPendingLayoutSource = undefined;
@@ -986,7 +984,7 @@ function renderMoCleanPreview(editor: HTMLElement): void {
     const frame = preview.querySelector<HTMLIFrameElement>("#moFinalPreview");
     if (frame) {
       frame.srcdoc = sourceFrames[moCleanPreviewFace]?.srcdoc ?? "";
-      frame.title = `MO-51 final ${moCleanPreviewFace} sheet preview`;
+      frame.title = `Money Orders final ${moCleanPreviewFace} sheet preview`;
     }
   });
   toolbar.append(faceLabel);
@@ -1016,7 +1014,7 @@ function renderMoCleanPreview(editor: HTMLElement): void {
   stage.id = "moFinalPreviewStage";
   const frame = document.createElement("iframe");
   frame.id = "moFinalPreview";
-  frame.title = `MO-51 final ${moCleanPreviewFace} sheet preview`;
+  frame.title = `Money Orders final ${moCleanPreviewFace} sheet preview`;
   frame.setAttribute("sandbox", "allow-same-origin");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.srcdoc = sourceFrames[moCleanPreviewFace]?.srcdoc ?? "";
@@ -1347,7 +1345,7 @@ async function runMoLayoutOutput(printAfterBuild: boolean): Promise<void> {
     return;
   }
   if (!moLayout.fields.length) {
-    moLayoutError = "Drag at least one source field onto the MO-51 artwork before batch output.";
+    moLayoutError = "Drag at least one source field onto the money-order artwork before batch output.";
     render();
     return;
   }
@@ -1518,7 +1516,7 @@ function render() {
               : view === "mo"
                 ? renderMo()
                 : renderAdmin();
-  app.innerHTML = `${nav()}<main class="main">${body}</main><footer class="app-footer"><span>GARDEN SHOP LABEL PRINTER <i>·</i> TEMPLATE ${TEMPLATE_VERSION}</span><span>INDEPENDENT TOOL / NO ORDER SYSTEM CONNECTION</span></footer>`;
+  app.innerHTML = `${nav()}<main class="main">${body}</main><footer class="app-footer"><span>EPOST.PK · LABELS &amp; MONEY ORDERS <i>·</i> TEMPLATE ${TEMPLATE_VERSION}</span><span>INDEPENDENT TOOL / NO ORDER SYSTEM CONNECTION</span></footer>`;
   if (["review", "preview", "print"].includes(view))
     app.querySelector(".main")?.insertAdjacentHTML("afterbegin", `<p class="reference-scope-notice" role="note">${esc(LABEL_REFERENCE_NOTICE)}</p>`);
   if (view === "print" && countLimit === 0) {
@@ -1815,7 +1813,7 @@ function openPrintPopup(items: Array<{ row: Order; index: number }>, position: n
   ).join("");
   popup.document.open();
   const screenMargin = preset.id === "CUSTOM" ? "0" : "12mm";
-  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Garden Shop labels</title><link rel="stylesheet" href="/label.css"><style>@page{size:${preset.widthMm}mm ${preset.heightMm}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;width:${preset.widthMm}mm;height:${preset.heightMm}mm;background:#fff}.print-sheet{width:${preset.widthMm}mm;height:${preset.heightMm}mm;padding:${preset.rowStartsMm[0]}mm ${preset.columnStartsMm[0]}mm;display:grid;grid-template-columns:repeat(${preset.columns},${preset.labelWidthMm}mm);grid-template-rows:repeat(${preset.rows},${preset.labelHeightMm}mm);column-gap:${preset.columnGapMm}mm;row-gap:${preset.rowGapMm}mm;overflow:hidden}.page-break{break-after:page}.empty-label{width:${preset.labelWidthMm}mm;height:${preset.labelHeightMm}mm}@media screen{body{width:${preset.widthMm}mm;margin:${screenMargin} auto}}</style></head><body>${sheets}</body></html>`);
+  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>ePost.pk labels</title><link rel="stylesheet" href="/label.css"><style>@page{size:${preset.widthMm}mm ${preset.heightMm}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;width:${preset.widthMm}mm;height:${preset.heightMm}mm;background:#fff}.print-sheet{width:${preset.widthMm}mm;height:${preset.heightMm}mm;padding:${preset.rowStartsMm[0]}mm ${preset.columnStartsMm[0]}mm;display:grid;grid-template-columns:repeat(${preset.columns},${preset.labelWidthMm}mm);grid-template-rows:repeat(${preset.rows},${preset.labelHeightMm}mm);column-gap:${preset.columnGapMm}mm;row-gap:${preset.rowGapMm}mm;overflow:hidden}.page-break{break-after:page}.empty-label{width:${preset.labelWidthMm}mm;height:${preset.labelHeightMm}mm}@media screen{body{width:${preset.widthMm}mm;margin:${screenMargin} auto}}</style></head><body>${sheets}</body></html>`);
   popup.addEventListener("load", async () => {
     await Promise.all(
       [...popup.document.querySelectorAll<HTMLCanvasElement>("canvas[data-barcode]")].map(async (canvas) => {
@@ -2946,7 +2944,7 @@ function editOrder(index: number) {
   const fields: Array<[keyof Order, string]> = [
     ["serial", "Sr. no"],
     ["orderId", "Order ID"],
-    ["orderDate", "MO-51 Month Stamp (DD-MM-YY)"],
+    ["orderDate", "Month Stamp (DD-MM-YY)"],
     ["name", "Receiver name"],
     ["email", "Email"],
     ["phone", "Contact number (text)"],

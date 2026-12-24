@@ -487,7 +487,7 @@ try {
   const quote = (value) => `"${String(value).replaceAll('"', '""')}"`;
   let labelResult;
   if (group === "all" || group === "label") {
-  assert.equal(await page.locator("#backToAdmin").getAttribute("href"), "https://getfreeseeds-admin-staging.get-free-seeds.workers.dev/");
+  assert.equal(await page.locator("#backToAdmin").count(), 0, "no admin link unless VITE_ADMIN_URL is configured (ePost isolation)");
   await page.locator("#workbook").setInputFiles({ name: "synthetic-import.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(syntheticXlsx()) });
   await page.locator("#applyMapping").waitFor().catch(async (error) => { throw new Error(`${error.message}\nWorkbook mapping page: ${await page.locator("body").innerText()}`); });
   await page.locator("#applyMapping").click();

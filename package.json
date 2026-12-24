@@ -1,11 +1,13 @@
 {
-  "name": "garden-shop-label-printer",
+  "name": "epost-app",
+  "description": "ePost.pk independent browser-based Labels and Money Orders preparation workspace (private development build).",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "test:browser": "node tests/browser-smoke.mjs",
     "test:label-geometry": "node tests/label-geometry-audit.mjs",

@@ -1,0 +1,16 @@
+{
+  "brand": {"name": "ePost.pk", "positioning": "Independent software for businesses using Pakistan Post"},
+  "colors": {
+    "forest950": "#062E23", "forest900": "#083A2C", "forest800": "#0D4E38", "forest700": "#12623E",
+    "gold": "#FFC646", "goldBorder": "#EDAC2D", "ivory": "#FAF7F1", "paper": "#FFFDF8",
+    "ink": "#142219", "muted": "#48534C", "line": "#D9DCD3", "mint": "#DFF0DF",
+    "amber": "#FFF4DF", "red": "#F9E3E2", "blue": "#E2F0F9",
+    "receivedFill": "#DCEFDC", "receivedText": "#185533", "pendingFill": "#FFE9B7",
+    "pendingText": "#725016", "transitFill": "#DCEEF9", "transitText": "#165887",
+    "returnedFill": "#F9D9D8", "returnedText": "#A52E2D"
+  },
+  "typography": {"display": "Georgia, Times New Roman, serif", "body": "Arial, Helvetica Neue, sans-serif", "headlineDesktop": "42-68px", "headlineMobile": "38-57px", "bodyDesktop": "16-22px", "bodyMobile": "15-17px", "navigation": "15px", "table": "13px"},
+  "layout": {"contentMaxWidth": 1480,"headerDesktopHeight":74,"heroDesktopColumns":"39% / 61%","heroMinimumHeight":510,"desktopServicesColumns":4,"mobileServicesColumns":2,"cardRadius":15,"dashboardFrameRadius":21,"desktopGutter":24,"mobileGutter":14,"mobileBreakpoint":760,"tabletBreakpoint":1100,"spacingScale":[4,8,12,16,20,24,32,40,48,64]},
+  "serviceOrder":["Tracking","Complaints","Labels","Money Orders"],
+  "icons": {"tracking":"MapPin","complaints":"MessageSquareMore","labels":"Printer","moneyOrders":"Coins","shipments":"Package","dashboard":"House","payments":"Coins","settings":"Settings","moneyOrderNav":"FileText"}
+}

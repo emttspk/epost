@@ -34,7 +34,7 @@ export type AuditEvent = {
 export const FIELDS: Array<{ key: keyof ImportMapping; label: string; aliases: string[]; required: boolean }> = [
   { key: "serial", label: "Sr. no", aliases: ["Sr. no", "Sr no", "Serial no", "S.no"], required: false },
   { key: "orderId", label: "Order ID", aliases: ["Order ID", "Order Number", "Order No", "Order Reference/ID"], required: true },
-  { key: "orderDate", label: "Order Date / MO-51 Month Stamp", aliases: ["Order Date"], required: false },
+  { key: "orderDate", label: "Order Date / Month Stamp", aliases: ["Order Date"], required: false },
   { key: "name", label: "Name", aliases: ["Name", "Customer Name", "Consignee Name"], required: true },
   { key: "email", label: "consigneeEmail", aliases: ["consigneeEmail", "Email", "Email Address"], required: false },
   { key: "phone", label: "Cell #", aliases: ["Cell #", "Cell", "Phone", "Contact Number", "Mobile"], required: true },

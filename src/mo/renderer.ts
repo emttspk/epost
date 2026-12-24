@@ -218,7 +218,7 @@ function localDocument(
     .mo-draft-marker{position:absolute;z-index:20;top:1mm;right:1mm;border:0.3mm solid #a71923;background:#fff;color:#a71923;padding:0.5mm 1mm;font:7px Arial,sans-serif;white-space:nowrap}
     .mo-layout-field{z-index:10;box-sizing:border-box;color:#000;background:transparent;border:0}.mo-layout-field[data-mo-layout-missing]{color:#a71923;background:#fff5f5;border:.2mm solid #a71923;font:7px Arial,sans-serif}
   `;
-  return `<!doctype html><html lang="ur" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MO-51 ${face} preview</title><style>${pageCss}</style></head><body><div class="mo-sheet" data-mo-face="${face}" data-mo-rotation="${rotation}" style="display:flex;width:297mm;height:210mm;direction:ltr">${half(slots.left, "left")}${half(slots.right, "right")}</div></body></html>`;
+  return `<!doctype html><html lang="ur" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Money Orders ${face} preview</title><style>${pageCss}</style></head><body><div class="mo-sheet" data-mo-face="${face}" data-mo-rotation="${rotation}" style="display:flex;width:297mm;height:210mm;direction:ltr">${half(slots.left, "left")}${half(slots.right, "right")}</div></body></html>`;
 }
 
 /** Render two isolated preview documents from the uploaded blank form. No source row fields are injected. */
@@ -697,7 +697,7 @@ export async function validateMoBatchLayout(
     for (const face of faces) {
       if (signal?.aborted) throw new Error("MO_LAYOUT_BATCH_VALIDATION_CANCELLED");
       const frame = document.createElement("iframe");
-      frame.title = `Temporary MO-51 ${face} validation`;
+      frame.title = `Temporary Money Orders ${face} validation`;
       frame.setAttribute("sandbox", "allow-same-origin");
       frame.setAttribute("aria-hidden", "true");
       frame.tabIndex = -1;

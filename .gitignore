@@ -1,18 +1,33 @@
+# dependencies and build output
 node_modules/
 dist/
+coverage/
+.vite/
+
+# local Cloudflare / environment state and secrets
 .wrangler/
+.dev.vars
+.dev.vars.*
 .env
 .env.*
 !.env.example
-coverage/
-test-evidence/*.pdf
-# Test-run snapshots are generated from synthetic fixtures and retained locally.
-test-evidence/lp057-*/
-test-evidence/label-output-synthetic.png
-test-evidence/label-preview-custom-500.png
-test-evidence/lp051-mo-*.png
-test-evidence/mo51-*.png
-test-evidence/pdf-custom-500-first-page.png
-test-evidence/prefix-layout-samples.png
-test-evidence/prefixes-image-print.png
-test-evidence/prefixes-pdf-page.png
+*.pem
+*.key
+
+# test output (keep the workspace outside the repo; these are guards)
+.test-output/
+playwright-report/
+test-results/
+test-evidence/*
+!test-evidence/approved-label-layout.png
+
+# customer/operational data exports must never be committed
+*.xlsx
+*.xls
+*.csv
+*.pdf
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

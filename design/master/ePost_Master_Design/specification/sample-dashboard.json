@@ -1,0 +1,13 @@
+{
+  "illustrative": true,
+  "note": "Synthetic portfolio metrics and four representative example rows. The four rows do not sum to the entire portfolio. Not real postal data.",
+  "metrics": {"shipments":248,"paymentsReceivedPkr":82450,"moneyOrdersPendingPkr":31200,"needsFollowUp":12,"returnedValuePkr":850},
+  "shipments":[
+    {"articleReference":"VPL-DEMO-01","ageDays":3,"shipmentStatus":"DELIVERED","paymentStatus":"RECEIVED","amountPkr":550},
+    {"articleReference":"VPP-DEMO-02","ageDays":9,"shipmentStatus":"IN_TRANSIT","paymentStatus":"PENDING","amountPkr":1250},
+    {"articleReference":"VPL-DEMO-03","ageDays":15,"shipmentStatus":"RETURNED","paymentStatus":"RETURNED","amountPkr":850},
+    {"articleReference":"RL-DEMO-04","ageDays":5,"shipmentStatus":"DELIVERED","paymentStatus":"PENDING","amountPkr":2400}
+  ],
+  "aging":{"exampleThresholdDays":15,"isOfficialDeliveryDeadline":false},
+  "complaints":{"draftsForReview":1}
+}

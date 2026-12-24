@@ -1,0 +1,349 @@
+[
+  {
+    "file": "README.md",
+    "bytes": 1096,
+    "sha256": "06ef954a4bcd503b7a83491674b32d43dfac7d7f43d08575457c79459e1fad1d"
+  },
+  {
+    "file": "assets/brand/epost-logo.png",
+    "bytes": 449706,
+    "sha256": "a0c24464a3c876135a5e2dd52224b93ef05b10dd7ca4d419d01f0829bf580e8a",
+    "width": 2172,
+    "height": 724,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/hero/dispatch-workspace.png",
+    "bytes": 2444839,
+    "sha256": "5171981dc9bbb99b56bcb10788d1ff434022284b43bab061fcff459823655fdf",
+    "width": 1536,
+    "height": 1024,
+    "mode": "RGB"
+  },
+  {
+    "file": "assets/icons/arrow-right-green.png",
+    "bytes": 842,
+    "sha256": "1295bc7771828983a866ffb6bc7b51fd302bcab1020fd6ce30c7c8a9648a779e",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/arrow-right-white.png",
+    "bytes": 761,
+    "sha256": "62be6cf1b8eeddb2450cff86f7a77bccaa8052d719aa76b9f16854316805ef4b",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/check-green.png",
+    "bytes": 923,
+    "sha256": "444ed09da241dcda160bf6bdb9eef232d1dcf60a0779e09365cab73e8f1b6d6d",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/check-white.png",
+    "bytes": 823,
+    "sha256": "3332d4d31f7ef44cd4e0b9d5f2fe16f221fe070609733a66bcf30b159806b74b",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/chevron-down-green.png",
+    "bytes": 854,
+    "sha256": "44e51447a45ec64be854e95f5dd4cf0b7e2ec888d6fec6bf1f16691e93803d05",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/chevron-down-white.png",
+    "bytes": 753,
+    "sha256": "5af97bd221ae8399c8cae4778dfcadc1b7fbc60f1e6dbd14179e67ee868505de",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/clock-amber.png",
+    "bytes": 3517,
+    "sha256": "26d1950e8b8cb4f9761d8d874bbdca1692c896295025222478bf2e2740643240",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/clock-green.png",
+    "bytes": 3525,
+    "sha256": "46a0dfa9dc9024bf64df10c1242ca0d8ce08bf84d09639930013b4e35a6a455e",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/clock-white.png",
+    "bytes": 2520,
+    "sha256": "8b43134e9f8ebeddec2c86efa44ecee39c7c152647a7f2abce89c0ad0dc6fa2e",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/coins-amber.png",
+    "bytes": 4176,
+    "sha256": "a7e7fb19e118b88e44a7eedb470542cd49dcbe0e5e3457323f767ebf2087b329",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/coins-green.png",
+    "bytes": 4099,
+    "sha256": "f4abbfdef00a76686152d2e6693b5e9f97cb2ad505b5e21c1304438b74d6196d",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/coins-white.png",
+    "bytes": 2914,
+    "sha256": "d45d32a39b6ad6d6188d0e1181f56df885cfe575e0419871ec7918e1f391be9e",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/file-text-green.png",
+    "bytes": 1484,
+    "sha256": "efb10e886098fecfcf9b08eb43b63bd9a9774285e0948bd5f47661f6f6bfa78d",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/file-text-white.png",
+    "bytes": 1210,
+    "sha256": "dddb5035327458214d4b086e968506d85c13ba8e1df221eb6365fa3c5b548fbf",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/house-green.png",
+    "bytes": 1880,
+    "sha256": "778c5ca6d9bf0c98959b4a7162c20b55f4664cb5ade021ae236b8e30b9e08db1",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/house-white.png",
+    "bytes": 1451,
+    "sha256": "a79ff96b5e9dd09ac0969e2532808d83230ba925666d949a1a899207174be4a7",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/map-pin-green.png",
+    "bytes": 4144,
+    "sha256": "139b3ffa66a8380b1ba35888ef1838e819582635f666e7783f31bb024f447f37",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/map-pin-white.png",
+    "bytes": 2933,
+    "sha256": "699d4a84d5ff8bf8b47bb407d46ccd88c9f61d1f0e071fb9c5dae8e65d70722a",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/message-square-green.png",
+    "bytes": 1355,
+    "sha256": "5818baeabbfde0f5f788670fd94667f36da20e974976d6db5a58035f67f078a2",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/message-square-white.png",
+    "bytes": 1073,
+    "sha256": "b2c9164a45337ae71baafe5d4a135c2e523380ac01e7b4a39dcd236abd45f0c6",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/package-green.png",
+    "bytes": 2919,
+    "sha256": "d97f2280adf17af26dff668dd54d99f2352775d61529bea319ec8911d9c73346",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/package-white.png",
+    "bytes": 2042,
+    "sha256": "4c14a70a17c8faae41f6730b3d7e92e42860a202ed20663a83052b6eb63c8e89",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/printer-green.png",
+    "bytes": 1514,
+    "sha256": "f5b82f836b59db82637730a27e6be093edc2b0532eec5b22e8e6d80e6bcb17fb",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/printer-white.png",
+    "bytes": 1242,
+    "sha256": "886727e1a55a3b0b91c6b9cd603a8c3830a6095d3ef234b78e2badb9be410cfb",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/settings-green.png",
+    "bytes": 4527,
+    "sha256": "40a12a35228e98d19a11ac15429315fcaf4a3524f5f5e615115d6a8c23e976eb",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/settings-white.png",
+    "bytes": 3148,
+    "sha256": "4edd06b1ac47618b39342c6457adbbbe13834cc637258eff0442a4829dee6311",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/triangle-alert-amber.png",
+    "bytes": 2144,
+    "sha256": "ef6f44c9e6c9f3e6485e47555543d49f796c272c290dd3d41958ec14e8e6de66",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/triangle-alert-green.png",
+    "bytes": 2097,
+    "sha256": "94e6566eb41274d11928e3b4bcd2fc86c32224aa9832360757bce5ee667e6c02",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/triangle-alert-red.png",
+    "bytes": 2127,
+    "sha256": "346a84181248c82c8f22d8333cf5f6f8a47abd6c4978d55401837c44b1ba6818",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/triangle-alert-white.png",
+    "bytes": 1738,
+    "sha256": "d934a5804fcd325f6d1f2e6a9d3659ab9af249dd5d083a58747c3912dc74b5dc",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/truck-blue.png",
+    "bytes": 1816,
+    "sha256": "375651ea1f2da7ab18dd3c7f46fd3f297328f1b26f825ff8f094bbc1fd4cf834",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/truck-green.png",
+    "bytes": 1801,
+    "sha256": "3e48df6a520029958a7d999ddee212f143f7e746e87fb3387cd40ef4b4441e2c",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/truck-white.png",
+    "bytes": 1473,
+    "sha256": "f9c50d127f6c2d4299a011236a936b66a95569d23c35cb9f6083973b1faed1ca",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/undo-green.png",
+    "bytes": 1720,
+    "sha256": "93cf815f3f535b2990a2e1c04cab7f372acaff3f911dfece83b2682e1288a3fd",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/undo-red.png",
+    "bytes": 1717,
+    "sha256": "593e242b4b46f31acfe8421e1f107d586b41ba66685ce93756f96829c7b3d88c",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "assets/icons/undo-white.png",
+    "bytes": 1376,
+    "sha256": "a507704ff3e80be2de1687ab82c6cbe3a1a957c104ed2eae288de16094693c5d",
+    "width": 96,
+    "height": 96,
+    "mode": "RGBA"
+  },
+  {
+    "file": "licenses/LUCIDE-LICENSE.txt",
+    "bytes": 3208,
+    "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+  },
+  {
+    "file": "preview/index.html",
+    "bytes": 9457,
+    "sha256": "dc875070ba7be624298c0715e26139d2e37e4f22b6b40256ab26a32faf79cb01"
+  },
+  {
+    "file": "preview/styles.css",
+    "bytes": 12514,
+    "sha256": "d59bb590b909685e214a6dff7febbdb6805915d27d5a3cd8f059694ff2578317"
+  },
+  {
+    "file": "reference/ePost-master-approved.png",
+    "bytes": 2110338,
+    "sha256": "7ce02c4b1e391023d476fb3fb5d9ad18d47f4592b60807be27d682f5c6e7130a",
+    "width": 1122,
+    "height": 1402,
+    "mode": "RGB"
+  },
+  {
+    "file": "specification/MASTER_DESIGN_SPEC.md",
+    "bytes": 10295,
+    "sha256": "5b5d42bc100c57d57e9877b606aa954361646d5e29d8d7430f9015c4f208eb92"
+  },
+  {
+    "file": "specification/design-tokens.json",
+    "bytes": 1570,
+    "sha256": "8f16d2bcf4238a73e1bd7c41a237c67f3319ec5ec603d4f3b8004012f4f6193e"
+  },
+  {
+    "file": "specification/sample-dashboard.json",
+    "bytes": 938,
+    "sha256": "1d6ce5f444b5bc7b7507c8b877d2ec9295573d3d9ac0372618305ba5ec20e60e"
+  }
+]
