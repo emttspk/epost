@@ -1,0 +1,55 @@
+export type Order = {
+  rowNumber: number;
+  serial: string;
+  orderId: string;
+  orderDate: string;
+  printedReference: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  sourceAddress: string;
+  facebookName: string;
+  tracking: string;
+  cod: string;
+  product: string;
+  city: string;
+  province: string;
+  landmark: string;
+  senderName: string;
+  senderAddress: string;
+  warnings: string[];
+};
+
+export type ImportMapping = Record<keyof Omit<Order, "rowNumber" | "sourceAddress" | "warnings" | "printedReference">, string>;
+
+export type AuditEvent = {
+  eventType: "FILE_PROCESSED" | "LABELS_GENERATED" | "PDF_GENERATED" | "PRINT_REQUESTED" | "PRINT_CONFIRMED" | "REPRINT_REQUESTED" | "APP_ERROR";
+  batchId: string;
+  templateVersion: string;
+  counts: { rows?: number; labels?: number; warnings?: number; failed?: number; pages?: number };
+  errorCode?: string;
+};
+
+export const FIELDS: Array<{ key: keyof ImportMapping; label: string; aliases: string[]; required: boolean }> = [
+  { key: "serial", label: "Sr. no", aliases: ["Sr. no", "Sr no", "Serial no", "S.no"], required: false },
+  { key: "orderId", label: "Order ID", aliases: ["Order ID", "Order Number", "Order No", "Order Reference/ID"], required: true },
+  { key: "orderDate", label: "Order Date / MO-51 Month Stamp", aliases: ["Order Date"], required: false },
+  { key: "name", label: "Name", aliases: ["Name", "Customer Name", "Consignee Name"], required: true },
+  { key: "email", label: "consigneeEmail", aliases: ["consigneeEmail", "Email", "Email Address"], required: false },
+  { key: "phone", label: "Cell #", aliases: ["Cell #", "Cell", "Phone", "Contact Number", "Mobile"], required: true },
+  { key: "address", label: "Address", aliases: ["Address", "Delivery Address", "Full Delivery Address"], required: true },
+  { key: "facebookName", label: "Facebook Name", aliases: ["Facebook Name"], required: false },
+  { key: "tracking", label: "Tracking Number", aliases: ["Tracking Number", "Tracking", "Consignment Number"], required: true },
+  { key: "cod", label: "Declared Amount (VPL/VPP only)", aliases: ["COD", "VPL COD", "COD Amount", "Declared Amount", "VPP COD"], required: false },
+  { key: "product", label: "Product", aliases: ["Product", "Products", "Item"], required: true },
+  { key: "city", label: "City", aliases: ["City", "Destination City"], required: true },
+  { key: "province", label: "Province", aliases: ["Province", "State"], required: true },
+  { key: "landmark", label: "Near by", aliases: ["Nearby Landmark", "Near by", "Landmark", "Nearby Famous Place"], required: false },
+  { key: "senderName", label: "Sender Name", aliases: ["Sender Name", "Sender"], required: false },
+  { key: "senderAddress", label: "Sender Address", aliases: ["Sender Address", "S.Address"], required: false },
+];
+
+export const EMPTY_ORDER = (): Order => ({
+  rowNumber: 0, serial: "", orderId: "", orderDate: "", printedReference: "", name: "", email: "", phone: "", address: "", sourceAddress: "", facebookName: "", tracking: "", cod: "", product: "", city: "", province: "", landmark: "", senderName: "Garden Shop", senderAddress: "C/o City Post Office, Sahiwal", warnings: [],
+});

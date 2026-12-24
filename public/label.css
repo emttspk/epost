@@ -1,0 +1,448 @@
+.label {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: block;
+  width: 65mm;
+  height: 44mm;
+  overflow: hidden;
+  color: #080808;
+  background: #fff;
+  border: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.label-content {
+  position: absolute;
+  inset: 0;
+}
+.label::before {
+  position: absolute;
+  z-index: 5;
+  content: "";
+  /* Same ratios as the PDF outline (0.4/64.2 of 65 mm, 0.4/43.2 of 44 mm) so CUSTOM 63 x 42 mm cells keep all four borders. */
+  left: calc(var(--label-width, 65mm) * 0.4 / 65);
+  top: calc(var(--label-height, 44mm) * 0.4 / 44);
+  width: calc(var(--label-width, 65mm) * 64.2 / 65);
+  height: calc(var(--label-height, 44mm) * 43.2 / 44);
+  border: 0.2mm solid #111;
+  border-radius: 1mm;
+  pointer-events: none;
+}
+.layout-box {
+  position: absolute;
+  left: var(--box-x);
+  top: var(--box-y);
+  width: var(--box-width);
+  height: var(--box-height);
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.order-id,
+.product-text {
+  border: 0.2mm solid #111;
+  background: #fff;
+}
+.field-heading {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2mm;
+  display: flex;
+  align-items: center;
+  padding: 0 0.45mm;
+  overflow: hidden;
+  color: #fff;
+  background: #080808;
+  font-size: 6.2px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.order-id strong,
+.product-text strong {
+  position: absolute;
+  left: 0.45mm;
+  right: 0.35mm;
+  top: 2mm;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.05;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.product-text strong { font-size: 10px; line-height: 0.9; }
+.vpl-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15mm;
+  padding: 0 0.1mm;
+  border: 0.5mm solid #080808;
+  border-radius: 1mm;
+  background: #fff;
+  text-align: center;
+}
+.vpl-prefix {
+  flex: none;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 0.95;
+}
+.vpl-box .vpl-amount {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 0.95;
+  text-align: center;
+  white-space: nowrap;
+}
+.barcode-canvas {
+  left: calc(var(--box-x) + (var(--box-width) - var(--bar-width)) / 2);
+  top: calc(var(--box-y) + (var(--box-height) - var(--bar-height)) / 2);
+  width: var(--bar-width);
+  height: var(--bar-height);
+  image-rendering: pixelated;
+}
+.tracking-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.2mm;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.16;
+  text-align: center;
+  white-space: nowrap;
+}
+.tracking-divider,
+.contact-divider,
+.footer-divider {
+  background: #111;
+}
+.destination {
+  display: grid;
+  grid-template-rows: var(--city-row-height, 5.7mm) var(--province-row-height, 3.1mm);
+  align-content: start;
+  justify-items: center;
+  gap: 0.4mm;
+  padding: 0.3mm 0.4mm 0.5mm;
+  text-align: center;
+}
+.city-text {
+  position: relative;
+  align-self: end;
+  max-width: 100%;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 0.95;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.province-text {
+  max-width: 100%;
+  padding: 0.45mm 1.6mm;
+  border-radius: 1.2mm;
+  color: #fff;
+  background: #080808;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+.destination.long-province .province-text { padding-block: 0.15mm; line-height: 0.95; }
+.destination.short-province .province-text { padding-block: 0; }
+.to-border {
+  border: 0.3mm solid #111;
+  border-radius: 1mm;
+}
+.to-heading {
+  display: flex;
+  align-items: center;
+  padding: 0 1mm;
+  color: #fff;
+  background: #080808;
+  clip-path: polygon(0 0, 87% 0, 100% 50%, 87% 100%, 0 100%);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+.receiver-name {
+  display: flex;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.address-text {
+  font-size: 14px;
+  line-height: 1.08;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+.nearby-label,
+.landmark {
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  white-space: pre-wrap;
+}
+.nearby-label { font-weight: 700; }
+.contact {
+  display: flex;
+  align-items: center;
+  gap: 0.6mm;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.contact span[aria-hidden="true"] { font-size: 12px; }
+.contact .phone-number { min-width: 0; flex: 1; }
+.invalid-phone { font-size: 7.2px; letter-spacing: 0; }
+.footer-rule {
+  border-top: 0.2mm solid #111;
+}
+.footer-from,
+.footer-sender,
+.footer-address {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1;
+}
+.footer-from {
+  justify-content: center;
+  color: #fff;
+  background: #080808;
+  font-size: 10px;
+  font-weight: 700;
+}
+.footer-sender {
+  font-size: 14px;
+  font-weight: 700;
+  color: #23612d;
+}
+.footer-address {
+  font-size: 10px;
+  font-weight: 500;
+}
+.label-warning {
+  position: absolute;
+  z-index: 6;
+  right: 1.7mm;
+  top: 19.4mm;
+  width: 7mm;
+  height: 1.3mm;
+  display: grid;
+  place-items: center;
+  padding: 0.2mm 0.8mm;
+  border: 0.2mm solid #111;
+  background: #fff;
+  color: #111;
+  font: 800 5.5px Arial, sans-serif;
+}
+.layout-overflow { outline: 0.45mm solid #111; outline-offset: -0.5mm; }
+.text-overflow { visibility: hidden !important; }
+.overflow-placeholder {
+  position: absolute;
+  z-index: 4;
+  visibility: visible;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0.2mm;
+  background: #fff;
+  color: #111;
+  font: 800 5.5px Arial, sans-serif;
+}
+.barcode-overflow .barcode-canvas { visibility: hidden; }
+.barcode-warning {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: white;
+  color: black;
+  font: 800 5.5px Arial, sans-serif;
+}
+.sheet .label {
+  width: calc(65mm * var(--zoom));
+  height: calc(44mm * var(--zoom));
+  transform-origin: top left;
+}
+.sheet .layout-box {
+  left: calc(var(--box-x) * var(--zoom));
+  top: calc(var(--box-y) * var(--zoom));
+  width: calc(var(--box-width) * var(--zoom));
+  height: calc(var(--box-height) * var(--zoom));
+}
+.sheet .barcode-canvas {
+  left: calc((var(--box-x) + (var(--box-width) - var(--bar-width)) / 2) * var(--zoom));
+  top: calc((var(--box-y) + (var(--box-height) - var(--bar-height)) / 2) * var(--zoom));
+  width: calc(var(--bar-width) * var(--zoom));
+  height: calc(var(--bar-height) * var(--zoom));
+}
+.sheet .label-warning { font-size: calc(5.5px * var(--zoom)); }
+.individual-preview .label { width: var(--label-width, 65mm); height: var(--label-height, 44mm); }
+.individual-preview .label .contact { font-size: 15px; }
+.individual-preview .label .address-text { font-size: 14px; }
+.mapping-warning { margin: -12px 0 16px; border-left: 3px solid var(--orange); background: #f5e6d9; padding: 12px; color: #673a25; font-size: 11px; }
+
+/* Final repair geometry: centered 1 mm gutters and one shared label model. */
+.sheet {
+  width: calc(var(--page-width, 210mm) * var(--zoom));
+  height: calc(var(--page-height, 297mm) * var(--zoom));
+  min-width: 0;
+  min-height: 0;
+  padding: calc(var(--page-padding-y, 14mm) * var(--zoom)) calc(var(--page-padding-x, 6.5mm) * var(--zoom));
+  grid-template-columns: repeat(3, calc(var(--label-width, 65mm) * var(--zoom)));
+  grid-template-rows: repeat(6, calc(var(--label-height, 44mm) * var(--zoom)));
+  column-gap: calc(var(--grid-gap-x, 1mm) * var(--zoom));
+  row-gap: calc(var(--grid-gap-y, 1mm) * var(--zoom));
+}
+.sheet .label { width: calc(var(--label-width, 65mm) * var(--zoom)); height: calc(var(--label-height, 44mm) * var(--zoom)); }
+.label { width: var(--label-width, 65mm); height: var(--label-height, 44mm); }
+.order-product-frame { border: 0.2mm solid #111; z-index: 0; }
+.order-product-frame::after { content: ""; position: absolute; left: 45.67%; top: 0; bottom: 0; width: 0.2mm; background: #111; }
+.order-id, .product-text { border: 0; background: transparent; z-index: 1; }
+.destination { gap: 0.2mm; }
+.city-text { font-size: 15px; }
+.province-text { font-size: 8.5px; }
+.address-text { line-height: 1.08; }
+.contact { gap: 0; }
+.footer-sender { color: #23612d; }
+.footer-address { font-size: 8px; }
+.vpl-box { flex-direction: column; gap: 0.15mm; padding: 0.1mm; }
+.vpl-prefix { font-size: 6.5px; letter-spacing: 0.04em; }
+.vpl-box .vpl-amount { font-size: 14px; line-height: 0.95; letter-spacing: -0.035em; }
+.destination { gap: 0.2mm; padding: 0.3mm 0.3mm 0.5mm; }
+.city-text { font-size: 15px; }
+.province-text { font-size: 8.5px; }
+.order-product-frame::after { display: none; }
+.order-id, .contact { display: block; border: 0; background: transparent; }
+.order-id .field-heading, .contact .field-heading {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1.5mm;
+  padding: 0;
+  color: #4f554e;
+  background: transparent;
+  font-size: 6.3px;
+  font-weight: 700;
+}
+.order-id .printed-reference, .contact .contact-number {
+  position:absolute;
+  left:0;
+  right:0;
+  top:1.35mm;
+  bottom:0;
+  display:flex;
+  align-items:center;
+  overflow:hidden;
+  font-size:12px;
+  font-weight:500;
+  line-height:1;
+  white-space:nowrap;
+}
+.contact .contact-number { justify-content:center; padding:0 0.9mm; }
+.contact .contact-number { font-weight: 700; font-size:14px; }
+.order-product-frame::after { display:none; }
+.product-row-frame { border-top:0.2mm solid #333; border-bottom:0.2mm solid #333; }
+.product-label, .product-value { display:flex; align-items:center; overflow:hidden; white-space:nowrap; line-height:1; }
+.product-label { font-size:8px; font-weight: 700; }
+.product-value { font-size:10px; font-weight: 700; }
+.footer-from { justify-content:flex-start; padding-left:0.6mm; color:#080808; background:transparent; }
+.vpl-box { flex-direction:column; gap:0.15mm; padding:0.1mm; }
+.vpl-prefix { font-size:6.5px; }
+.vpl-box .vpl-amount { font-size:14px; line-height:0.95; }
+.destination { gap:0.2mm; padding:0.1mm 0.3mm 0; }
+.city-text { font-size:15px; }
+.province-text { font-size:8.5px; }
+.footer-sender { color:#080808; }
+.color-accent .footer-sender { color:#23612d; }
+.label-warning { top:23.9mm; }
+.vpl-box .vpl-amount { display:flex; align-items:baseline; justify-content:center; gap:0.25mm; min-width:0; white-space:nowrap; }
+.vpl-declared { flex:none; font-size:20px; font-weight: 700; line-height:1; white-space:nowrap; }
+.vpl-commission { flex:none; color:#555; font-size:6px; font-weight:500; line-height:1; white-space:nowrap; }
+.vpl-box.invalid-amount .vpl-declared { font-size:11px; color:#8b1e1e; }
+.expanded-destination { gap:0.6mm; padding:0.2mm 0.3mm 0; }
+.expanded-destination .city-text { align-self:center; font-size:20px; }
+.expanded-destination .province-text { padding:0.3mm 1.6mm; }
+.prefix-warning { display:flex; align-items:center; justify-content:center; border:0.5mm solid #8b1e1e; border-radius:1mm; color:#8b1e1e; font-size:7px; font-weight: 700; text-align:center; }
+.label-warning { display:none !important; }
+.text-overflow { visibility: visible !important; color: #9e392e; }
+.overflow-placeholder { display:none !important; }
+.reference-scope-notice { margin:0 0 12px; padding:8px 10px; border-left:2px solid #8a6b27; background:#f3efdf; color:#58513c; font-size:10px; }
+@media print { .label-warning, .overflow-placeholder, .barcode-warning { display:none !important; } .text-overflow { color:#000; } }
+
+/* ===== LP-087 shared resolved geometry =====
+   --sx/--sy/--fs are the slot's resolved scales (set inline on .label); --zz is the preview zoom (1 in print).
+   Every sub-element is positioned from the same boxes as the PDF: no flow-dependent sizing, no extra transforms. */
+.label { --zz: var(--zoom, 1); --px-x: calc(var(--sx, 1) * var(--zz)); --px-y: calc(var(--sy, 1) * var(--zz)); }
+.tracking-value { padding: 0 calc(0.2mm * var(--px-x)); }
+.contact .contact-number { padding: 0 calc(0.9mm * var(--px-x)); }
+.to-heading { padding: 0 calc(1mm * var(--px-x)); justify-content: flex-start; }
+.footer-from { padding-left: calc(0.6mm * var(--px-x)); }
+.order-id .field-heading, .contact .field-heading {
+  inset: auto; left: 0; right: 0; top: calc(0.1mm * var(--px-y)); height: calc(1.3mm * var(--px-y));
+  display: flex; align-items: center; padding: 0; letter-spacing: 0; line-height: 1;
+  font-size: calc(6.3px * var(--fs, 1) * var(--zz)); font-weight: 700; color: #4f554e;
+}
+.order-id .printed-reference, .contact .contact-number { top: calc(1.35mm * var(--px-y)); }
+.landmark { font-weight: 700; }
+.nearby-label { font-weight: 700; }
+/* VPL/VPP capsule: the frame is a drawn border only; prefix and amount are label-relative boxes */
+.vpl-box { display: block; border: 0; padding: 0; }
+.vpl-box::after { content: ""; position: absolute; inset: 0; border: 0.5mm solid #080808; border-radius: 1mm; pointer-events: none; }
+.vpl-box .vpl-prefix { display: flex; align-items: center; justify-content: center; letter-spacing: 0; text-align: center; font-weight: 700; line-height: 0.95; }
+.vpl-box .vpl-amount { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; justify-content: center; gap: 0.25mm; letter-spacing: 0; line-height: 1; }
+.vpl-commission { color: #555; }
+/* destination: city and province are label-relative boxes; the province pill hugs its text */
+.destination, .expanded-destination, .destination.expanded-destination { display: block; padding: 0; gap: 0; }
+.destination .city-text { position: absolute; display: flex; align-items: flex-end; justify-content: center; max-width: none; padding: 0; text-align: center; line-height: 0.95; }
+.destination.expanded-destination .city-text { align-items: center; align-self: auto; }
+.destination .province-text, .destination.long-province .province-text, .destination.short-province .province-text, .destination.expanded-destination .province-text {
+  display: flex; align-items: center; justify-content: center; max-width: none;
+  padding: calc(0.15mm * var(--px-y)) 0; border-radius: calc(1.2mm * var(--px-x)); line-height: 1; white-space: nowrap; overflow: hidden;
+}
+.destination.long-province .province-text { line-height: 0.95; }
+/* LP-087: no kerning in any label output (the PDF base-14 fonts do not kern); keeps text run widths identical. */
+.label { font-kerning: none; font-variant-ligatures: none; }
+/* LP-087 exact stroke thickness. Chrome snaps CSS border widths to whole device pixels (0.2 mm -> 0.265 mm, 0.5 mm -> 0.265 mm), which made Preview/Image Print strokes
+   differ from the PDF strokes. Every label stroke is an inset box-shadow of the exact width instead (never snapped); boxes and radii are unchanged. --zz scales with the preview zoom. */
+.label::before {
+  left: calc(100% * 0.4 / 65 - 0.1mm * var(--zz));
+  top: calc(100% * 0.4 / 44 - 0.1mm * var(--zz));
+  width: calc(100% * 64.2 / 65 + 0.2mm * var(--zz));
+  height: calc(100% * 43.2 / 44 + 0.2mm * var(--zz));
+  box-sizing: border-box;
+  border: 0;
+  border-radius: calc(1.1mm * var(--zz));
+  box-shadow: inset 0 0 0 calc(0.2mm * var(--zz)) #111;
+}
+.vpl-box::after { border: 0; box-shadow: inset 0 0 0 calc(0.5mm * var(--zz)) #080808; border-radius: calc(1mm * var(--zz)); }
+.to-border { border: 0; box-shadow: inset 0 0 0 calc(0.3mm * var(--zz)) #111; border-radius: calc(1mm * var(--zz)); }
+.order-product-frame { border: 0; box-shadow: inset 0 0 0 calc(0.2mm * var(--zz)) #111; }
+.product-row-frame { border: 0; box-shadow: inset 0 calc(0.2mm * var(--zz)) 0 0 #333, inset 0 calc(-0.2mm * var(--zz)) 0 0 #333; }
+.footer-rule { border: 0; box-shadow: inset 0 calc(0.2mm * var(--zz)) 0 0 #111; }
+
+/* LP-088: the Contact Number caption is replaced by a mobile icon; the number uses the whole cell height. */
+.contact .contact-number { top: 0; }
+.contact-icon { display: block; padding: 0; overflow: visible; }
