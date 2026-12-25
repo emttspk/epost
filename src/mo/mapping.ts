@@ -72,8 +72,8 @@ function partyFields(candidate: MoCandidate, mapping: MoSessionMapping, party: "
     fields = { name: manualField(manual.name), address: manualField(manual.address), phone: manualField(manual.phone) };
   } else if (source === "article-sender") {
     fields = {
-      name: sourceField(candidate.sourceSnapshot.senderName, "Order.senderName (label sender profile; defaults are unverified)"),
-      address: sourceField(candidate.sourceSnapshot.senderAddress, "Order.senderAddress (label sender profile; defaults are unverified)"),
+      name: sourceField(candidate.sourceSnapshot.senderName, "Order.senderName (label sender; unverified for postal use)"),
+      address: sourceField(candidate.sourceSnapshot.senderAddress, "Order.senderAddress (label sender; unverified for postal use)"),
     };
   } else if (source === "article-receiver") {
     fields = {

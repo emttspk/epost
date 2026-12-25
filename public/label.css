@@ -389,7 +389,6 @@
 .label-warning { display:none !important; }
 .text-overflow { visibility: visible !important; color: #9e392e; }
 .overflow-placeholder { display:none !important; }
-.reference-scope-notice { margin:0 0 12px; padding:8px 10px; border-left:2px solid #8a6b27; background:#f3efdf; color:#58513c; font-size:10px; }
 @media print { .label-warning, .overflow-placeholder, .barcode-warning { display:none !important; } .text-overflow { color:#000; } }
 
 /* ===== LP-087 shared resolved geometry =====

@@ -1,6 +1,7 @@
 // LP-086: measures the ACTUAL label PDF (content-stream coordinates), not the HTML preview. Synthetic data only.
 // Usage: node tests/label-geometry-audit.mjs [outJson]   (exit code 0 = all geometry gates pass)
 import { evidenceFor } from "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -65,6 +66,7 @@ try {
   for (let n = 0; n < 120; n += 1) { try { if ((await fetch(baseUrl)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); if (n === 119) throw new Error("SERVER_TIMEOUT"); }
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
+  await seedSenderProfile(context);
   await context.route("**/*", (route) => { const u = route.request().url(); return u.startsWith(`${baseUrl}/`) || u.startsWith("data:") || u.startsWith("blob:") ? route.continue() : route.abort(); });
   const page = await context.newPage();
   const logs = []; page.on("pageerror", (e) => logs.push(e.message));

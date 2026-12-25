@@ -1,4 +1,5 @@
 import { EVIDENCE_DIR } from "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -139,6 +140,7 @@ try {
   await waitForServer();
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
+  await seedSenderProfile(context);
   await context.addInitScript(() => Object.defineProperty(window, "print", { configurable: true, value: () => { window.__moPrintRequested = true; } }));
   await context.route("**/*", (route) => {
     const hostname = new URL(route.request().url()).hostname;
@@ -159,7 +161,7 @@ try {
   await page.locator('[data-view="mo"]').click();
   await page.locator(".mo-summary").waitFor({ timeout: 30000 });
   assert.match(await page.locator(".mo-summary").innerText(), new RegExp(`${batchSize}\\s+eligible VPL/VPP rows`, "u"));
-  await page.evaluate((layout) => localStorage.setItem("gfs-mo51-layout-v1", JSON.stringify(layout)), badExistingLayout());
+  await page.evaluate((layout) => localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify(layout)), badExistingLayout());
   await page.locator("#moLayoutReload").click();
   await page.waitForFunction(() => document.querySelector("#moLayoutFrontPreview")?.contentDocument?.querySelector(".mo-sheet") && document.querySelector("#moLayoutFrontPreview")?.contentDocument?.fonts.status === "loaded", { timeout: 30000 });
   await page.waitForFunction(() => {
@@ -239,7 +241,7 @@ try {
   assert.doesNotMatch(beforeRepair.diagnostics, /declared principal.*overlaps printed MO text “Rs\.”/u, "the static Rs. label is only blocking when actual principal glyphs intersect it");
   assert.ok(!pageErrors.length, `unexpected synthetic page errors: ${pageErrors.join(" | ")}`);
 
-  const storedBeforeRepair = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const storedBeforeRepair = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   await page.evaluate(() => {
     window.__lp064RepairProgress = [];
     const observe = () => {
@@ -257,7 +259,7 @@ try {
     return status.startsWith("PASS ·") || status.includes("blocking diagnostics remain") || status.includes("Full-batch validation failed");
   }, undefined, { timeout: 180000 });
   const firstRepairStatus = await page.locator("#moRepairBatchStatus").innerText();
-  const storedDuringPreview = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const storedDuringPreview = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   assert.equal(storedDuringPreview, storedBeforeRepair, "proposed positions must not overwrite the saved layout before Apply");
   assert.match(firstRepairStatus, /blocking diagnostics remain/u, `the copied saved SenderName field should remain blocked rather than be moved over stamp artwork: ${firstRepairStatus}`);
   const senderNameIssue = page.locator('#moRepairSummary [data-mo-repair-unresolved="saved-sender-name-intimation"]');
@@ -269,11 +271,11 @@ try {
   // The production proposal never removes this custom binding automatically.
   await senderNameIssue.locator('[data-mo-repair-select="saved-sender-name-intimation"]').click();
   await page.locator("#moLayoutRemoveField").waitFor({ timeout: 30000 });
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), storedBeforeRepair, "selecting the direct correction must not persist automatically");
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), storedBeforeRepair, "selecting the direct correction must not persist automatically");
   await page.locator("#moLayoutRemoveField").click();
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), storedBeforeRepair, "removing the synthetic duplicate remains unsaved until Save Layout");
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), storedBeforeRepair, "removing the synthetic duplicate remains unsaved until Save Layout");
   await page.locator("#moLayoutSave").click();
-  const manuallyCorrectedLayout = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const manuallyCorrectedLayout = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   assert.ok(manuallyCorrectedLayout);
   assert.equal(JSON.parse(manuallyCorrectedLayout).fields.length, 16);
   assert.ok(JSON.parse(manuallyCorrectedLayout).fields.some((field) => field.id === "saved-sender-name-top" && field.source === "senderName"), "the lower Sender block retains the SenderName source binding");
@@ -343,7 +345,7 @@ try {
   }
   assert.ok(repairStatus.startsWith(`PASS · ${batchSize} selected records checked`), "safe proposal plus explicit duplicate removal must validate every rendered face");
   assert.match(repairStatus, new RegExp(`static artwork 4 measured/${faceDocumentCount * 2 - 4} reused`, "u"), "static artwork geometry should be measured once per face/slot and safely reused");
-  const storedBeforeApply = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const storedBeforeApply = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   assert.equal(storedBeforeApply, manuallyCorrectedLayout, "the corrected layout definition remains unchanged during the second proposal preview");
   const proposalText = await page.frameLocator("#moFinalPreview").locator(".mo-sheet").innerText();
   assert.match(proposalText, /VPL000001/u);
@@ -390,7 +392,7 @@ try {
     const print = document.querySelector("#printMoBatch");
     return download && print && !download.disabled && !print.disabled;
   }, undefined, { timeout: 180000 });
-  const savedAfterRepair = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const savedAfterRepair = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   assert.ok(savedAfterRepair, "explicit Apply Repair must save the MO layout definition");
   assert.doesNotMatch(savedAfterRepair, /LP065-SYN|Synthetic Receiver|Synthetic Address|03000000101|00000-1234567-8/u, "saved MO layout must contain no imported values or Sender CNIC");
   const savedLayout = JSON.parse(savedAfterRepair);

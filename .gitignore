@@ -31,3 +31,6 @@ test-evidence/*
 .DS_Store
 Thumbs.db
 *.log
+
+# local tool authentication state
+.auth/

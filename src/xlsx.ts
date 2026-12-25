@@ -25,15 +25,15 @@ function padWithNumberMask(value: number, format: string): string | undefined {
   return String(value).padStart(mask.length, "0");
 }
 
-export function restoreZeroFormattedCells(bytes: Uint8Array, rows: unknown[][]): boolean {
+export function restoreZeroFormattedCells(bytes: Uint8Array, rows: unknown[][], sheetIndex = 0): boolean {
   const archive = unzipSync(bytes);
   const decode = (path: string) => {
     const part = archive[path];
     return part ? new TextDecoder().decode(part) : "";
   };
   const workbook = decode("xl/workbook.xml");
-  const firstSheet = /<sheet\b[^>]*>/.exec(workbook)?.[0];
-  const relationshipId = firstSheet && attribute(firstSheet, "r:id");
+  const selectedSheet = workbook.match(/<sheet\b[^>]*>/g)?.[sheetIndex];
+  const relationshipId = selectedSheet && attribute(selectedSheet, "r:id");
   if (!relationshipId) return /date1904="1"/.test(workbook);
   const relations = decode("xl/_rels/workbook.xml.rels");
   const sheetRelation = relations.match(/<Relationship\b[^>]*\/>/g)?.find((tag) => attribute(tag, "Id") === relationshipId);

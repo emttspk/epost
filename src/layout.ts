@@ -135,9 +135,6 @@ export const CONTACT_ICON = {
   dot: { cx: 5, cy: 14.9, r: 0.85 },
 } as const;
 
-export const LABEL_FOOTER = "From: Garden Shop | C/o City Post Office, Sahiwal";
-export const LABEL_FOOTER_ADDRESS = "C/o City Post Office, Sahiwal";
-
 export type BoxMm = { x: number; y: number; width: number; height: number };
 export type LabelBoxesBase = {
   [Key in Exclude<keyof typeof LABEL_LAYOUT, "widthMm" | "heightMm">]: BoxMm;

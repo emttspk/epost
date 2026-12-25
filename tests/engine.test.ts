@@ -3,7 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import { zipSync } from "fflate";
 import { readSheet as readXlsxSheet } from "read-excel-file/node";
 import { A4, A4_LABEL_COLUMNS_MM, A4_LABEL_ROWS_MM, A4_POINTS, addA4Page, detectMapping, findAmbiguousMappings, fitText, getPaperPreset, labelBox, LABEL_HEIGHT_MM, LABELS_PER_PAGE, LABEL_WIDTH_MM, normalizeAddressText, normalizePakistaniPhone, normalizeRows, pagePoints, pagesForCount, parseCsv, safeContactRemoval, safeCsvCell } from "../src/engine";
-import { CODE128_LAYOUT, chromeBaselinePx, resolveLabelGeometry, safeFrameRect, SAFE_FRAME_LAYOUT, SAFE_FRAME_FONT_SCALE, TEXT_FIT, fitCommissionExpression, HP_P2055_SAFE_EDGE_MM, LABEL_FOOTER, LABEL_LAYOUT, destinationBoxes, formatVpl, labelBoxes, labelContentTransform, LABEL_BORDER_CLEARANCE_MM, recipientBoxes, transformLabelContentBox, transformLabelContentPoint } from "../src/layout";
+import { CODE128_LAYOUT, chromeBaselinePx, resolveLabelGeometry, safeFrameRect, SAFE_FRAME_LAYOUT, SAFE_FRAME_FONT_SCALE, TEXT_FIT, fitCommissionExpression, HP_P2055_SAFE_EDGE_MM, LABEL_LAYOUT, destinationBoxes, formatVpl, labelBoxes, labelContentTransform, LABEL_BORDER_CLEARANCE_MM, recipientBoxes, transformLabelContentBox, transformLabelContentPoint } from "../src/layout";
 import { restoreZeroFormattedCells } from "../src/xlsx";
 
 describe("local workbook and sheet engine", () => {
@@ -71,14 +71,15 @@ describe("local workbook and sheet engine", () => {
     expect(order.phone).toBe("03330000000");
     expect(order.orderId).toBe("");
     expect(order.tracking).toBe("");
-    expect(order.warnings).toContain("Source Order ID is missing; the printed reference is local-only.");
+    expect(order.senderName).toBe("");
+    expect(order.senderAddress).toBe("");
     expect(order.warnings).toContain("Tracking number is missing; barcode cannot be generated.");
     const [numericPhone] = normalizeRows(headers, [["2", "Sample", 3001234567, "Main Street", "", "", "Seeds"]], mapping, false);
     expect(numericPhone.phone).toBe("03001234567");
     expect(numericPhone.warnings).toContain("Phone cell was numeric; verify leading zeros against the original source.");
   });
 
-  it("maps the GFS 18-11 workbook header shape without using workbook data", () => {
+  it("maps an 18-up order workbook header shape without using workbook data", () => {
     const headers = ["Order Reference/ID", "Order Date", "Customer Name", "Full Delivery Address", "Nearby Landmark", "City", "Contact Number", "Province", "Product", "COD", "Tracking", "Sender", "S.Address"];
     expect(detectMapping(headers)).toMatchObject({
       orderId: "Order Reference/ID",
@@ -223,7 +224,6 @@ describe("local workbook and sheet engine", () => {
 
   it("keeps every shared design block inside the exact label box", () => {
     const boxes = labelBoxes();
-    expect(LABEL_FOOTER).toBe("From: Garden Shop | C/o City Post Office, Sahiwal");
     expect(LABEL_LAYOUT.widthMm).toBe(65);
     expect(LABEL_LAYOUT.heightMm).toBe(44);
     expect(boxes.trackingText).toMatchObject({ x: 1.0, y: 0.6, width: 32.8, height: 3.6 });

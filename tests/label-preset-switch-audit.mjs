@@ -3,6 +3,7 @@
 // downloads must be identical, the MediaBox must match the preset, and CUSTOM must keep its accepted 5.0 mm safe frame. Synthetic data only; never prints.
 // Usage: node tests/label-preset-switch-audit.mjs   (exit 0 = pass; LP_TEST_EVIDENCE_DIR overrides the evidence folder)
 import { evidenceFor } from "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -65,6 +66,7 @@ try {
   for (let n = 0; n < 120; n += 1) { try { if ((await fetch(baseUrl)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); if (n === 119) throw new Error("SERVER_TIMEOUT"); }
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1300 }, acceptDownloads: true });
+  await seedSenderProfile(context);
   const page = await context.newPage();
   await page.goto(baseUrl, { waitUntil: "networkidle" });
   await page.locator("#workbook").setInputFiles({ name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });

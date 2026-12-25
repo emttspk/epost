@@ -1,3 +1,4 @@
+import { seedSenderProfile } from "./lib/sender.mjs";
 // LP-081 synthetic sweep: exact saved Receiver geometry, numeric ink edges only (values are synthetic).
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -7,7 +8,7 @@ import { chromium } from "playwright-core";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const port = process.env.SWEEP_PORT ?? "4181";
 const baseUrl = `http://127.0.0.1:${port}`;
-const chromePath = process.env.CHROME_PATH ?? "C:\Program Files\Google\Chrome\Application\chrome.exe";
+const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", port, "--strictPort"], { cwd: project, stdio: "ignore", windowsHide: true });
 const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
 const quote = (v) => `"${String(v).replaceAll('"', '""')}"`;
@@ -41,6 +42,7 @@ try {
   for (let i = 0; i < 60; i += 1) { try { if ((await fetch(baseUrl)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); }
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
+  await seedSenderProfile(context);
   await context.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   const page = await context.newPage();
   await page.goto(baseUrl, { waitUntil: "networkidle" });
@@ -50,7 +52,7 @@ try {
   await page.getByText("Review every parcel.").waitFor();
   await page.locator('[data-view="mo"]').click();
   await page.locator(".mo-summary").waitFor();
-  await page.evaluate((l) => localStorage.setItem("gfs-mo51-layout-v1", JSON.stringify(l)), layout);
+  await page.evaluate((l) => localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify(l)), layout);
   await page.locator("#moLayoutReload").click();
   const out = [];
   const sheets = total / 2;

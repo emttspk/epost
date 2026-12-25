@@ -8,3 +8,19 @@
 .source-note{padding:8px;background:#f5e6d9;color:#854522!important}
 .sheet{padding:calc(14mm * var(--zoom)) calc(6.5mm * var(--zoom));grid-template-columns:repeat(3,calc(65mm * var(--zoom)));grid-template-rows:repeat(6,calc(44mm * var(--zoom)));column-gap:calc(1mm * var(--zoom));row-gap:calc(1mm * var(--zoom))}
 .edit-form textarea{width:100%;min-height:90px;resize:vertical;padding:10px 12px;border:1px solid var(--line);border-radius:3px;background:#fffdf8;color:var(--ink);font:inherit;line-height:1.35;white-space:pre-wrap}
+
+/* ePost.pk brand tokens (design/master specification): forest green and gold. Application chrome only; label geometry is in label.css. */
+:root{--ink:#142219;--muted:#48534c;--line:#d9dcd3;--paper:#fffdf8;--green:#12623e;--green-dark:#083a2c;--orange:#8a5a00;--gold:#ffc646;--gold-border:#edac2d;--wash:#faf7f1;color:var(--ink);background:var(--wash)}
+.brand-logo{width:150px;height:40px;object-fit:cover}
+.brand small{display:block}
+.nav-item.active{border-bottom-color:var(--gold-border)}
+.button.primary{background:var(--green)}
+.button.primary:hover{background:var(--green-dark)}
+.mapping-list+h2,.mapping-list+p,fieldset+label{margin-top:16px}
+.address-parts{border:1px solid var(--line);background:var(--paper);display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;padding:12px 16px;font-size:11px}
+.profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px;background:var(--paper);border:1px solid var(--line);padding:22px}
+.profile-form label{display:grid;gap:4px;font-size:11px}
+.profile-form input,.profile-form textarea,.mapping-row input,.toolbar select,#templateName{border:1px solid var(--line);background:#fff;padding:9px;font:inherit;color:var(--ink)}
+.profile-form .button-row{grid-column:1/-1}
+.provenance{min-width:520px}
+@media(max-width:850px){.profile-form{grid-template-columns:1fr}.brand-logo{width:124px;height:34px}}

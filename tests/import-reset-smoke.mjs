@@ -1,5 +1,6 @@
 // LP-076: transactional import. Synthetic records only. Workbook A -> B -> A (same filename), invalid file, MO state.
 import "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -34,6 +35,7 @@ try {
   for (let i = 0; i < 60; i += 1) { try { if ((await fetch(baseUrl)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); }
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
+  await seedSenderProfile(context);
   await context.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   const page = await context.newPage();
   await page.goto(baseUrl, { waitUntil: "networkidle" });
@@ -50,8 +52,8 @@ try {
   assert.match(text, /ALPHA Receiver 1/u); assert.doesNotMatch(text, /BRAVO/u);
   assert.match(await moSummary(), /3\s+eligible/u);
   const saved = await page.evaluate(() => {
-    localStorage.setItem("gfs-mo51-layout-v1", JSON.stringify({ version: 2, partyPositionVersion: 2, fields: [] }));
-    return [localStorage.getItem("gfs-label-mapping-v1"), localStorage.getItem("gfs-mo51-layout-v1")];
+    localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify({ version: 2, partyPositionVersion: 2, fields: [] }));
+    return [localStorage.getItem("epost-label-mapping-v2"), localStorage.getItem("epost-money-orders-layout-v1")];
   });
 
   // Import B (same filename, different content) from the live Review/MO view.
@@ -65,7 +67,7 @@ try {
   assert.match(text, /BRAVO Receiver/u); assert.doesNotMatch(text, /ALPHA/u);
   assert.match(await moSummary(), /4\s+eligible/u);
   assert.doesNotMatch(await page.locator("body").innerText(), /ALPHA/u);
-  assert.deepEqual(await page.evaluate(() => [localStorage.getItem("gfs-label-mapping-v1"), localStorage.getItem("gfs-mo51-layout-v1")]), saved);
+  assert.deepEqual(await page.evaluate(() => [localStorage.getItem("epost-label-mapping-v2"), localStorage.getItem("epost-money-orders-layout-v1")]), saved);
 
   // Invalid replacement must not destroy the valid batch.
   await page.locator('[data-view="upload"]').first().click();

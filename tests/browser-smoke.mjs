@@ -1,4 +1,5 @@
 import { EVIDENCE_DIR, TMP_DIR } from "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -111,7 +112,7 @@ async function saveGeneratedPdf(page, path, timeout = 300000) {
   const downloadEvent = page.waitForEvent("download", { timeout });
   await page.locator("#savePdf").click();
   const download = await downloadEvent;
-  assert.match(download.suggestedFilename(), /^garden-shop-labels-[a-f0-9]+\.pdf$/u);
+  assert.match(download.suggestedFilename(), /^epost-labels-[a-f0-9]+\.pdf$/u);
   await download.saveAs(path);
 }
 
@@ -446,6 +447,7 @@ try {
   await waitForServer();
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
+  await seedSenderProfile(page);
   await page.addInitScript(() => {
     const NativeDate = Date;
     const fixedNow = NativeDate.UTC(2026, 10, 15, 12);
@@ -485,6 +487,8 @@ try {
   await page.goto(baseUrl, { waitUntil: "networkidle" });
   const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
   const quote = (value) => `"${String(value).replaceAll('"', '""')}"`;
+  // The shared header set ends with Order Date, Sender, S.Address: rows that stop earlier get an explicit fictional sender.
+  const withSender = (row) => [...row, ...["", "Demo Sender", "Demo Street, Lahore"].slice(Math.max(0, row.length - (headers.length - 3)))];
   let labelResult;
   if (group === "all" || group === "label") {
   assert.equal(await page.locator("#backToAdmin").count(), 0, "no admin link unless VITE_ADMIN_URL is configured (ePost isolation)");
@@ -497,9 +501,9 @@ try {
   await page.locator('[data-view="preview"]').first().click();
   await page.waitForFunction(() => document.querySelector(".sheet canvas[data-barcode]")?.dataset.verified === "true", { timeout: 30000 });
   const firstPrintedReference = await page.locator(".sheet .printed-reference").first().innerText();
-  assert.match(firstPrintedReference, /^FS-2611-\d{5}$/u);
+  assert.equal(firstPrintedReference, "XLSX-SYN-001", "the Order ID slot prints the customer's own value only");
   const importedReferences = await page.locator(".sheet .printed-reference").allInnerTexts();
-  assert.equal(new Set(importedReferences).size, importedReferences.length, "distinct source orders must have unique printed references");
+  assert.equal(new Set(importedReferences).size, importedReferences.length, "distinct source orders keep distinct Order IDs");
   assert.equal(await page.locator(".sheet .contact-number").first().innerText(), "03330000000");
   assert.equal(await page.locator(".sheet .tracking-value").first().innerText(), "VPL000001");
   const trackingGeometry = await page.locator(".sheet .tracking-value").first().evaluate((el) => { const value = el.getBoundingClientRect(); const barcode = el.parentElement.querySelector(".barcode-canvas").getBoundingClientRect(); return { valueBottom: value.bottom, barcodeTop: barcode.top, delta: barcode.top - value.bottom }; });
@@ -516,7 +520,7 @@ try {
   await page.locator("#workbook").setInputFiles({ name: "synthetic-import.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(syntheticXlsx()) });
   await page.locator("#applyMapping").click();
   await page.locator('[data-view="preview"]').first().click();
-  assert.equal(await page.locator(".sheet .printed-reference").first().innerText(), firstPrintedReference, "reimports and reprints must keep the original printed reference");
+  assert.equal(await page.locator(".sheet .printed-reference").first().innerText(), firstPrintedReference, "reimports print the same Order ID");
   await page.locator('[data-view="review"]').first().click();
   await page.locator("#newBatch").click();
   await page.locator("#sample").click();
@@ -549,8 +553,8 @@ try {
   assert.equal(await page.locator(".sheet .vpl-amount").first().evaluate((el) => el.classList.contains("text-overflow")), false);
   assert.ok(await page.locator(".sheet .vpl-amount").first().evaluate((el) => el.scrollWidth <= el.clientWidth), "VPL amount must not clip inside its capsule");
   assert.equal(await page.locator(".sheet .footer-from").first().innerText(), "From:");
-  assert.equal(await page.locator(".sheet .footer-sender").first().innerText(), "Garden Shop");
-  assert.equal(await page.locator(".sheet .footer-address").first().innerText(), "C/o City Post Office, Sahiwal");
+  assert.equal(await page.locator(".sheet .footer-sender").first().innerText(), "Demo Sender");
+  assert.equal(await page.locator(".sheet .footer-address").first().innerText(), "Demo Street, Lahore");
   assert.equal(await page.locator(".sheet .city-text").first().evaluate((el) => getComputedStyle(el, "::before").content), "none");
   assert.equal(await page.locator(".individual-preview .contact-number").first().innerText(), "03001234567");
   assert.equal(await page.locator(".individual-preview .contact-number").first().evaluate((el) => el.classList.contains("text-overflow")), false);
@@ -630,7 +634,8 @@ try {
   assert.equal(samplePdf.pageCount, 1);
   assert.ok(Math.abs(samplePdf.page.getSize().width - 595.2756) < 0.01);
   assert.ok(Math.abs(samplePdf.page.getSize().height - 841.8898) < 0.01);
-  assert.match(samplePdf.text, /FS-\d{4}-\d{5}/);
+  assert.match(samplePdf.text, /SAMPLE-001/);
+  assert.doesNotMatch(samplePdf.text, /FS-\d|Garden|Sahiwal/);
   assert.doesNotMatch(samplePdf.text, /GS-TEST-001/);
   assert.match(samplePdf.text, /VPL/);
   assert.match(samplePdf.text, /1250/u);
@@ -638,12 +643,13 @@ try {
   assert.match(samplePdf.text, /VPL000001/);
   assert.match(samplePdf.text, /Near by:/);
   assert.match(samplePdf.text, /To:/);
-  assert.match(samplePdf.text, /C\/o City Post Office, Sahiwal/);
-  assert.doesNotMatch(samplePdf.text, /C\/o City Post Office, Sahiwal, Punjab/);
+  assert.match(samplePdf.text, /Demo Street, Lahore/);
+  assert.doesNotMatch(samplePdf.text, /Demo Street, Lahore, Punjab/);
   assert.doesNotMatch(samplePdf.text, /EDIT REQUIRED/);
   assert.equal(samplePdf.hasRasterImage, false, "PDF barcode must stay vector");
 
   const prefixPage = await browser.newPage({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
+  await seedSenderProfile(prefixPage);
   await prefixPage.addInitScript(() => Object.defineProperty(window, "print", { configurable: true, value: () => { window.__labelPrintRequested = true; } }));
   await prefixPage.goto(baseUrl, { waitUntil: "networkidle" });
   const prefixHeaders = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark"];
@@ -814,6 +820,7 @@ try {
   await a4PrintPopup.close();
 
   const calibrationContext = await browser.newContext({ viewport: { width: 1440, height: 1200 }, deviceScaleFactor: 4 });
+  await seedSenderProfile(calibrationContext);
   await calibrationContext.addInitScript(() => Object.defineProperty(window, "print", { configurable: true, value: () => { window.__labelPrintRequested = true; } }));
   const calibrationPage = await calibrationContext.newPage();
   await calibrationPage.goto(baseUrl, { waitUntil: "networkidle" });
@@ -932,6 +939,7 @@ try {
   await calibrationContext.close();
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 1 });
+  await seedSenderProfile(mobile);
   await mobile.goto(baseUrl, { waitUntil: "networkidle" });
   await mobile.locator("#sample").click();
   await mobile.locator("#applyMapping").click();
@@ -944,7 +952,7 @@ try {
   await mobile.close();
 
   const records = Array.from({ length: 500 }, (_, index) => [
-    `GS-SYN-${String(index + 1).padStart(4, "0")}`,
+    `SYN-${String(index + 1).padStart(4, "0")}`,
     index === 0 ? "مصنوعی گاہک" : index === 10 ? "A Long Synthetic Receiver Name With Several Words" : `Synthetic Receiver ${index + 1}`,
     `03${String(index + 1).padStart(9, "0")}`,
     index === 0 ? "گلی نمبر ایک، نمونہ پتہ، مکان ۱۲" : `House ${String(index + 1).padStart(2, "0")}, Synthetic Street ${String(index + 1).padStart(2, "0")}, Block B, Synthetic Town`,
@@ -955,7 +963,7 @@ try {
     index === 15 ? "Khyber Pakhtunkhwa (KPK)" : "Punjab",
     index === 0 ? "Library" : "Main market",
   ]);
-  const csv = [headers, ...records].map((row) => row.map(quote).join(",")).join("\r\n");
+  const csv = [headers, ...records.map(withSender)].map((row) => row.map(quote).join(",")).join("\r\n");
   await writeFile(join(temporary, "garden-shop-label-printer-synthetic-500.csv"), Buffer.from(csv));
   await page.locator('[data-view="upload"]').first().click();
   await page.locator("#workbook").setInputFiles({ name: "synthetic-500.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
@@ -988,7 +996,7 @@ try {
     assert.deepEqual(decoded.map((item) => item.index), Array.from({ length: expectedCount }, (_, index) => pageIndex * 18 + index));
     assert.ok(decoded.every((item) => item.verified === "true"), `barcode decode failed on synthetic sheet ${pageIndex + 1}`);
     assert.deepEqual(decoded.map((item) => item.tracking), records.slice(pageIndex * 18, pageIndex * 18 + expectedCount).map((row) => row[4]));
-    assert.ok(refs.every((reference) => /^FS-2611-\d{5}$/u.test(reference)));
+    assert.deepEqual(refs, records.slice(pageIndex * 18, pageIndex * 18 + expectedCount).map((row) => row[0]));
     printedReferences.push(...refs);
     decoded500 += decoded.length;
     if (pageIndex < 27) {
@@ -1068,10 +1076,10 @@ try {
 
   await page.locator("#newBatch").click();
   const overlongAddress = Array.from({ length: 40 }, (_, index) => `Synthetic address segment ${String(index + 1).padStart(2, "0")}`).join("\r\n");
-  const overflowCsv = [headers,
+  const overflowCsv = [headers, ...[
     ["SYN-OVERFLOW-001", "Synthetic Receiver Overflow", "03300000019", overlongAddress, "VPL001", "550", "Synthetic Seed Pack", "Sahiwal", "Punjab", "Synthetic Park"],
     ["", "Synthetic Receiver Optional", "03300000020", "House 2, Test Street", "VPL002", "550", "", "Sahiwal", "Punjab", ""],
-  ]
+  ].map(withSender)]
     .map((row) => row.map(quote).join(",")).join("\r\n");
   await page.locator("#workbook").setInputFiles({ name: "synthetic-overlong.csv", mimeType: "text/csv", buffer: Buffer.from(overflowCsv) });
   await page.locator("#applyMapping").click();
@@ -1081,7 +1089,7 @@ try {
   assert.equal(await page.locator('.sheet .label[data-label-index="0"] .overflow-placeholder').count(), 0);
   assert.equal(await page.locator('.sheet .label[data-label-index="0"]').evaluate((el) => el.classList.contains("layout-overflow")), true, "unfit address must be visibly blocked in preview");
   assert.match(await page.getByRole("alert").innerText(), /Selected label cannot print: Text does not fit: address/u);
-  assert.match(await page.locator('.label[data-label-index="1"] .printed-reference').innerText(), /^FS-2611-\d{5}$/u);
+  assert.equal(await page.locator('.label[data-label-index="1"] .printed-reference').innerText(), "", "a missing Order ID is left blank, never invented");
   await page.screenshot({ path: join(evidence, "label-preview-overflow.png"), fullPage: true });
   const overflowLayout = await page.locator('.sheet .label[data-label-index="0"]').evaluate((label) => {
     const bottom = (selector) => label.querySelector(selector).getBoundingClientRect().bottom;
@@ -1138,7 +1146,7 @@ try {
       "Synthetic Sender",
       "Synthetic Sender Return",
     ]);
-    const csv = [headers, ...moRows].map((row) => row.map(quote).join(",")).join("\r\n");
+    const csv = [headers, ...moRows.map(withSender)].map((row) => row.map(quote).join(",")).join("\r\n");
     await page.locator("#workbook").setInputFiles({ name: `mo-synthetic-${count}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
     await page.locator("#applyMapping").click();
     await page.getByText("Review every parcel.").waitFor({ timeout: 30000 });
@@ -1174,7 +1182,7 @@ try {
       "Synthetic Sender",
       "Synthetic Sender Return",
     ]);
-    const csv = [headers, ...rows].map((row) => row.map(quote).join(",")).join("\r\n");
+    const csv = [headers, ...rows.map(withSender)].map((row) => row.map(quote).join(",")).join("\r\n");
     await targetPage.locator("#workbook").setInputFiles({ name: `mo-synthetic-${count}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
     await targetPage.locator("#applyMapping").click();
     await targetPage.locator("button[data-edit]").first().waitFor({ timeout: 30000 });
@@ -1189,7 +1197,7 @@ try {
       `MO-MIX-SYN-${index + 1}`, `Synthetic Mixed ${index + 1}`, syntheticMoPhone(index), `Synthetic mixed address ${index + 1}`,
       tracking, syntheticMoAmount(index), "Synthetic item", "Sahiwal", "Punjab", "Synthetic landmark", syntheticMoDate(index), "Synthetic Sender", "Synthetic Sender Return",
     ]);
-    const csv = [headers, ...mixedRows].map((row) => row.map(quote).join(",")).join("\r\n");
+    const csv = [headers, ...mixedRows.map(withSender)].map((row) => row.map(quote).join(",")).join("\r\n");
     await page.locator("#workbook").setInputFiles({ name: "mo-mixed-prefixes-synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
     await page.locator("#applyMapping").click();
     await page.getByText("Review every parcel.").waitFor({ timeout: 30000 });
@@ -1281,18 +1289,7 @@ try {
   await page.frameLocator("#moBackPreview").locator(".mo-sheet").screenshot({ path: join(evidence, "mo51-proof-n2-back.png") });
   const requestsBeforeCnicCheck = allRequests.length;
   const storedCnic = await page.evaluate(async () => {
-    const database = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("gfs-label-references-v1");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const records = await new Promise((resolve, reject) => {
-      const request = database.transaction("references", "readonly").objectStore("references").getAll();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    database.close();
-    return JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, records });
+    return JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, databases: (await indexedDB.databases()).map(({ name }) => name) });
   });
   assert.doesNotMatch(storedCnic, /00000-1234567-8|0000012345678/u, "CNIC must not enter browser storage");
   assert.equal(allRequests.length, requestsBeforeCnicCheck, "CNIC entry must not cause any request or monitoring event");
@@ -1380,18 +1377,7 @@ try {
   assert.equal(await page.frameLocator("#moBackPreview").locator(".mo-draft-marker").count(), 1);
   assert.equal(await page.locator("#downloadMoDraftPdf").isDisabled(), false, await page.locator("#moMappingFitError").innerText());
   const mappedStorage = await page.evaluate(async () => {
-    const database = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("gfs-label-references-v1");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const references = await new Promise((resolve, reject) => {
-      const request = database.transaction("references", "readonly").objectStore("references").getAll();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    database.close();
-    return JSON.stringify({ localStorage: { ...localStorage }, sessionStorage: { ...sessionStorage }, references });
+    return JSON.stringify({ localStorage: { ...localStorage }, sessionStorage: { ...sessionStorage }, databases: (await indexedDB.databases()).map(({ name }) => name) });
   });
   assert.doesNotMatch(mappedStorage, /آزمائشی وصول کنندہ|گلی ۱۲، آزمائشی پتہ|Synthetic Merchant|20100|\b03\d{9}\b/u, "user-confirmed MO values must remain memory-only");
   assert.equal(allRequests.some((url) => /آزمائشی|Synthetic Receiver 1|Synthetic address 1|00000-1234567-8|\b03\d{9}\b|VPL000001|20100/u.test(url)), false, "MO candidate values and Sender CNIC must not enter request URLs");
@@ -1559,7 +1545,7 @@ try {
   assert.equal(await page.locator("#moLayoutBold").getAttribute("aria-pressed"), "true");
   const viewportMetrics = await assertMoEditorViewport(page);
   await page.locator("#moLayoutSave").click();
-  const savedLayout = await page.evaluate(() => JSON.parse(localStorage.getItem("gfs-mo51-layout-v1") ?? "null"));
+  const savedLayout = await page.evaluate(() => JSON.parse(localStorage.getItem("epost-money-orders-layout-v1") ?? "null"));
   assert.equal(savedLayout.fields.length, 1);
   assert.equal(savedLayout.fields[0].source, "tracking");
   assert.equal(savedLayout.fields[0].bold, true, "bold setting must persist with the layout definition");
@@ -1576,10 +1562,10 @@ try {
   assert.equal(await page.frameLocator("#moFinalPreview").locator(".mo-editor-field,.mo-editor-binding,[data-mo-editor-overlay]").count(), 0, "clean preview must not expose edit outlines or binding labels");
   const cleanFirstSample = await page.frameLocator("#moFinalPreview").locator('[data-mo-layout-source="tracking"] [data-mo-layout-text]').first().innerText();
   assert.equal(cleanFirstSample.trim(), "VPL000001", "clean preview must show the mapped record value");
-  const layoutBeforeRepairPreview = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const layoutBeforeRepairPreview = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   await page.locator("#moRepairLayout").click();
   await page.waitForFunction(() => document.querySelector("#moRepairBatchStatus")?.textContent?.startsWith("PASS · 3 selected records checked"), undefined, { timeout: 120000 });
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), layoutBeforeRepairPreview, "repair proposal must not persist before explicit Apply");
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), layoutBeforeRepairPreview, "repair proposal must not persist before explicit Apply");
   const proposedTrackingX = await page.frameLocator("#moFinalPreview").locator(".mo-layout-field").first().evaluate((field) => Number.parseFloat(field.style.left));
   assert.equal(proposedTrackingX, 103, "repair proposal must move the colliding tracking value to the safe article-number line");
   await page.locator("#moApplyLayoutRepair").click();
@@ -1588,7 +1574,7 @@ try {
     const print = document.querySelector("#printMoBatch");
     return download && print && !download.disabled && !print.disabled;
   }, undefined, { timeout: 120000 });
-  const appliedTracking = await page.evaluate(() => JSON.parse(localStorage.getItem("gfs-mo51-layout-v1") ?? "null").fields.find((field) => field.source === "tracking"));
+  const appliedTracking = await page.evaluate(() => JSON.parse(localStorage.getItem("epost-money-orders-layout-v1") ?? "null").fields.find((field) => field.source === "tracking"));
   assert.deepEqual({ xMm: appliedTracking.xMm, widthMm: appliedTracking.widthMm, heightMm: appliedTracking.heightMm, fontSizePt: appliedTracking.fontSizePt, bold: appliedTracking.bold }, { xMm: 103, widthMm: 36, heightMm: 5.6, fontSizePt: 9, bold: true }, "explicit repair must preserve readable font and bold style while correcting geometry");
   await page.locator("#moPreviewFinal").click();
   await page.locator("#moFinalPreview").waitFor();
@@ -1687,7 +1673,7 @@ try {
   });
   await page.locator("#moReturnToLayout").click();
   await page.locator("#moLayoutReset").click();
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), null);
   assert.equal(await page.locator("[data-mo-layout-id]").count(), 0);
   await page.locator(".mo-source-chip[data-mo-layout-source=senderName]").click();
   const backOverlay = page.locator('[data-mo-editor-overlay="back"]');
@@ -1696,7 +1682,7 @@ try {
   await backOverlay.click({ position: { x: 30 / 297 * backBounds.width, y: 85 / 210 * backBounds.height } });
   await page.locator("#moLayoutWidth").waitFor();
   assert.equal(await page.locator(".mo-editor-field[data-mo-layout-face=back]").count(), 2, "click-to-place fallback must create one field for the back face's two half-slots");
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("gfs-mo51-layout-v1") ?? "null")), null, "click-to-place remains session-only until Save Layout");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("epost-money-orders-layout-v1") ?? "null")), null, "click-to-place remains session-only until Save Layout");
   await page.locator(".mo-source-chip[data-mo-layout-source=senderName]").click();
   await backOverlay.click({ position: { x: 30 / 297 * backBounds.width, y: 85 / 210 * backBounds.height } });
   assert.equal(await page.locator(".mo-editor-field[data-mo-layout-face=back]").count(), 2, "dropping an identical source at the same point must not create a duplicate");
@@ -1707,31 +1693,31 @@ try {
     { id: "legacy-receiver-name", source: "name", face: "front", xMm: 7.7, yMm: 112.8, widthMm: 100.7, heightMm: 4.8, fontSizePt: 8.5, alignment: "left", wrap: false },
     { id: "legacy-custom-tracking", source: "tracking", face: "front", xMm: 74, yMm: 45, widthMm: 42, heightMm: 8, fontSizePt: 9, alignment: "center", wrap: false, bold: true },
   ] };
-  await page.evaluate((layout) => localStorage.setItem("gfs-mo51-layout-v1", JSON.stringify(layout)), preLp052Layout);
+  await page.evaluate((layout) => localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify(layout)), preLp052Layout);
   await page.locator("#moLayoutReload").click();
   await page.locator("#moCorrectLegacyPartyPositions").waitFor();
   await page.waitForFunction(() => document.querySelector("#downloadMoLayoutPdf")?.disabled === true);
-  const storedLegacyBeforeFailedCorrection = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const storedLegacyBeforeFailedCorrection = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   await page.evaluate(() => {
     const prototype = Storage.prototype;
     const original = prototype.setItem;
     Object.defineProperty(window, "__moOriginalStorageSetItem", { value: original, configurable: true });
     prototype.setItem = function (key, value) {
-      if (key === "gfs-mo51-layout-v1") throw new DOMException("synthetic storage blocked", "QuotaExceededError");
+      if (key === "epost-money-orders-layout-v1") throw new DOMException("synthetic storage blocked", "QuotaExceededError");
       return original.call(this, key, value);
     };
   });
   await page.locator("#moCorrectLegacyPartyPositions").click();
   await page.waitForFunction(() => /Party-position correction was not saved/u.test(document.querySelector("[data-mo-view]")?.textContent ?? ""));
   assert.equal(await page.locator("#moCorrectLegacyPartyPositions").count(), 1, "failed persistence must keep the legacy correction gate active");
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), storedLegacyBeforeFailedCorrection, "failed persistence must preserve the saved legacy layout");
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), storedLegacyBeforeFailedCorrection, "failed persistence must preserve the saved legacy layout");
   await page.evaluate(() => {
     Storage.prototype.setItem = window.__moOriginalStorageSetItem;
     delete window.__moOriginalStorageSetItem;
   });
   await page.locator("#moCorrectLegacyPartyPositions").click();
   await page.waitForFunction(() => !document.querySelector("#moCorrectLegacyPartyPositions") && document.querySelector("#downloadMoLayoutPdf")?.disabled === false && document.querySelector("#moMappingFitError")?.textContent?.startsWith("PASS · 3 eligible records checked"));
-  const migratedLayout = await page.evaluate(() => JSON.parse(localStorage.getItem("gfs-mo51-layout-v1") ?? "null"));
+  const migratedLayout = await page.evaluate(() => JSON.parse(localStorage.getItem("epost-money-orders-layout-v1") ?? "null"));
   assert.equal(migratedLayout.version, 2, "pre-LP-052 saved layout upgrades to one current schema");
   assert.equal(migratedLayout.partyPositionVersion, 2);
   assert.deepEqual(migratedLayout.fields.map(({ id, xMm, yMm, bold, widthMm }) => ({ id, xMm, yMm, bold, widthMm })), [
@@ -1739,7 +1725,7 @@ try {
     { id: "legacy-receiver-name", xMm: 7.7, yMm: 85.8, bold: false, widthMm: 100.7 },
     { id: "legacy-custom-tracking", xMm: 74, yMm: 45, bold: true, widthMm: 42 },
   ], "legacy correction preserves all IDs, bindings, styles and unrelated coordinates");
-  const repairedLegacyTracking = await page.evaluate(() => JSON.parse(localStorage.getItem("gfs-mo51-layout-v1") ?? "null").fields.find((field) => field.id === "legacy-custom-tracking"));
+  const repairedLegacyTracking = await page.evaluate(() => JSON.parse(localStorage.getItem("epost-money-orders-layout-v1") ?? "null").fields.find((field) => field.id === "legacy-custom-tracking"));
   assert.deepEqual({ xMm: repairedLegacyTracking.xMm, yMm: repairedLegacyTracking.yMm, widthMm: repairedLegacyTracking.widthMm, heightMm: repairedLegacyTracking.heightMm, alignment: repairedLegacyTracking.alignment, bold: repairedLegacyTracking.bold }, { xMm: 74, yMm: 45, widthMm: 42, heightMm: 8, alignment: "center", bold: true }, "legacy migration keeps the user's Tracking formatting when actual glyphs do not collide");
   assert.doesNotMatch(await page.locator("#moMappingFitError").innerText(), /Tracking \(exact imported string\) overlaps printed MO text/u, "centered legacy Tracking must not be falsely reported as overlapping the article label");
   const legacyMigrationPdf = await saveMoLayoutPdf(page, join(temporary, "mo51-lp052-legacy-corrected-synthetic.pdf"), 4);
@@ -1747,7 +1733,7 @@ try {
   await writeFile(join(evidence, "lp052-legacy-corrected-pdf-front-synthetic.png"), legacyPdfRaster.toBuffer("image/png"));
   await compareMoPdfWithPreview(page, "front", legacyMigrationPdf.bytes, 1, true);
   await page.locator("#moLayoutReset").click();
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), null, "reset removes the upgraded saved layout");
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), null, "reset removes the upgraded saved layout");
   console.log(JSON.stringify({ moEditorUx: { nativePaletteDrag: true, pointerMove: pointerMetrics.movedXmm, pointerResize: [pointerMetrics.resizedWidthMm, pointerMetrics.resizedHeightMm], selectedValueVsBinding: true, fontPlusMinus: true, boldPersisted: true, clickPlacementBack: true, duplicatePrevented: true, viewports: viewportMetrics } }));
 
   await importMoBatch(42);
@@ -1842,10 +1828,10 @@ try {
   await page.locator("#moLayoutHeight").press("Tab");
   await page.locator("#moLayoutSave").click();
   await page.waitForFunction(() => document.querySelector("#downloadMoLayoutPdf")?.disabled === false && document.querySelector("#printMoBatch")?.disabled === false, undefined, { timeout: 30000 });
-  const savedLayoutBeforeRepairPreview = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const savedLayoutBeforeRepairPreview = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   await page.locator("#moRepairLayout").click();
   await page.waitForFunction(() => document.querySelector("#moRepairBatchStatus")?.textContent?.startsWith("PASS · 42 selected records checked"), undefined, { timeout: 180000 });
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), savedLayoutBeforeRepairPreview, "N42 proposal must leave the previously saved custom layout unchanged until Apply");
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), savedLayoutBeforeRepairPreview, "N42 proposal must leave the previously saved custom layout unchanged until Apply");
   const applyRepair = page.locator("#moApplyLayoutRepair");
   if (await applyRepair.isEnabled()) await applyRepair.click();
   else await page.locator("#moCancelRepairPreview").click();
@@ -1904,7 +1890,7 @@ try {
   await writeFile(join(evidence, "lp057-mo-n42-pdf-page42-back-synthetic.png"), n42PdfPage42Back.toBuffer("image/png"));
   console.log(JSON.stringify({ moLayoutN42: { pages: n42LayoutPdf.document.getPageCount(), firstPair: [1, 22], middlePair: [11, 32], finalPair: [21, 42], sourceFieldsChecked: 10, previewPdfPagesCompared: [1, 2, 21, 22, 41, 42] } }));
   await page.locator("#moLayoutReset").click();
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), null);
 
   console.log(JSON.stringify({ moLayoutN100: "import-start" }));
   await importMoBatch(100);
@@ -1926,18 +1912,18 @@ try {
     return text.includes("Mapped layout fields require attention") && !text.startsWith("Checking ");
   }, undefined, { timeout: 180000 });
   assert.equal(await page.locator("#downloadMoLayoutPdf").isDisabled(), true, "pre-repair N100 fields must keep mapped output blocked");
-  const n100LayoutBeforeProposal = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+  const n100LayoutBeforeProposal = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
   console.log(JSON.stringify({ moLayoutN100: "blocking-layout-reproduced" }));
   await page.locator("#moRepairLayout").click();
   await page.waitForFunction(() => document.querySelector("#moRepairBatchStatus")?.textContent?.startsWith("PASS · 100 selected records checked"), undefined, { timeout: 180000 });
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), n100LayoutBeforeProposal, "N100 repair preview must not alter the customized saved layout");
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), n100LayoutBeforeProposal, "N100 repair preview must not alter the customized saved layout");
   await page.locator("#moApplyLayoutRepair").click();
   await page.waitForFunction(() => {
     const download = document.querySelector("#downloadMoLayoutPdf");
     const print = document.querySelector("#printMoBatch");
     return download && print && !download.disabled && !print.disabled;
   }, undefined, { timeout: 180000 });
-  const n100RepairedLayout = await page.evaluate(() => JSON.parse(localStorage.getItem("gfs-mo51-layout-v1") ?? "null"));
+  const n100RepairedLayout = await page.evaluate(() => JSON.parse(localStorage.getItem("epost-money-orders-layout-v1") ?? "null"));
   assert.equal(n100RepairedLayout.fields.find((field) => field.source === "tracking").xMm, 103);
   assert.equal(n100RepairedLayout.fields.find((field) => field.source === "address").heightMm, 14.4);
   assert.equal(n100RepairedLayout.fields.find((field) => field.source === "name").bold, true, "Repair Layout must preserve the customized bold face");
@@ -2006,11 +1992,12 @@ try {
   console.log(JSON.stringify({ moLayoutN100: { pages: n100LayoutPdf.document.getPageCount(), firstPair: [1, 51], finalPair: [50, 100], sourceFieldsChecked: 10, verifiedValues: 20, monthStampFormat: "DD-MM-YY", previewPdfPagesCompared: [1, 2, 99, 100] } }));
   await page.locator("#moReturnToLayout").click();
   await page.locator("#moLayoutReset").click();
-  assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), null);
   }
 
   if (group !== "mo-non-stress") {
   const n500Context = await browser.newContext({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
+  await seedSenderProfile(n500Context);
   try {
     const n500Page = await n500Context.newPage();
     await n500Page.route("**/*", (route) => { const url = new URL(route.request().url()); return ["127.0.0.1", "localhost"].includes(url.hostname) ? route.continue() : route.abort(); });
@@ -2031,14 +2018,14 @@ try {
       assert.equal(await n500Page.locator('iframe[title="Temporary MO-51 PDF rasterizer"]').count(), 0);
       sequentialBatchChecks.push({ rows: count, pages: batchPdf.document.getPageCount(), rendererHeapAfterBytes: await n500RendererHeap() });
       await n500Page.locator("#moLayoutReset").click();
-      assert.equal(await n500Page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), null);
+      assert.equal(await n500Page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), null);
     }
     console.log(JSON.stringify({ moLayoutSequentialBatches: sequentialBatchChecks }));
     await importMoBatchFresh(n500Page, 500);
     await n500Page.locator("#moPrintSideMode").selectOption("paired");
     await addMoLayoutField(n500Page, "tracking", 103, 45, 36, 4.8, 9, false, "left");
     await n500Page.locator("#moLayoutSave").click();
-    const n500Layout = await n500Page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("gfs-mo51-layout-v1") ?? "null")));
+    const n500Layout = await n500Page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("epost-money-orders-layout-v1") ?? "null")));
     assert.doesNotMatch(n500Layout, /Synthetic Receiver|VPL000001|VPP000002/u, "N=500 saved layout must contain definitions only");
     const n500Pair = async () => n500Page.frameLocator("#moLayoutFrontPreview").locator(".mo-half[data-mo-slot]").evaluateAll((halves) => Object.fromEntries(halves.map((half) => [half.getAttribute("data-mo-slot"), Number(half.getAttribute("data-mo-source-index")) + 1])));
     assert.deepEqual(await n500Pair(), { left: 1, right: 251 }, "N=500 first front pair must be records 1/251");

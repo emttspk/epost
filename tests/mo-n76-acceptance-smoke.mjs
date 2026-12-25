@@ -2,6 +2,7 @@
 // MODE=fit     : Intimation SenderName keeps the approved 17pt and receives values that fit the saved box -> full PDF/print acceptance.
 // MODE=long    : same layout, long synthetic sender values -> must stay BLOCKED (genuine geometry conflict, never silently shrunk).
 import { evidenceFor } from "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -51,12 +52,13 @@ try {
   for (let n = 0; n < 200; n += 1) { try { if ((await fetch(baseUrl)).ok) break; } catch (e) { if (n % 40 === 0) console.error("fetch", String(e.cause ?? e)); } await new Promise((r) => setTimeout(r, 250)); if (n === 199) throw new Error("SERVER_TIMEOUT"); }
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
+  await seedSenderProfile(context);
   await context.addInitScript(() => { window.print = () => { window.__moPrintRequested = true; }; });
   await context.route("**/*", (route) => { const u = route.request().url(); return u.startsWith(`${baseUrl}/`) || u.startsWith("data:") || u.startsWith("blob:") ? route.continue() : route.abort(); });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(baseUrl, { waitUntil: "networkidle" });
-  await page.evaluate((l) => localStorage.setItem("gfs-mo51-layout-v1", JSON.stringify(l)), layout);
+  await page.evaluate((l) => localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify(l)), layout);
   const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
   const csv = [headers, ...rows].map((row) => row.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\r\n");
   await page.locator("#workbook").setInputFiles({ name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
@@ -70,7 +72,7 @@ try {
   await page.locator("#moLayoutEditor").waitFor({ timeout: 30000 });
   await page.locator("#moLayoutReload").click();
   await page.waitForFunction(() => { const t = document.querySelector("#moMappingFitError")?.textContent ?? ""; return t.includes("Mapped layout fields require attention") || t.includes("Full-batch validation failed") || t.startsWith("PASS ·"); }, null, { timeout: 180000 });
-  const result = await page.evaluate(() => ({ status: document.querySelector("#moMappingFitError")?.innerText, dl: document.querySelector("#downloadMoLayoutPdf")?.disabled, pr: document.querySelector("#printMoBatch")?.disabled, stored: JSON.parse(localStorage.getItem("gfs-mo51-layout-v1")) }));
+  const result = await page.evaluate(() => ({ status: document.querySelector("#moMappingFitError")?.innerText, dl: document.querySelector("#downloadMoLayoutPdf")?.disabled, pr: document.querySelector("#printMoBatch")?.disabled, stored: JSON.parse(localStorage.getItem("epost-money-orders-layout-v1")) }));
   assert.deepEqual(result.stored, layout, "approved saved layout must never be rewritten");
   if (mode === "long") {
     assert.equal(result.dl, true); assert.equal(result.pr, true);
@@ -137,7 +139,7 @@ try {
     await popup.waitForURL((u) => u.href !== "about:blank", { timeout: 30000 });
     const printTarget = { protocol: new URL(popup.url()).protocol, origin: new URL(popup.url()).origin, contentType: await popup.evaluate(() => document.contentType), stubCalled: await popup.evaluate(() => window.__moPrintRequested === true) };
     assert.deepEqual(printTarget, { protocol: "blob:", origin: baseUrl, contentType: "application/pdf", stubCalled: true });
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("gfs-mo51-layout-v1"))), layout);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("epost-money-orders-layout-v1"))), layout);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ n76Mode: "fit", validation: result.status.split("\n")[0], pdf: { pages: pdf.getPageCount(), sheets: 38, bytes: bytes.length, downloadMs: Math.round(downloadMs), a4Landscape: true, raster }, print: { printMs: Math.round(printMs), ...printTarget }, layoutUnchanged: true, browserErrors: errors }, null, 1));
   }

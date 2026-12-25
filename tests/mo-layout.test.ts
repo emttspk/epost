@@ -28,13 +28,13 @@ describe("MO-51 persistent layout definitions", () => {
     const field = newMoLayoutField("f-tracking", "tracking", "front", 74, 28);
     const layout = validateMoLayout({ ...defaultMoLayout(), fields: [field] });
     saveMoLayout(layout, storage);
-    const saved = storage.getItem("gfs-mo51-layout-v1") ?? "";
+    const saved = storage.getItem("epost-money-orders-layout-v1") ?? "";
     expect(saved).toContain("f-tracking");
     expect(saved).toContain("tracking");
     expect(saved).not.toMatch(/VPL 000123|SYNTHETIC-ONLY|Synthetic Receiver|03001234567/u);
     expect(loadMoLayout(storage)).toEqual(layout);
     expect(resetMoLayout(storage)).toEqual(defaultMoLayout());
-    expect(storage.getItem("gfs-mo51-layout-v1")).toBeNull();
+    expect(storage.getItem("epost-money-orders-layout-v1")).toBeNull();
   });
 
   it("uses source-appropriate initial field geometry while keeping the default unbound", () => {
@@ -57,7 +57,7 @@ describe("MO-51 persistent layout definitions", () => {
     const storage = memoryStorage();
     saveMoLayout(styled, storage);
     expect(loadMoLayout(storage).fields[0]).toMatchObject({ fontSizePt: 14, bold: true });
-    expect(storage.getItem("gfs-mo51-layout-v1")).not.toMatch(/VPL000123|Synthetic Receiver|03001234567/u);
+    expect(storage.getItem("epost-money-orders-layout-v1")).not.toMatch(/VPL000123|Synthetic Receiver|03001234567/u);
     expect(() => validateMoLayout({ ...defaultMoLayout(), fields: [{ ...field, bold: "yes" }] })).toThrow("MO_LAYOUT_INVALID_BOLD");
   });
 

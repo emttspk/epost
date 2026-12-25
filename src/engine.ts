@@ -1,8 +1,9 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
 import { FIELDS, type ImportMapping, type Order } from "./types";
 import { normalizeTrackingReference, trackingLabelDisplay } from "./tracking-rules";
+import { applySender, type SenderBinding, type SenderProfile } from "./sender";
 
-export const TEMPLATE_VERSION = "gfs-paper-presets-v4";
+export const TEMPLATE_VERSION = "epost-paper-presets-v5";
 export const LABELS_PER_PAGE = 18;
 export const LABEL_WIDTH_MM = 65;
 export const LABEL_HEIGHT_MM = 44;
@@ -70,11 +71,32 @@ export function findAmbiguousMappings(headers: string[]): Array<{ key: keyof Imp
   });
 }
 
-export function detectMapping(headers: string[]): ImportMapping {
+/**
+ * Repeated column names are renamed "Name (2)", "Name (3)" so each column stays selectable. `duplicates` lists every ambiguous
+ * name; those are never auto-mapped, so the customer has to choose the column explicitly.
+ */
+export function dedupeHeaders(headers: string[]): { headers: string[]; duplicates: string[] } {
+  const taken = new Set<string>();
+  const duplicates = new Set<string>();
+  const result = headers.map((header) => {
+    if (!header) return header;
+    const base = normalizeHeader(header);
+    let name = header;
+    for (let copy = 2; taken.has(normalizeHeader(name)); copy += 1) {
+      name = `${header} (${copy})`;
+      duplicates.add(base);
+    }
+    taken.add(normalizeHeader(name));
+    return name;
+  });
+  return { headers: result, duplicates: result.filter((name) => duplicates.has(normalizeHeader(name.replace(/ \(\d+\)$/u, "")))) };
+}
+
+export function detectMapping(headers: string[], ambiguous: readonly string[] = []): ImportMapping {
   const mapping = Object.fromEntries(FIELDS.map(({ key }) => [key, ""])) as ImportMapping;
   for (const field of FIELDS) {
     const matches = headers.filter((candidate) => field.aliases.some((alias) => normalizeHeader(alias) === normalizeHeader(candidate)));
-    if (matches.length === 1) mapping[field.key] = matches[0];
+    if (matches.length === 1 && !ambiguous.includes(matches[0])) mapping[field.key] = matches[0];
   }
   return mapping;
 }
@@ -161,7 +183,7 @@ function textValue(value: unknown): string {
   return value === null || value === undefined ? "" : String(value).trim();
 }
 
-export function normalizeRows(headers: string[], rows: unknown[][], mapping: ImportMapping, sourceIsCsv = false, date1904 = false): Order[] {
+export function normalizeRows(headers: string[], rows: unknown[][], mapping: ImportMapping, sourceIsCsv = false, date1904 = false, sender?: { binding: SenderBinding; profile: SenderProfile | undefined }): Order[] {
   const headerIndex = new Map(headers.map((header, index) => [header, index]));
   const orders = rows.map((cells, index) => {
     const value = (key: keyof ImportMapping): string => {
@@ -170,10 +192,10 @@ export function normalizeRows(headers: string[], rows: unknown[][], mapping: Imp
       return column === undefined ? "" : textValue(cells[column]);
     };
     const order: Order = {
-      rowNumber: index + 2, serial: value("serial"), orderId: value("orderId"), orderDate: sourceIsCsv ? value("orderDate") : monthStamp(cells[headerIndex.get(mapping.orderDate) ?? -1], date1904), printedReference: "", name: value("name"), email: value("email"), phone: value("phone"),
+      rowNumber: index + 2, serial: value("serial"), orderId: value("orderId"), orderDate: sourceIsCsv ? value("orderDate") : monthStamp(cells[headerIndex.get(mapping.orderDate) ?? -1], date1904), name: value("name"), email: value("email"), phone: value("phone"),
       address: normalizeAddressText(value("address")), sourceAddress: value("address"), facebookName: value("facebookName"), tracking: value("tracking"), cod: value("cod"),
       product: value("product"), city: value("city"), province: value("province"), landmark: value("landmark"),
-      senderName: value("senderName") || "Garden Shop", senderAddress: value("senderAddress") || "C/o City Post Office, Sahiwal", warnings: [],
+      senderName: value("senderName"), senderAddress: value("senderAddress"), warnings: [],
     };
     if (!sourceIsCsv && order.phone && typeof cells[headerIndex.get(mapping.phone) ?? -1] === "number") order.warnings.push("Phone cell was numeric; verify leading zeros against the original source.");
     const importedPhone = order.phone;
@@ -188,16 +210,19 @@ export function normalizeRows(headers: string[], rows: unknown[][], mapping: Imp
     if (!order.name) order.warnings.push("Receiver name is required.");
     if (!order.phone) order.warnings.push("Contact number is missing.");
     if (!order.address) order.warnings.push("Delivery address is required.");
-    if (!order.orderId) order.warnings.push("Source Order ID is missing; the printed reference is local-only.");
     if (!order.tracking) order.warnings.push("Tracking number is missing; barcode cannot be generated.");
     if (!order.city || !order.province) order.warnings.push("Destination city or province is missing; confirm before printing.");
     if (order.tracking.trim()) {
       const display = trackingLabelDisplay(order.tracking, order.cod);
       if (display.error) order.warnings.push(display.error);
     }
-    if (!order.product) order.warnings.push("Product description is required.");
     return order;
   });
+  if (sender) applySender(orders, mapping, sender.binding, sender.profile);
+  for (const order of orders) {
+    if (!order.senderName) order.warnings.push("Sender name is missing.");
+    if (!order.senderAddress) order.warnings.push("Sender address is missing.");
+  }
   const phones = new Map<string, number[]>(), tracks = new Map<string, number[]>();
   orders.forEach((order, index) => {
     const phone = normalizePakistaniPhone(order.phone) ?? order.phone.replace(/\D/g, "");

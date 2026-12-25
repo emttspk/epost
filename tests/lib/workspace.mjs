@@ -3,10 +3,13 @@
 // it points TEMP/TMP of this process (and of every child process it spawns, e.g. vite and Chrome) at the workspace.
 // Override the root with LP_WORKSPACE. System-wide TEMP/TMP are NOT changed.
 import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const WORKSPACE = resolve(process.env.LP_WORKSPACE ?? join(fileURLToPath(new URL("../../..", import.meta.url)), "epost-app-test-workspace"));
+// Fail closed: test output stays inside the ePost root and never reaches another project.
+const EPOST_ROOT = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+if (!(WORKSPACE + sep).toLowerCase().startsWith((EPOST_ROOT + sep).toLowerCase())) throw new Error(`LP_WORKSPACE must stay inside ${EPOST_ROOT}: ${WORKSPACE}`);
 const sub = (name) => { const dir = join(WORKSPACE, name); mkdirSync(dir, { recursive: true }); return dir; };
 export const EVIDENCE_DIR = sub("evidence");
 export const TMP_DIR = sub("tmp");

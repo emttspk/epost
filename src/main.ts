@@ -1,5 +1,4 @@
 import {
-  FIELDS,
   type AuditEvent,
   type ImportMapping,
   type Order,
@@ -15,6 +14,7 @@ import {
   detectMapping,
   labelBox,
   findAmbiguousMappings,
+  dedupeHeaders,
   MM_TO_POINTS,
   normalizeRows,
   normalizeAddressText,
@@ -27,10 +27,11 @@ import {
 } from "./engine";
 import "./style.css";
 import "../public/label.css";
-import { chromeBaselinePx, FIELD_HEADING_BOX_MM, FIELD_HEADING_FONT_PX, FIELD_VALUE_TOP_MM, FOOTER_FROM_PADDING_MM, PROVINCE_PILL_PADDING_X_MM, PROVINCE_PILL_PADDING_Y_MM, PROVINCE_PILL_RADIUS_MM, TEXT_FIT, TO_TAG_PADDING_MM, TRACKING_PADDING_MM, vplContentBoxes, resolveLabelGeometry, layoutUnit, CODE128_LAYOUT, CONTACT_ICON, CONTACT_TEXT_PADDING_MM, destinationBoxes, fitCommissionExpression, fitTextMm, fitTextPx, HP_P2055_PRINT_ALLOWANCE_MM, HP_P2055_SAFE_EDGE_MM, labelBoxes, labelContentTransform, labelFontFamily, LABEL_FOOTER_ADDRESS, recipientBoxes, transformLabelContentBox, usesArabicScript, usesComplexScript } from "./layout";
+import { chromeBaselinePx, FIELD_HEADING_BOX_MM, FIELD_HEADING_FONT_PX, FIELD_VALUE_TOP_MM, FOOTER_FROM_PADDING_MM, PROVINCE_PILL_PADDING_X_MM, PROVINCE_PILL_PADDING_Y_MM, PROVINCE_PILL_RADIUS_MM, TEXT_FIT, TO_TAG_PADDING_MM, TRACKING_PADDING_MM, vplContentBoxes, resolveLabelGeometry, layoutUnit, CODE128_LAYOUT, CONTACT_ICON, CONTACT_TEXT_PADDING_MM, destinationBoxes, fitCommissionExpression, fitTextMm, fitTextPx, HP_P2055_PRINT_ALLOWANCE_MM, HP_P2055_SAFE_EDGE_MM, labelBoxes, labelContentTransform, labelFontFamily, recipientBoxes, transformLabelContentBox, usesArabicScript, usesComplexScript } from "./layout";
 import { normalizeTrackingReference, trackingLabelDisplay } from "./tracking-rules";
 import { restoreZeroFormattedCells } from "./xlsx";
-import { LABEL_REFERENCE_NOTICE, reserveLabelReference, updateLabelReferenceSource } from "./references";
+import { DEFAULT_CAPTIONS, LAST_MAPPING_STORAGE_KEY, defaultBinding, emptyProfile, loadTemplates, localProfileStore, mergeTemplate, profileContainsCnic, resolveSender, saveTemplate, type LabelCaptions, type ProfileState, type SenderBinding, type SenderProfile } from "./sender";
+import { renderMappingView, renderProfilesView } from "./sender-views";
 import "./mo/view.css";
 import "./mo/editor.css";
 import { projectMoRecords } from "./mo/adapter";
@@ -47,64 +48,28 @@ const monitoringUrl =
   import.meta.env.VITE_MONITOR_URL?.replace(/\/$/, "") ?? "";
 const adminUrl = import.meta.env.VITE_ADMIN_URL?.trim() ?? "";
 const sampleHeaders = [
-  "Order ID",
-  "Name",
-  "Cell #",
-  "Address",
-  "Facebook Name",
-  "Tracking Number",
-  "COD",
-  "Product",
-  "City",
-  "Province",
-  "Nearby Landmark",
+  "Order ID", "Name", "Cell #", "Address", "Facebook Name", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Sender Name", "Sender Address",
 ];
 const sampleRows = [
-  [
-    "GS-TEST-001",
-    "Amina Sample",
-    "03001234567",
-    "House 14, Model Town",
-    "",
-    "VPL000001",
-    "1250",
-    "Garden Seed Mix",
-    "Sahiwal",
-    "Punjab",
-    "Clock Tower",
-  ],
-  [
-    "GS-TEST-002",
-    "Zara Example",
-    "03001234568",
-    "Street 8, Satellite Town",
-    "",
-    "VPL000002",
-    "800",
-    "Kitchen Garden Starter",
-    "Multan",
-    "Punjab",
-    "Near Public Library",
-  ],
-  [
-    "GS-TEST-003",
-    "M. Sample",
-    "03001234569",
-    "Village Noor Pur, Post Office Noor Pur",
-    "",
-    "VPL000003",
-    "1800",
-    "Tomato Seeds x 4",
-    "Okara",
-    "Punjab",
-    "Main bazaar",
-  ],
+  ["SAMPLE-001", "Amina Sample", "03001234567", "House 14, Model Town", "", "VPL000001", "1250", "Sample Item A", "Lahore", "Punjab", "Clock Tower", "Demo Sender", "Demo Street, Lahore"],
+  ["SAMPLE-002", "Zara Example", "03001234568", "Street 8, Satellite Town", "", "VPL000002", "800", "Sample Item B", "Multan", "Punjab", "Near Public Library", "Demo Sender", "Demo Street, Lahore"],
+  ["SAMPLE-003", "M. Sample", "03001234569", "Village Noor Pur, Post Office Noor Pur", "", "VPL000003", "1800", "Sample Item C x 4", "Okara", "Punjab", "Main bazaar", "Demo Sender", "Demo Street, Lahore"],
 ];
 let headers: string[] = [];
 let rawRows: unknown[][] = [];
 let workbookDate1904 = false;
 let rows: Order[] = [];
 let mapping: ImportMapping = detectMapping([]);
+let duplicateHeaders: string[] = [];
+let sheetNames: string[] = [];
+let sheetIndex = 0;
+let importedFile: File | undefined;
+let binding: SenderBinding = defaultBinding(mapping);
+let captions: LabelCaptions = { ...DEFAULT_CAPTIONS };
+const profileStore = localProfileStore(window.localStorage);
+let profileState: ProfileState = profileStore.load();
+let profileDraft: SenderProfile | undefined;
+const activeProfile = () => profileState.profiles.find(({ id }) => id === profileState.activeId);
 let batchId = crypto.randomUUID();
 let view = "upload";
 let selected = new Set<number>();
@@ -169,12 +134,7 @@ async function logEvent(
   counts: AuditEvent["counts"] = {},
   errorCode?: string,
 ) {
-  if (!monitoringUrl) {
-    statusMessage =
-      "Monitoring is not configured locally; labels remain available.";
-    render();
-    return false;
-  }
+  if (!monitoringUrl) return false;
   try {
     const response = await fetch(`${monitoringUrl}/api/events`, {
       method: "POST",
@@ -198,18 +158,6 @@ async function logEvent(
   }
 }
 
-async function reserveRowReferences(orders: Order[]) {
-  for (const row of orders) {
-    if (row.printedReference || !row.tracking.trim()) continue;
-    try {
-      row.printedReference = await reserveLabelReference(row.orderId, row.tracking);
-    } catch (error) {
-      const reason = error instanceof Error ? ` (${error.message})` : "";
-      row.warnings.push(`Printed reference could not be reserved locally${reason}; retry before printing.`);
-    }
-  }
-}
-
 function currentOrders(): Array<{ row: Order; index: number }> {
   const ids = [...selected];
   const chosen = ids
@@ -225,17 +173,18 @@ function currentPaperPreset() {
 }
 
 function nav() {
-  return `<header class="topbar"><a class="brand" href="#upload" data-view="upload"><span class="brand-mark">eP</span><span><b>ePost.pk</b><small>LABELS · MONEY ORDERS</small></span></a>${adminUrl ? `<a class="admin-return" id="backToAdmin" href="${esc(adminUrl)}" rel="noopener noreferrer">← Back to Admin</a>` : ""}<nav aria-label="Main navigation">${[
+  return `<header class="topbar"><a class="brand" href="#upload" data-view="upload"><span><img class="brand-logo" src="/assets/brand/epost-logo.png" alt="ePost.pk"><small>LABELS · MONEY ORDERS</small></span></a>${adminUrl ? `<a class="admin-return" id="backToAdmin" href="${esc(adminUrl)}" rel="noopener noreferrer">← Back to Admin</a>` : ""}<nav aria-label="Main navigation">${[
     ["upload", "Import"],
     ["review", "Review"],
     ["preview", "Sheet preview"],
     ["print", "Print & export"],
-    ["mo", "MO Print"],
-    ["admin", "Monitoring"],
+    ["mo", "Money Orders"],
+    ["profiles", "Sender profiles"],
+    ...(monitoringUrl ? [["admin", "Monitoring"]] : []),
   ]
     .map(
       ([id, label]) =>
-        `<button data-view="${id}" class="nav-item ${view === id ? "active" : ""}" ${id !== "admin" && rows.length === 0 && id !== "upload" ? "disabled" : ""}>${label}</button>`,
+        `<button data-view="${id}" class="nav-item ${view === id ? "active" : ""}" ${id !== "admin" && id !== "profiles" && rows.length === 0 && id !== "upload" ? "disabled" : ""}>${label}</button>`,
     )
     .join(
       "",
@@ -244,17 +193,140 @@ function nav() {
 
 function renderUpload() {
   return `<section class="intro"><div><p class="kicker">SHIPPING OPERATIONS / ${new Date().toLocaleDateString()}</p><h1>Labels that land<br><em>exactly where they should.</em></h1><p class="lede">Import a dispatch workbook, verify every detail, then print calibrated A4 sheets.</p></div><div class="intro-stamp">A4<br><b>18</b><br>PER SHEET</div></section>
-    <section class="upload-grid"><article class="upload-card"><div class="card-number">01 / IMPORT</div><h2>Choose a workbook</h2><p>Excel or CSV. Your file is read locally and never uploaded to monitoring.</p><label class="dropzone" for="workbook"><span class="upload-icon">↑</span><strong>Drop a file or browse</strong><small>.xlsx · .csv · up to 10 MB</small><input id="workbook" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label><div class="button-row"><button class="button secondary" id="template">Download template</button><button class="button ghost" id="sample">Load sample records</button></div></article>
-    <article class="note-card"><div class="card-number">02 / PRIVATE BY DESIGN</div><h2>Your dispatch data stays yours.</h2><p>Names, phone numbers and addresses remain in this browser tab. Monitoring stores counts and pseudonymous staff activity only.</p><div class="privacy-rule"><span>LOCAL</span><div></div><span>NO CUSTOMER DATA</span></div><p class="micro">Print request and staff-confirmed print completion are recorded separately. Neither is proof of a physical print.</p></article></section>
+    <section class="upload-grid"><article class="upload-card"><div class="card-number">01 / IMPORT</div><h2>Choose a workbook</h2><p>Excel or CSV. Your file is read locally in this browser.</p><label class="dropzone" for="workbook"><span class="upload-icon">↑</span><strong>Drop a file or browse</strong><small>.xlsx · .csv · up to 10 MB</small><input id="workbook" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label><div class="button-row"><button class="button secondary" id="template">Download template</button><button class="button ghost" id="sample">Load sample records</button></div></article>
+    <article class="note-card"><div class="card-number">02 / PRIVATE BY DESIGN</div><h2>Your dispatch data stays yours.</h2><p>Names, phone numbers and addresses remain in this browser. Sender profiles are saved on this device only.</p><div class="privacy-rule"><span>LOCAL</span><div></div><span>NO CUSTOMER DATA</span></div>${monitoringUrl ? '<p class="micro">Print request and staff-confirmed print completion are recorded separately. Neither is proof of a physical print.</p>' : ""}</article></section>
     <p class="status-line" role="status">${esc(statusMessage)}</p>`;
 }
 
 function renderMapping() {
-  const ambiguous = findAmbiguousMappings(headers);
-  const ambiguityNote = ambiguous.length
-    ? `<div class="mapping-warning" role="alert">Choose the correct source for ambiguous fields: ${ambiguous.map(({ label, headers: sources }) => `${esc(label)} (${sources.map(esc).join(" / ")})`).join("; ")}.</div>`
-    : "";
-  return `<section class="section-heading"><div><p class="kicker">IMPORT / FIELD MAPPING</p><h1>Match your columns.</h1><p>Confirm each source column before importing. Facebook Name only becomes tracking when you explicitly choose it.</p></div><div class="file-pill">${esc(importedFileName)} · ${rawRows.length} rows</div></section>${ambiguityNote}<div class="mapping-list">${FIELDS.map(({ key, label, required }) => `<label class="mapping-row"><span>${esc(label)} ${required ? '<b class="required">Required</b>' : ""}</span><select data-map="${key}"><option value="">Not mapped</option>${headers.map((header) => `<option value="${esc(header)}" ${mapping[key] === header ? "selected" : ""}>${esc(header)}</option>`).join("")}</select></label>`).join("")}</div><div class="button-row"><label class="check"><input id="savePreset" type="checkbox"> Save mapping on this device</label><button class="button primary" id="applyMapping">Review ${rawRows.length} rows <span>→</span></button></div><p class="status-line" role="status">${esc(statusMessage)}</p>`;
+  const first = rawRows.length ? buildRows(rawRows.slice(0, 1))[0] : undefined;
+  return renderMappingView({
+    esc, fileName: importedFileName, rowCount: rawRows.length, sheets: sheetNames, sheetIndex, headers, duplicates: duplicateHeaders,
+    ambiguous: findAmbiguousMappings(headers), mapping, binding, captions, profiles: profileState, templates: loadTemplates(localStorage),
+    example: first, status: statusMessage,
+    exampleSender: resolveSender(normalizeRows(headers, rawRows.slice(0, 1), mapping, isCsvImport(), workbookDate1904)[0] ?? { senderName: "", senderAddress: "" }, mapping, binding, activeProfile()),
+  });
+}
+
+function isCsvImport() {
+  return importedFileName.toLowerCase().endsWith(".csv");
+}
+
+function buildRows(source: unknown[][]): Order[] {
+  return normalizeRows(headers, source, mapping, isCsvImport(), workbookDate1904, { binding, profile: activeProfile() });
+}
+
+function renderProfiles() {
+  profileDraft ??= activeProfile() ?? emptyProfile(crypto.randomUUID());
+  return renderProfilesView(esc, profileState, profileDraft, statusMessage, rawRows.length > 0);
+}
+
+/** Built labels carry the sender they were created with, so any profile change discards them (no cross-profile leakage). */
+function discardBuiltRows() {
+  rows = [];
+  selected.clear();
+  activeLabel = -1;
+  page = 0;
+  countLimit = -1;
+}
+
+function bindSenderScreens() {
+  document.querySelectorAll<HTMLSelectElement>("[data-binding]").forEach((select) => select.addEventListener("change", () => {
+    binding = { ...binding, [select.dataset.binding!]: select.value };
+    render();
+  }));
+  document.querySelectorAll<HTMLInputElement>("[data-address-part],[data-address-custom]").forEach((input) => input.addEventListener("change", () => {
+    const checked = (attribute: string) => [...document.querySelectorAll<HTMLInputElement>(`[${attribute}]:checked`)].map((item) => item.getAttribute(attribute)!);
+    binding = { ...binding, addressParts: checked("data-address-part") as SenderBinding["addressParts"], addressCustom: checked("data-address-custom") };
+    render();
+  }));
+  document.querySelector<HTMLInputElement>("#profileFallback")?.addEventListener("change", (event) => {
+    binding = { ...binding, profileFallback: (event.target as HTMLInputElement).checked };
+    render();
+  });
+  document.querySelectorAll<HTMLInputElement>("[data-caption]").forEach((input) => input.addEventListener("change", () => {
+    captions = { ...captions, [input.dataset.caption!]: input.value.trim() };
+    render();
+  }));
+  document.querySelector<HTMLSelectElement>("#activeProfile")?.addEventListener("change", (event) => {
+    profileState = { ...profileState, activeId: (event.target as HTMLSelectElement).value };
+    profileStore.save(profileState);
+    profileDraft = undefined;
+    discardBuiltRows();
+    render();
+  });
+  document.querySelector<HTMLSelectElement>("#templateSelect")?.addEventListener("change", (event) => {
+    const template = loadTemplates(localStorage).find(({ name }) => name === (event.target as HTMLSelectElement).value);
+    if (!template) return;
+    mapping = mergeTemplate(detectMapping(headers, duplicateHeaders), template.mapping, headers);
+    binding = { ...template.binding };
+    captions = { ...template.captions };
+    statusMessage = `Template “${template.name}” applied. Check the sources before continuing.`;
+    render();
+  });
+  document.querySelector<HTMLSelectElement>("#sheetSelect")?.addEventListener("change", async (event) => {
+    if (!importedFile) return;
+    try {
+      await parseFile(importedFile, Number((event.target as HTMLSelectElement).value));
+    } catch (error) {
+      statusMessage = error instanceof Error ? error.message : "IMPORT_FAILED";
+      render();
+    }
+  });
+  document.querySelector("#profileBack")?.addEventListener("click", () => {
+    view = "mapping";
+    render();
+  });
+  document.querySelector<HTMLSelectElement>("#profilePick")?.addEventListener("change", (event) => {
+    const id = (event.target as HTMLSelectElement).value;
+    const profile = profileState.profiles.find((item) => item.id === id);
+    if (!profile) return;
+    profileState = { ...profileState, activeId: id };
+    profileStore.save(profileState);
+    profileDraft = profile;
+    discardBuiltRows();
+    render();
+  });
+  document.querySelector("#profileNew")?.addEventListener("click", () => {
+    profileDraft = emptyProfile(crypto.randomUUID(), `Sender profile ${profileState.profiles.length + 1}`);
+    render();
+  });
+  document.querySelector("#profileDelete")?.addEventListener("click", () => {
+    const profiles = profileState.profiles.filter(({ id }) => id !== profileDraft?.id);
+    profileState = { profiles, activeId: profiles[0]?.id ?? "" };
+    profileStore.save(profileState);
+    profileDraft = undefined;
+    discardBuiltRows();
+    statusMessage = "Sender profile deleted.";
+    render();
+  });
+  document.querySelector<HTMLFormElement>("#profileForm")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const data = new FormData(event.target as HTMLFormElement);
+    const text = (key: string) => String(data.get(key) ?? "").trim();
+    const next: SenderProfile = {
+      ...emptyProfile(profileDraft!.id, text("title") || "Sender profile"),
+      businessName: text("businessName"), senderName: text("senderName"), address: text("address"), city: text("city"), district: text("district"),
+      province: text("province"), postalCode: text("postalCode"), telephone: text("telephone"), email: text("email"),
+      custom: text("custom").split(/\r?\n/u).flatMap((line) => {
+        const at = line.indexOf(":");
+        const label = line.slice(0, at).trim(), value = line.slice(at + 1).trim();
+        return at > 0 && label && value ? [{ label, value }] : [];
+      }),
+    };
+    profileDraft = next;
+    if (profileContainsCnic(next)) {
+      statusMessage = "Remove the CNIC: it is never stored in a sender profile.";
+      render();
+      return;
+    }
+    const exists = profileState.profiles.some(({ id }) => id === next.id);
+    profileState = { activeId: next.id, profiles: exists ? profileState.profiles.map((item) => (item.id === next.id ? next : item)) : [...profileState.profiles, next] };
+    profileStore.save(profileState);
+    discardBuiltRows();
+    statusMessage = "Sender profile saved on this device.";
+    render();
+  });
 }
 
 function renderReview() {
@@ -307,7 +379,7 @@ function labelMarkup(row: Order, index: number, slot = 0) {
     ${trackingBox}
     <div class="destination layout-box ${display.expandDestination ? "expanded-destination" : ""}" ${boxStyle(destination.container)}><strong class="city-text layout-box">${esc(row.city)}</strong><span class="province-text layout-box">${esc(row.province)}</span></div>
     <div class="order-product-frame layout-box" ${boxStyle(boxes.orderProduct)} aria-hidden="true"></div>
-    <div class="order-id layout-box" ${boxStyle(boxes.orderId)}><span class="field-heading">Order ID</span><strong class="printed-reference">${esc(row.printedReference)}</strong></div>
+    <div class="order-id layout-box" ${boxStyle(boxes.orderId)}><span class="field-heading">${row.orderId ? esc(captions.order) : ""}</span><strong class="printed-reference">${esc(row.orderId)}</strong></div>
     <span class="contact-divider layout-box" ${boxStyle(boxes.contactDivider)} aria-hidden="true"></span>
     <svg class="contact-icon layout-box" ${boxStyle(boxes.contactIcon)} viewBox="0 0 ${CONTACT_ICON.viewWidth} ${CONTACT_ICON.viewHeight}" preserveAspectRatio="none" role="img" aria-label="Mobile"><rect width="${CONTACT_ICON.viewWidth}" height="${CONTACT_ICON.viewHeight}" rx="${CONTACT_ICON.radius}" fill="#000"/><rect x="${CONTACT_ICON.screen.x}" y="${CONTACT_ICON.screen.y}" width="${CONTACT_ICON.screen.width}" height="${CONTACT_ICON.screen.height}" fill="#fff"/><circle cx="${CONTACT_ICON.dot.cx}" cy="${CONTACT_ICON.dot.cy}" r="${CONTACT_ICON.dot.r}" fill="#fff"/></svg>
     <div class="contact layout-box" ${boxStyle(boxes.contact)}><strong class="contact-number">${phone ? esc(phone) : ""}</strong></div>
@@ -315,16 +387,16 @@ function labelMarkup(row: Order, index: number, slot = 0) {
     <b class="to-heading layout-box" ${boxStyle(boxes.toTag)}>To:</b>
     <strong class="receiver-name layout-box" ${boxStyle(boxes.name)}>${esc(row.name)}</strong>
     <div class="address-text layout-box" ${boxStyle(boxes.address)}>${esc(row.address)}</div>
-    <strong class="nearby-label layout-box" ${boxStyle(boxes.nearbyLabel)}>Near by:</strong>
+    <strong class="nearby-label layout-box" ${boxStyle(boxes.nearbyLabel)}>${row.landmark ? esc(captions.nearby) : ""}</strong>
     <div class="landmark layout-box" ${boxStyle(boxes.landmark)}>${esc(row.landmark)}</div>
     <div class="product-row-frame layout-box" ${boxStyle(boxes.product)} aria-hidden="true"></div>
-    <b class="product-label layout-box" ${boxStyle(boxes.productLabel)}>Product:</b>
+    <b class="product-label layout-box" ${boxStyle(boxes.productLabel)}>${row.product ? esc(captions.product) : ""}</b>
     <strong class="product-value layout-box" ${boxStyle(boxes.productValue)}>${esc(row.product)}</strong>
     <div class="footer-rule layout-box" ${boxStyle(boxes.footer)} aria-hidden="true"></div>
     <strong class="footer-from layout-box" ${boxStyle(boxes.footerFrom)}>From:</strong>
-    <b class="footer-sender layout-box" ${boxStyle(boxes.footerSender)}>${esc(row.senderName || "Garden Shop")}</b>
+    <b class="footer-sender layout-box" ${boxStyle(boxes.footerSender)}>${esc(row.senderName)}</b>
     <span class="footer-divider layout-box" ${boxStyle(boxes.footerDivider)} aria-hidden="true"></span>
-    <span class="footer-address layout-box" ${boxStyle(boxes.footerAddress)}>${LABEL_FOOTER_ADDRESS}</span>
+    <span class="footer-address layout-box" ${boxStyle(boxes.footerAddress)}>${esc(row.senderAddress)}</span>
   </div></article>`;
 }
 
@@ -346,7 +418,7 @@ function overflowingLayoutFields(row: Order): string[] {
   const cityMax = display.expandDestination ? TEXT_FIT.city.expandedMax : usesArabicScript(row.city) ? TEXT_FIT.city.arabicMax : TEXT_FIT.city.max;
   const checks: Array<[string, boolean]> = [
     ["tracking text", check(row.tracking, { width: boxes.trackingText.width - 2 * TRACKING_PADDING_MM * mmx, height: boxes.trackingText.height }, TEXT_FIT.tracking)],
-    ["printed reference", check(row.printedReference, { width: boxes.orderId.width, height: boxes.orderId.height - FIELD_VALUE_TOP_MM * mmy }, TEXT_FIT.reference)],
+    ["order ID", check(row.orderId, { width: boxes.orderId.width, height: boxes.orderId.height - FIELD_VALUE_TOP_MM * mmy }, TEXT_FIT.reference)],
     ["product", check(row.product, boxes.productValue, TEXT_FIT.product)],
     ["destination city", check(row.city, destination.city, TEXT_FIT.city, cityMax)],
     ["province", check(row.province, { width: destination.province.width - 2 * PROVINCE_PILL_PADDING_X_MM * mmx, height: destination.province.height - 2 * PROVINCE_PILL_PADDING_Y_MM * mmy }, { ...TEXT_FIT.province, lineHeight: destination.province.height > 3.1 ? 0.95 : 1 })],
@@ -356,9 +428,9 @@ function overflowingLayoutFields(row: Order): string[] {
     ["phone", check(normalizePakistaniPhone(row.phone) ?? "", { width: boxes.contact.width - 2 * CONTACT_TEXT_PADDING_MM * mmx, height: boxes.contact.height }, TEXT_FIT.contact)],
     ["To tag", check("To:", { width: boxes.toTag.width - 2 * TO_TAG_PADDING_MM * mmx, height: boxes.toTag.height }, TEXT_FIT.toTag)],
     ["From", check("From:", { width: boxes.footerFrom.width - FOOTER_FROM_PADDING_MM * mmx, height: boxes.footerFrom.height }, TEXT_FIT.footerFrom)],
-    ["sender", check("Garden Shop", boxes.footerSender, TEXT_FIT.footerSender)],
-    ["footer address", check(LABEL_FOOTER_ADDRESS, boxes.footerAddress, TEXT_FIT.footerAddress)],
-    ["product heading", check("Product:", boxes.productLabel, TEXT_FIT.productLabel)],
+    ["sender", check(row.senderName, boxes.footerSender, TEXT_FIT.footerSender)],
+    ["sender address", check(row.senderAddress, boxes.footerAddress, TEXT_FIT.footerAddress)],
+    ["product heading", check(row.product ? captions.product : "", boxes.productLabel, TEXT_FIT.productLabel)],
   ];
   if (display.showAmountBox && display.declaredAmount !== undefined && display.commission !== undefined) {
     const amountBox = vplContentBoxes(preset).amount;
@@ -374,10 +446,11 @@ function printBlocker(row: Order): string | undefined {
   if (!row.tracking.trim()) return "Tracking number is required for the Code 128 barcode.";
   const trackingDisplay = trackingLabelDisplay(row.tracking, row.cod);
   if (trackingDisplay.error) return trackingDisplay.error;
-  if (!row.printedReference) return "Printed reference has not been reserved in this browser.";
   if (!row.name) return "Receiver name is required.";
   if (!normalizePakistaniPhone(row.phone)) return "Correct invalid contact numbers before printing.";
   if (!row.address) return "Delivery address is required.";
+  if (!row.senderName.trim()) return "Sender name is required: map a sender column or complete your sender profile.";
+  if (!row.senderAddress.trim()) return "Sender address is required: map a sender column or complete your sender profile.";
   if (!row.city || !row.province) return "Destination city and province are required.";
   const overflows = overflowingLayoutFields(row);
   if (overflows.length) return "Text does not fit: " + overflows.join(", ") + ". Correct or exclude this label.";
@@ -391,7 +464,6 @@ function printBlocker(row: Order): string | undefined {
     warning.startsWith("Unsupported tracking prefix") ||
     warning.startsWith("Declared VPL amount") ||
     warning.startsWith("Declared VPP amount") ||
-    warning.startsWith("Printed reference") ||
     warning.startsWith("Tracking barcode is too dense") ||
     warning.startsWith("Duplicate tracking number"),
   );
@@ -1515,10 +1587,10 @@ function render() {
               ? renderPrint()
               : view === "mo"
                 ? renderMo()
-                : renderAdmin();
+                : view === "profiles"
+                  ? renderProfiles()
+                  : renderAdmin();
   app.innerHTML = `${nav()}<main class="main">${body}</main><footer class="app-footer"><span>EPOST.PK · LABELS &amp; MONEY ORDERS <i>·</i> TEMPLATE ${TEMPLATE_VERSION}</span><span>INDEPENDENT TOOL / NO ORDER SYSTEM CONNECTION</span></footer>`;
-  if (["review", "preview", "print"].includes(view))
-    app.querySelector(".main")?.insertAdjacentHTML("afterbegin", `<p class="reference-scope-notice" role="note">${esc(LABEL_REFERENCE_NOTICE)}</p>`);
   if (view === "print" && countLimit === 0) {
     const countInput = document.querySelector<HTMLInputElement>("#countLimit");
     if (countInput) countInput.value = "0";
@@ -1708,7 +1780,7 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
       };
       const zoomed = label.closest(".sheet") ? zoom : 1;
       fit(".tracking-value", row?.tracking || "", TEXT_FIT.tracking);
-      fit(".printed-reference", row?.printedReference || "", TEXT_FIT.reference);
+      fit(".printed-reference", row?.orderId || "", TEXT_FIT.reference);
       fit(".product-value", row?.product || "", TEXT_FIT.product);
       if (display.showAmountBox) {
         fit(".vpl-prefix", display.prefix, TEXT_FIT.vplPrefix);
@@ -1753,14 +1825,14 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
       }
       fit(".receiver-name", row?.name || "", TEXT_FIT.receiver);
       fit(".address-text", label.querySelector<HTMLElement>(".address-text")?.textContent ?? "", TEXT_FIT.address);
-      fit(".nearby-label", "Near by:", TEXT_FIT.nearby);
+      fit(".nearby-label", row?.landmark ? captions.nearby : "", TEXT_FIT.nearby);
       fit(".landmark", row?.landmark || "", TEXT_FIT.landmark);
       fit(".contact-number", normalizePakistaniPhone(row?.phone ?? "") ?? "", TEXT_FIT.contact);
       fit(".to-heading", "To:", TEXT_FIT.toTag);
-      fit(".product-label", "Product:", TEXT_FIT.productLabel);
+      fit(".product-label", row?.product ? captions.product : "", TEXT_FIT.productLabel);
       fit(".footer-from", "From:", TEXT_FIT.footerFrom);
-      fit(".footer-sender", "Garden Shop", TEXT_FIT.footerSender);
-      fit(".footer-address", LABEL_FOOTER_ADDRESS, TEXT_FIT.footerAddress);
+      fit(".footer-sender", row?.senderName || "", TEXT_FIT.footerSender);
+      fit(".footer-address", row?.senderAddress || "", TEXT_FIT.footerAddress);
       label.classList.toggle("layout-overflow", overflow);
       if (overflow && row && !row.warnings.some((warning) => warning.startsWith("Text does not fit")))
         row.warnings.push("Text does not fit at minimum readable size; edit the record before printing.");
@@ -1868,6 +1940,10 @@ function resetBatchState(): void {
   rows = [];
   rawRows = [];
   headers = [];
+  duplicateHeaders = [];
+  sheetNames = [];
+  sheetIndex = 0;
+  importedFile = undefined;
   selected.clear();
   page = 0;
   activeLabel = -1;
@@ -1887,41 +1963,56 @@ function resetBatchState(): void {
   moPendingMappings = new Map();
 }
 
-async function parseFile(file: File) {
+async function parseFile(file: File, requestedSheet = 0) {
   const generation = ++importGeneration;
   if (file.size > 10 * 1024 * 1024) throw new Error("FILE_SIZE_LIMIT_10MB");
   let nextHeaders: string[];
   let nextRows: unknown[][];
   let nextDate1904 = false;
+  let nextSheets: string[] = [];
   if (file.name.toLowerCase().endsWith(".csv")) {
     const parsed = parseCsv(await file.text());
     nextHeaders = (parsed.shift() ?? []).map((value) => value.replace(/^﻿/, "").trim());
     nextRows = parsed;
   } else {
-    const { readSheet } = await import("read-excel-file/browser");
+    const { default: readXlsxFile } = await import("read-excel-file/browser");
     const fileBytes = await file.arrayBuffer();
-    const matrix = (await readSheet(file)) as unknown[][];
-    nextDate1904 = restoreZeroFormattedCells(new Uint8Array(fileBytes), matrix);
+    const sheets = await readXlsxFile(file);
+    nextSheets = sheets.map(({ sheet }) => sheet);
+    const matrix = (sheets[requestedSheet]?.data ?? []).map((row) => [...row]) as unknown[][];
+    nextDate1904 = restoreZeroFormattedCells(new Uint8Array(fileBytes), matrix, requestedSheet);
     nextHeaders = (matrix.shift() ?? []).map((value) => String(value ?? "").trim());
     nextRows = matrix;
   }
   if (nextRows.length > 5000) throw new Error("ROW_LIMIT_5000");
-  if (!nextHeaders.length || !nextRows.length) throw new Error("NO_ROWS_FOUND");
+  // An empty worksheet is still switchable when the workbook has others.
+  if ((!nextHeaders.length || !nextRows.length) && nextSheets.length < 2) throw new Error("NO_ROWS_FOUND");
   // A newer selection superseded this slower parse: never overwrite the newer batch.
   if (generation !== importGeneration) return;
-  const nextMapping = detectMapping(nextHeaders);
-  const saved = localStorage.getItem("gfs-label-mapping-v1");
+  const unique = dedupeHeaders(nextHeaders);
+  nextHeaders = unique.headers;
+  let nextMapping = detectMapping(nextHeaders, unique.duplicates);
+  let nextBinding: SenderBinding | undefined;
+  let nextCaptions: LabelCaptions = { ...DEFAULT_CAPTIONS };
+  const saved = localStorage.getItem(LAST_MAPPING_STORAGE_KEY);
   if (saved)
     try {
-      const preset = JSON.parse(saved) as ImportMapping;
-      for (const key of Object.keys(nextMapping) as Array<keyof ImportMapping>)
-        if (nextHeaders.includes(preset[key])) nextMapping[key] = preset[key];
+      const preset = JSON.parse(saved) as { mapping: ImportMapping; binding: SenderBinding; captions: LabelCaptions };
+      nextMapping = mergeTemplate(nextMapping, preset.mapping, nextHeaders);
+      nextBinding = { ...defaultBinding(nextMapping), ...preset.binding };
+      nextCaptions = { ...DEFAULT_CAPTIONS, ...preset.captions };
     } catch {
-      localStorage.removeItem("gfs-label-mapping-v1");
+      localStorage.removeItem(LAST_MAPPING_STORAGE_KEY);
     }
   // Commit: the file is valid, so atomically replace the previous batch.
   resetBatchState();
   importedFileName = file.name;
+  importedFile = file;
+  duplicateHeaders = unique.duplicates;
+  sheetNames = nextSheets;
+  sheetIndex = requestedSheet;
+  binding = nextBinding ?? defaultBinding(nextMapping);
+  captions = nextCaptions;
   batchId = crypto.randomUUID();
   workbookDate1904 = nextDate1904;
   headers = nextHeaders;
@@ -1948,7 +2039,7 @@ function validateMoPreviewFit(): void {
 /** Operator-triggered, sanitized export: geometry, formatting, numeric ink edges and artwork coordinates only. */
 function exportMoLayoutDiagnostics(issues: readonly MoLayoutDiagnostic[], report?: MoBatchLayoutValidation): void {
   const payload = {
-    kind: "gfs-mo-layout-diagnostics",
+    kind: "epost-money-orders-layout-diagnostics",
     rendererVersion: MO_RENDERER_DIAGNOSTIC_VERSION,
     layoutRevision: moLayoutRevision(moLayout),
     privacy: "numeric geometry only; no names, addresses, phones, tracking, CNIC or cell values",
@@ -2153,19 +2244,19 @@ function templateCsv() {
       "",
       "TRACK123456",
       "1250",
-      "Garden Seed Mix",
-      "Sahiwal",
+      "Sample item",
+      "Lahore",
       "Punjab",
       "Near landmark",
-      "Garden Shop",
-      "C/o City Post Office, Sahiwal",
+      "Your sender name",
+      "Your sender address",
     ],
   ]
     .map((line) => line.map((cell) => safeCsvCell(cell)).join(","))
     .join("\r\n");
   download(
     new Blob([csv], { type: "text/csv;charset=utf-8" }),
-    "garden-shop-label-template.csv",
+    "epost-label-template.csv",
   );
 }
 
@@ -2392,7 +2483,7 @@ async function makePdf(items = currentOrders(), position = startPosition) {
       const recipient = recipientBoxes(measure, row.name, preset);
       await drawBoxText(row.name, recipient.name, TEXT_FIT.receiver, rgb(0, 0, 0), "left", "receiver name");
       await drawBoxText(row.address, recipient.address, TEXT_FIT.address, rgb(0, 0, 0), "left", "address", { valign: "top" });
-      await drawBoxText("Near by:", boxes.nearbyLabel, TEXT_FIT.nearby, rgb(0, 0, 0), "left", "Near by caption");
+      await drawBoxText(row.landmark ? captions.nearby : "", boxes.nearbyLabel, TEXT_FIT.nearby, rgb(0, 0, 0), "left", "Near by caption");
       await drawBoxText(row.landmark, boxes.landmark, TEXT_FIT.landmark, rgb(0, 0, 0), "left", "Near by value");
       outline(boxes.orderProduct, 0, 0.2);
       fillRect(boxes.contactDivider, rgb(0, 0, 0));
@@ -2400,8 +2491,8 @@ async function makePdf(items = currentOrders(), position = startPosition) {
       const valueBox = (box: (typeof boxes)[keyof typeof boxes]) => ({ ...box, y: box.y + FIELD_VALUE_TOP_MM * scaleY, height: box.height - FIELD_VALUE_TOP_MM * scaleY });
       const headingColor = rgb(0x4f / 255, 0x55 / 255, 0x4e / 255);
       const headingSpec = { max: FIELD_HEADING_FONT_PX, min: FIELD_HEADING_FONT_PX, bold: true, wrap: false, lineHeight: 1 };
-      await drawBoxText("Order ID", headingBox(boxes.orderId), headingSpec, headingColor, "left", "Order ID caption", { fixedFontPx: FIELD_HEADING_FONT_PX });
-      await drawBoxText(row.printedReference, valueBox(boxes.orderId), TEXT_FIT.reference, rgb(0, 0, 0), "left", "printed reference");
+      await drawBoxText(row.orderId ? captions.order : "", headingBox(boxes.orderId), headingSpec, headingColor, "left", "Order ID caption", { fixedFontPx: FIELD_HEADING_FONT_PX });
+      await drawBoxText(row.orderId, valueBox(boxes.orderId), TEXT_FIT.reference, rgb(0, 0, 0), "left", "order ID");
       {
         // Mobile icon (replaces the "Contact Number" caption): same body, screen and home dot as the DOM SVG.
         const icon = mapContentBox(boxes.contactIcon);
@@ -2416,13 +2507,13 @@ async function makePdf(items = currentOrders(), position = startPosition) {
       // Product row: CSS draws a top and a bottom rule only.
       fillRect({ ...boxes.product, height: 0.2 }, rgb(0.2, 0.2, 0.2));
       fillRect({ ...boxes.product, y: boxes.product.y + boxes.product.height - 0.2, height: 0.2 }, rgb(0.2, 0.2, 0.2));
-      await drawBoxText("Product:", boxes.productLabel, TEXT_FIT.productLabel, rgb(0, 0, 0), "left", "Product caption");
+      await drawBoxText(row.product ? captions.product : "", boxes.productLabel, TEXT_FIT.productLabel, rgb(0, 0, 0), "left", "Product caption");
       await drawBoxText(row.product, boxes.productValue, TEXT_FIT.product, rgb(0, 0, 0), "left", "product");
       fillRect({ ...boxes.footer, height: 0.2 }, rgb(0, 0, 0));
       await drawBoxText("From:", boxes.footerFrom, TEXT_FIT.footerFrom, rgb(0, 0, 0), "left", "From caption", { padLeft: FOOTER_FROM_PADDING_MM * scaleX });
-      await drawBoxText("Garden Shop", boxes.footerSender, TEXT_FIT.footerSender, colorAccent ? rgb(0.14, 0.38, 0.18) : rgb(0, 0, 0), "left", "sender name");
+      await drawBoxText(row.senderName, boxes.footerSender, TEXT_FIT.footerSender, colorAccent ? rgb(0.14, 0.38, 0.18) : rgb(0, 0, 0), "left", "sender name");
       fillRect(boxes.footerDivider, rgb(0, 0, 0));
-      await drawBoxText(LABEL_FOOTER_ADDRESS, boxes.footerAddress, TEXT_FIT.footerAddress, rgb(0, 0, 0), "left", "footer address");
+      await drawBoxText(row.senderAddress, boxes.footerAddress, TEXT_FIT.footerAddress, rgb(0, 0, 0), "left", "sender address");
 
       if (row.tracking) {
         const barcode = await renderBarcodeSvg(row.tracking);
@@ -2533,7 +2624,7 @@ async function loadAdmin() {
       })
         .then(async (response) => {
           if (!response.ok) throw new Error("AUDIT_EXPORT_UNAVAILABLE");
-          download(await response.blob(), "label-printer-audit-summary.csv");
+          download(await response.blob(), "epost-audit-summary.csv");
         })
         .catch(() => {
           statusMessage = "Audit export could not be downloaded.";
@@ -2740,6 +2831,8 @@ function bind() {
     importedFileName = "synthetic-sample.csv";
     batchId = crypto.randomUUID();
     mapping = detectMapping(headers);
+    binding = defaultBinding(mapping);
+    captions = { ...DEFAULT_CAPTIONS };
     view = "mapping";
     statusMessage = "Synthetic sample data only.";
     await logEvent("FILE_PROCESSED", { rows: rawRows.length });
@@ -2748,24 +2841,27 @@ function bind() {
   document.querySelectorAll("[data-map]").forEach((node) => {
     const select = node as HTMLSelectElement;
     select.addEventListener("change", () => {
-      mapping[select.dataset.map as keyof ImportMapping] = select.value;
+      const key = select.dataset.map as keyof ImportMapping;
+      mapping[key] = select.value;
+      // Picking a sender column is an explicit choice to print from the upload.
+      if (key === "senderName" && select.value) binding = { ...binding, nameSource: "UPLOAD_COLUMN" };
+      if (key === "senderAddress" && select.value) binding = { ...binding, addressSource: "UPLOAD_COLUMN" };
+      render();
     });
   });
   document
     .querySelector("#applyMapping")
     ?.addEventListener("click", async () => {
-      const save =
-        document.querySelector<HTMLInputElement>("#savePreset")?.checked;
-      if (save)
-        localStorage.setItem("gfs-label-mapping-v1", JSON.stringify(mapping));
-      rows = normalizeRows(
-        headers,
-        rawRows,
-        mapping,
-        importedFileName.toLowerCase().endsWith(".csv"),
-        workbookDate1904,
-      );
-      await reserveRowReferences(rows);
+      if (!rawRows.length) {
+        statusMessage = "This worksheet has no data rows.";
+        render();
+        return;
+      }
+      if (document.querySelector<HTMLInputElement>("#savePreset")?.checked)
+        localStorage.setItem(LAST_MAPPING_STORAGE_KEY, JSON.stringify({ mapping, binding, captions }));
+      const name = document.querySelector<HTMLInputElement>("#templateName")?.value.trim();
+      if (name) saveTemplate(localStorage, { name, mapping, binding, captions });
+      rows = buildRows(rawRows);
       selected.clear();
       rows.forEach((_, i) => selected.add(i));
       view = "review";
@@ -2897,7 +2993,7 @@ function bind() {
         return;
       }
       const blob = await makePdf(items);
-      download(blob, `garden-shop-labels-${batchId.slice(0, 8)}.pdf`);
+      download(blob, `epost-labels-${batchId.slice(0, 8)}.pdf`);
       await logEvent("PDF_GENERATED", {
         labels: items.length,
         pages: pagesForCount(items.length, startPosition),
@@ -2936,6 +3032,7 @@ function bind() {
   document
     .querySelector("#refreshAdmin")
     ?.addEventListener("click", () => void loadAdmin());
+  bindSenderScreens();
   bindMoEditorUi();
 }
 
@@ -2970,25 +3067,10 @@ function editOrder(index: number) {
     const address = form.querySelector<HTMLTextAreaElement | HTMLInputElement>('[name="address"]');
     if (address) address.value = order.sourceAddress;
   });
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
     const previousAddress = order.address;
     const data = new FormData(form);
-    const nextOrderId = String(data.get("orderId") ?? "");
-    const nextTracking = String(data.get("tracking") ?? "");
-    try {
-      if (!order.printedReference && nextTracking.trim()) {
-        order.printedReference = await reserveLabelReference(nextOrderId, nextTracking);
-      } else if (order.printedReference && nextTracking.trim() &&
-        (nextOrderId !== order.orderId || nextTracking !== order.tracking)) {
-        await updateLabelReferenceSource(order.printedReference, nextOrderId, nextTracking);
-      }
-    } catch {
-      const dialog = form.querySelector("dialog");
-      dialog?.querySelector(".reference-edit-error")?.remove();
-      dialog?.insertAdjacentHTML("afterbegin", '<p class="mapping-warning reference-edit-error" role="alert">The printed reference could not be safely reserved or remapped. Keep the current value and correct the source fields.</p>');
-      return;
-    }
     for (const [key] of fields)
       order[key] = String(data.get(key) ?? "") as never;
     const enteredAddress = String(data.get("address") ?? "");
@@ -3008,27 +3090,24 @@ function editOrder(index: number) {
         !warning.startsWith("Contact number") &&
         !warning.startsWith("Delivery address") &&
         !warning.startsWith("Tracking number") &&
-        !warning.startsWith("Source Order ID") &&
-        !warning.startsWith("Printed reference") &&
+        !warning.startsWith("Sender ") &&
         !warning.startsWith("VPL amount") &&
         !warning.startsWith("Declared VPL amount") &&
         !warning.startsWith("Declared VPP amount") &&
         !warning.startsWith("Unsupported tracking prefix") &&
-        !warning.startsWith("Product description") &&
         !warning.startsWith("Destination city or province") &&
         !warning.startsWith("Text does not fit") &&
         !warning.startsWith("Tracking barcode is too dense") &&
         !warning.startsWith("Generated barcode"),
     );
     if (!order.name) order.warnings.push("Receiver name is required.");
-    if (!order.orderId.trim()) order.warnings.push("Source Order ID is missing; the printed reference is local-only.");
-    if (!order.printedReference) order.warnings.push("Printed reference has not been reserved in this browser.");
+    if (!order.senderName.trim()) order.warnings.push("Sender name is missing.");
+    if (!order.senderAddress.trim()) order.warnings.push("Sender address is missing.");
     if (!order.phone) order.warnings.push("Contact number is missing.");
     else if (!normalizedPhone) order.warnings.push("Contact number is invalid; enter a Pakistani mobile number with 11 digits.");
     if (repeatedContact.removed)
       order.warnings.push("Exact contact match removed from displayed address; original source is retained in the editor.");
     if (!order.address) order.warnings.push("Delivery address is required.");
-    if (!order.product) order.warnings.push("Product description is required.");
     if (!order.tracking)
       order.warnings.push(
         "Tracking number is missing; barcode cannot be generated.",

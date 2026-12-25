@@ -1,5 +1,6 @@
 // LP-076 focused reproduction: Receiver name/address ink validation with synthetic data only.
 import "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -23,6 +24,7 @@ try {
   for (let i = 0; i < 60; i += 1) { try { if ((await fetch(baseUrl)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); }
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
+  await seedSenderProfile(context);
   await context.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   const page = await context.newPage();
   await page.goto(baseUrl, { waitUntil: "networkidle" });
@@ -39,10 +41,10 @@ try {
       field("r-addr", "address", 7.4, 91.3, 102.2, 13, Math.min(size, 10), true, alignment),
       field("r-name2", "name", 39.8, 177.2, 67.5, 4.8, size, false, alignment),
     ] };
-    await page.evaluate((l) => localStorage.setItem("gfs-mo51-layout-v1", JSON.stringify(l)), layout);
+    await page.evaluate((l) => localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify(l)), layout);
     await page.locator("#moLayoutReload").click();
     await page.waitForFunction(() => document.querySelector("#moLayoutFrontPreview")?.contentDocument?.querySelector(".mo-sheet") && document.querySelector("#moLayoutFrontPreview")?.contentDocument?.fonts.status === "loaded", { timeout: 30000 });
-    await page.waitForFunction(() => { const t = document.querySelector("#moMappingFitError")?.textContent?.trim() ?? ""; return !t.startsWith("Checking "); }, undefined, { timeout: 120000 });
+    await page.waitForFunction(() => { const t = document.querySelector("#moMappingFitError")?.textContent?.trim() ?? ""; return /^PASS|exceeds its printable field bounds/u.test(t); }, undefined, { timeout: 120000 });
     await page.waitForTimeout(500);
     const info = await page.evaluate(() => ({
       msg: document.querySelector("#moMappingFitError")?.innerText ?? "",

@@ -1,4 +1,5 @@
 import { evidenceFor } from "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -57,6 +58,7 @@ try {
   await waitForServer();
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
+  await seedSenderProfile(context);
   const page = await context.newPage();
   const browserErrors = [];
   page.on("pageerror", (error) => browserErrors.push(error.message));
@@ -381,19 +383,19 @@ try {
       { id: "legacy-receiver-name", source: "name", face: "front", xMm: 7.7, yMm: 112.8, widthMm: 100.7, heightMm: 4.8, fontSizePt: 8.5, alignment: "left", wrap: false },
       { id: "legacy-custom-tracking", source: "tracking", face: "front", xMm: 74, yMm: 45, widthMm: 42, heightMm: 8, fontSizePt: 9, alignment: "center", wrap: false, bold: true },
     ] };
-    await page.evaluate((layout) => localStorage.setItem("gfs-mo51-layout-v1", JSON.stringify(layout)), legacyLayout);
+    await page.evaluate((layout) => localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify(layout)), legacyLayout);
     await page.locator("#moLayoutReload").click();
     await page.locator("#moCorrectLegacyPartyPositions").waitFor({ timeout: 30000 });
     await page.waitForFunction(() => document.querySelector("#downloadMoLayoutPdf")?.disabled === true, undefined, { timeout: 30000 });
-    const storedBeforeFailedCorrection = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+    const storedBeforeFailedCorrection = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
     await page.evaluate(() => {
       const prototype = Storage.prototype;
       Object.defineProperty(window, "__lp065OriginalStorageSetItem", { configurable: true, value: prototype.setItem });
-      prototype.setItem = function (key, value) { if (key === "gfs-mo51-layout-v1") throw new DOMException("synthetic storage blocked", "QuotaExceededError"); return window.__lp065OriginalStorageSetItem.call(this, key, value); };
+      prototype.setItem = function (key, value) { if (key === "epost-money-orders-layout-v1") throw new DOMException("synthetic storage blocked", "QuotaExceededError"); return window.__lp065OriginalStorageSetItem.call(this, key, value); };
     });
     await page.locator("#moCorrectLegacyPartyPositions").click();
     await page.getByText("Party-position correction was not saved").waitFor({ timeout: 30000 });
-    assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), storedBeforeFailedCorrection, "failed legacy persistence leaves saved field positions unchanged");
+    assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), storedBeforeFailedCorrection, "failed legacy persistence leaves saved field positions unchanged");
     assert.equal(await page.locator("#moCorrectLegacyPartyPositions").count(), 1, "failed legacy correction keeps the safe correction gate visible");
     await page.evaluate(() => { Storage.prototype.setItem = window.__lp065OriginalStorageSetItem; delete window.__lp065OriginalStorageSetItem; });
     await page.locator("#moCorrectLegacyPartyPositions").click();
@@ -401,9 +403,9 @@ try {
     const migratedTrackingStatus = await page.locator("#moMappingFitError").innerText();
     assert.doesNotMatch(migratedTrackingStatus, /Tracking \(exact imported string\) overlaps printed MO text/u, "centered legacy Tracking glyphs do not collide with the printed article label");
     assert.equal(await page.locator("#downloadMoLayoutPdf").isDisabled(), false, "successful party-position migration keeps valid mapped output enabled");
-    const migratedTracking = await page.evaluate(() => JSON.parse(localStorage.getItem("gfs-mo51-layout-v1") ?? "null").fields.find((field) => field.id === "legacy-custom-tracking"));
+    const migratedTracking = await page.evaluate(() => JSON.parse(localStorage.getItem("epost-money-orders-layout-v1") ?? "null").fields.find((field) => field.id === "legacy-custom-tracking"));
     assert.deepEqual({ xMm: migratedTracking.xMm, yMm: migratedTracking.yMm, widthMm: migratedTracking.widthMm, heightMm: migratedTracking.heightMm, alignment: migratedTracking.alignment, bold: migratedTracking.bold }, { xMm: 74, yMm: 45, widthMm: 42, heightMm: 8, alignment: "center", bold: true }, "legacy migration preserves saved Tracking formatting when actual text is collision-free");
-    await page.evaluate(() => localStorage.removeItem("gfs-mo51-layout-v1"));
+    await page.evaluate(() => localStorage.removeItem("epost-money-orders-layout-v1"));
   }
   if (recordCount === 42) {
     await page.locator("#moReturnToLayout").click();
@@ -433,7 +435,7 @@ try {
       status: document.querySelector("#moMappingFitError")?.textContent ?? "",
       downloadEnabled: !!document.querySelector("#downloadMoLayoutPdf") && !document.querySelector("#downloadMoLayoutPdf").disabled,
       selectButtons: [...(document.querySelectorAll("#moMappingFitError button")||[])].map((button) => ({ text: button.textContent?.trim() ?? "", visible: button.getClientRects().length > 0, disabled: button.disabled })),
-      cityFieldIds: JSON.parse(localStorage.getItem("gfs-mo51-layout-v1")||"{}").fields?.filter((field) => field.source === "city").map((field) => field.id) ?? [],
+      cityFieldIds: JSON.parse(localStorage.getItem("epost-money-orders-layout-v1")||"{}").fields?.filter((field) => field.source === "city").map((field) => field.id) ?? [],
       renderedCityFieldIds: [...(document.querySelectorAll('.mo-editor-field[data-mo-layout-source="city"]'))].map((field) => field.dataset.moLayoutId),
       groupedAddressCity: [...(document.querySelector("#moMappingFitError")?.textContent ?? "").matchAll(/Label receiver\/display address text overlaps Label city text\. \(affects (\d+) selected records\)/gu)].map((match) => Number(match[1])),
       groupedAddressProvince: [...(document.querySelector("#moMappingFitError")?.textContent ?? "").matchAll(/Label receiver\/display address text overlaps Label province text\. \(affects (\d+) selected records\)/gu)].map((match) => Number(match[1])),
@@ -465,14 +467,14 @@ try {
     }, recordCount, { timeout: 60000 });
     const afterDirectAdjustment = await page.locator("#moMappingFitError").innerText();
     assert.match(afterDirectAdjustment, new RegExp(`PASS · ${recordCount} eligible records checked`, "u"));
-    const savedBeforeRepairPreview = await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1"));
+    const savedBeforeRepairPreview = await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1"));
     await page.locator("#moRepairLayout").click();
     await page.waitForFunction((count) => {
       const status = document.querySelector("#moRepairBatchStatus")?.textContent ?? "";
       return status.startsWith(`PASS · ${count} selected records checked`) || /\d+ blocking diagnostics remain/u.test(status);
     }, recordCount, { timeout: 60000 });
     const repairPreviewStatus = await page.locator("#moRepairBatchStatus").innerText();
-    assert.equal(await page.evaluate(() => localStorage.getItem("gfs-mo51-layout-v1")), savedBeforeRepairPreview, "repair preview must not overwrite the saved N42 layout");
+    assert.equal(await page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), savedBeforeRepairPreview, "repair preview must not overwrite the saved N42 layout");
     const applyRepair = page.locator("#moApplyLayoutRepair");
     const safeRepairApplied = await applyRepair.isEnabled();
     if (safeRepairApplied) await applyRepair.click();

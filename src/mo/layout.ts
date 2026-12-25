@@ -2,7 +2,7 @@ import type { MoCandidate } from "./adapter";
 import { formatSenderCnic } from "./cnic";
 import type { MoSessionMapping } from "./mapping";
 
-export const MO_LAYOUT_STORAGE_KEY = "gfs-mo51-layout-v1";
+export const MO_LAYOUT_STORAGE_KEY = "epost-money-orders-layout-v1";
 
 export const MO_LAYOUT_SOURCES = [
   { id: "tracking", label: "Tracking (exact imported string)" },
@@ -17,8 +17,8 @@ export const MO_LAYOUT_SOURCES = [
   { id: "city", label: "Label city" },
   { id: "province", label: "Label province" },
   { id: "landmark", label: "Label landmark" },
-  { id: "senderName", label: "Label sender/profile name (unverified default)" },
-  { id: "senderAddress", label: "Label sender/profile address (unverified default)" },
+  { id: "senderName", label: "Label sender name (unverified for postal use)" },
+  { id: "senderAddress", label: "Label sender address (unverified for postal use)" },
   { id: "email", label: "Existing email field" },
   { id: "facebookName", label: "Existing Facebook name field" },
   { id: "product", label: "Existing product field" },

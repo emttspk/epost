@@ -2,6 +2,7 @@
 // Every internal element is measured in millimetres relative to its own label cell in all three outputs and compared.
 // Usage: node tests/label-parity-audit.mjs   (exit code 0 = parity gates pass; LP_PARITY_PRESETS=A4,CUSTOM, LP_PARITY_REPORT_ONLY=1 never fails)
 import { evidenceFor } from "./lib/workspace.mjs";
+import { seedSenderProfile } from "./lib/sender.mjs";
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -42,7 +43,8 @@ const uniformRow = (i) => {
   const n = i + 1, vpl = DATASET === "uniform-vpl", urdu = DATASET.startsWith("uniform-urdu");
   const tracking = `${vpl ? "VPL" : "RGL"}0260${String(10000 + n * 7)}`; // same length every slot, only the digits differ
   const address = urdu ? (DATASET === "uniform-urdu-long" ? URDU.addressLong : URDU.address) : (DATASET === "uniform-long" ? LONG_ADDRESS : "Synthetic Street 12, Model Town");
-  return [`SYN-${n}`, urdu ? URDU.name : "Synthetic Receiver", "03001000001", address, tracking, vpl ? "1150" : "", "Synthetic Product", urdu ? URDU.city : "Synthetic City", urdu ? URDU.province : "Punjab", urdu ? URDU.landmark : "Synthetic Landmark", "01-01-26", "Garden Shop", "C/o City Post Office, Sahiwal"];
+  // Same-length Order IDs: every slot of a uniformity sheet must differ only in digits.
+  return [`SYN-${String(n).padStart(2, "0")}`, urdu ? URDU.name : "Synthetic Receiver", "03001000001", address, tracking, vpl ? "1150" : "", "Synthetic Product", urdu ? URDU.city : "Synthetic City", urdu ? URDU.province : "Punjab", urdu ? URDU.landmark : "Synthetic Landmark", "01-01-26", "Garden Shop", "C/o City Post Office, Sahiwal"];
 };
 const rows = Array.from({ length: COUNT }, (_, i) => {
   if (UNIFORM) return uniformRow(i);
@@ -185,6 +187,7 @@ try {
   for (let n = 0; n < 120; n += 1) { try { if ((await fetch(baseUrl)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); if (n === 119) throw new Error("SERVER_TIMEOUT"); }
   browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1300 }, acceptDownloads: true, deviceScaleFactor: DSF });
+  await seedSenderProfile(context);
   const page = await context.newPage();
   const errors = []; page.on("pageerror", (e) => { errors.push(e.message); if (process.env.LP_PARITY_CONSOLE) console.error("PAGEERROR", e.message.slice(0, 300)); }); page.on("console", (m) => { if (process.env.LP_PARITY_CONSOLE && (m.type() === "error" || process.env.LP_PARITY_CONSOLE === "all")) console.error("CONSOLE", m.text().slice(0, 300)); }); page.on("response", (r) => { if (r.status() >= 400 && process.env.LP_PARITY_CONSOLE) console.error("HTTP", r.status(), r.url()); });
   await page.goto(baseUrl, { waitUntil: "networkidle" });

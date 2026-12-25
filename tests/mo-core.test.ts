@@ -123,7 +123,7 @@ describe("MO-51 isolated adapter", () => {
     expect(result.candidates).toHaveLength(0);
     expect(result.excluded[0].reasons.filter(({ code }) => code === "MO_REQUIRED_FIELD_MISSING").map(({ field }) => field)).toEqual(["moneyOrderDate"]);
     expect(supplements.get(0)?.remitterCnic).toBe("TEST-CNIC");
-    expect(result.excluded[0].sourceRecord.senderName).toBe("Garden Shop");
+    expect(result.excluded[0].sourceRecord.senderName).toBe("");
   });
 
   it("preserves invalid source records and supplement objects exactly", () => {
