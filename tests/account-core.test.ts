@@ -95,3 +95,16 @@ describe("account architecture invariants", () => {
     for (const file of [...files, ...readdirSync("site").map((f) => `site/${f}`)]) expect(read(file), file).not.toMatch(/stripe|paypal|jazzcash|easypaisa|checkout/i);
   });
 });
+
+import { PDFDocument } from "pdf-lib";
+import { buildCalibrationPdf } from "../src/calibration";
+import { PAPER_PRESETS } from "../src/engine";
+describe("calibration sheets", () => {
+  it.each(["A4", "CUSTOM"] as const)("builds a two-page %s sheet whose page size and grid come from the engine presets", async (id) => {
+    const doc = await PDFDocument.load(await buildCalibrationPdf(id));
+    expect(doc.getPageCount()).toBe(2);
+    const preset = PAPER_PRESETS[id];
+    for (const page of doc.getPages()) { expect(page.getWidth()).toBeCloseTo((preset.widthMm * 72) / 25.4, 1); expect(page.getHeight()).toBeCloseTo((preset.heightMm * 72) / 25.4, 1); }
+    expect(preset.columns * preset.rows).toBe(18);
+  });
+});

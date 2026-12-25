@@ -26,7 +26,7 @@ const noOverflow = async (page, label) => {
   assert.deepEqual(wide, [], `horizontal overflow on ${label}`);
 };
 async function journey(name, viewport, email) {
-  const ctx = await browser.newContext({ viewport, baseURL: w.base });
+  const ctx = await browser.newContext({ viewport, baseURL: w.base, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = []; page.on("response", (r) => { if (r.status() === 404) errors.push(`404 ${r.url()}`); }); page.on("pageerror", (e) => errors.push(`${String(e)} @ ${page.url()}`)); page.on("console", (m) => { if (m.type() === "error") errors.push(`${m.text()} @ ${page.url()}`); });
   // register
@@ -66,6 +66,11 @@ async function journey(name, viewport, email) {
   const tiles = await page.locator(".dash-services .service-title h2").allInnerTexts();
   assert.deepEqual(tiles, ["Tracking", "Complaints", "Labels", "Money Orders"]);
   assert.equal(await page.locator(".dash-services a[href*='money']").count(), 0, "Money Orders is not linked");
+  for (const id of ["A4", "CUSTOM"]) {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator(`[data-calibration="${id}"]`).click()]);
+    const bytes = readFileSync(await download.path());
+    assert.equal(bytes.subarray(0, 5).toString(), "%PDF-", `calibration ${id} is a PDF`);
+  }
   await audit(page, `${name} dashboard empty`); await noOverflow(page, `${name} dashboard`);
   await page.screenshot({ path: `${evidence}/${name}-dashboard-empty.png`, fullPage: true });
   ok(`${name}-U3 dashboard: four services, honest empty states, Money Orders unavailable`);

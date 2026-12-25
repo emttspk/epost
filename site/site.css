@@ -47,7 +47,7 @@ footer .foot-links{display:flex;flex-direction:column}footer small{display:block
 .dash-services{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0}
 .dash-services .service{position:static;min-height:150px;grid-column:auto}
 .dash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
-.stat{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:4px}.stat b{font:700 30px var(--display);color:#082d23}.stat span{font-size:14px;color:var(--muted)}
+.stat{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:4px}.stat b{font:700 30px var(--display);color:#082d23;font-variant-numeric:lining-nums}.stat span{font-size:14px;color:var(--muted)}
 .activity{padding-left:20px}.activity li{margin:4px 0;font-size:15px}
 label.inline{display:inline-flex;gap:8px;align-items:center;font-size:15px}label.inline input{width:76px;min-height:36px;padding:4px 8px;border-radius:8px;border:1.5px solid #9aa89f;font:inherit}
 .form .hp,.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}

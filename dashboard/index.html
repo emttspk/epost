@@ -31,15 +31,17 @@
 <h2>Your numbers</h2>
 <label class="inline">Treat a shipment as aging after <input id="agingDays" type="number" min="1" max="365" value="15"> days</label>
 <div class="dash-grid" aria-live="polite"><div class="stat" id="sTotal"></div><div class="stat" id="sTransit"></div><div class="stat" id="sAging"></div><div class="stat" id="sPending"></div><div class="stat" id="sLabels"></div><div class="stat" id="sProfiles"></div></div>
+<h2>Calibration sheets</h2><p>Print one on plain paper at 100% and check it against your labels before using real stock.</p><div class="cta-row"><button class="small-btn" type="button" data-calibration="A4">A4 · 65 × 44 mm sheet</button><button class="small-btn" type="button" data-calibration="CUSTOM">Custom 190.5 × 254 mm sheet</button></div>
 <h2>Recent activity</h2><ul id="recent" class="activity"></ul>
 <div class="cta-row"><a class="button btn-green" href="/account/">Account and business profile</a><a class="button btn-line" href="/app/">Edit sender profiles in the label workspace</a><button class="small-btn" type="button" id="signout">Sign out</button></div></div>
 </main>
 <footer>
-  <div><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="170px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="170" height="57"></picture><p>Independent software for businesses that use Pakistan Post. ePost.pk is not affiliated with, endorsed by or connected to Pakistan Post. Postal booking, delivery, complaints and money order issuance remain with the postal operator.</p><small>Dashboard figures on this site are demonstration data.</small></div>
+  <div><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="170px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="170" height="57"></picture><p>Independent software for businesses that use Pakistan Post. ePost.pk is not affiliated with, endorsed by or connected to Pakistan Post. Postal booking, delivery, complaints and money order issuance remain with the postal operator.</p><small>Figures in the homepage preview are demonstration data. Your own dashboard shows only your records.</small></div>
   <div class="foot-links"><b>Products</b><a href="/tracking/">Tracking</a><a href="/complaints/">Complaints</a><a href="/labels/">Labels</a><a href="/money-orders/">Money Orders</a></div>
   <div class="foot-links"><b>ePost.pk</b><a href="/early-access/">Free early access</a><a href="/help/">Help and contact</a><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms of use</a></div>
 </footer>
 <script type="module" src="/site/site.js"></script>
 <script type="module" src="/site/dashboard.js"></script>
+<script type="module" src="/site/calibration.js"></script>
 </body>
 </html>
