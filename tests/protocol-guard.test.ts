@@ -42,10 +42,31 @@ describe("access scripts", () => {
   it("never reference another project's repository or account as a fallback", () => {
     for (const file of walk("scripts")) expect(read(file), file).not.toMatch(/gardenshop\/|freeseeds|Garden Shop/i);
   });
-  it("keeps Wrangler read-only and the account explicit", () => {
+  it("keeps the Wrangler account explicit and production routes inside env.production only", () => {
     expect(read("scripts/epost-wrangler.ps1")).toContain("$readOnly");
-    expect(read("wrangler.jsonc")).toContain('"account_id": "dd397cd2f671b5ece7e36218146efc98"');
-    expect(read("wrangler.jsonc")).not.toMatch(/"routes"|"route"|"main"|"assets"/);
+    const cfg = read("wrangler.jsonc");
+    expect(cfg).toContain('"account_id": "dd397cd2f671b5ece7e36218146efc98"');
+    const stripped = cfg.replace(/\/\/.*$/gm, "");
+    const parsed = JSON.parse(stripped);
+    expect(parsed.name).toBe("epost-staging");
+    expect(parsed.routes).toBeUndefined();
+    expect(parsed.env.production.name).toBe("epost");
+    const hosts = parsed.env.production.routes.map((r: { pattern: string }) => r.pattern).sort();
+    expect(hosts).toEqual(["epost.pk", "www.epost.pk"]);
+    expect(cfg).not.toMatch(/gardenshop|freeseeds|hoja/i);
+  });
+});
+
+describe("deployment scripts", () => {
+  it("deploy uses only the deploy credential, backs up DNS first, gates production on staging and never deletes", () => {
+    const deploy = read("scripts/epost-deploy.ps1");
+    expect(deploy).toContain("Get-EPostSecret 'cf-deploy'");
+    expect(deploy).not.toContain("'cf-read'");
+    expect(deploy.indexOf("epost-dns-backup.ps1")).toBeLessThan(deploy.indexOf("wrangler deploy ("));
+    expect(deploy).toContain("-StagingUrl");
+    expect(deploy).toContain("-AllowDnsOverride");
+    expect(deploy).not.toMatch(/delete|Remove-Item|dns_records.*-Method (Delete|Put|Patch)/i);
+    expect(read("scripts/epost-dns-backup.ps1")).not.toMatch(/-Method (Post|Put|Patch|Delete)/i);
   });
 });
 
