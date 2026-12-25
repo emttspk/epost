@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && node scripts/build-pages.mjs && vite build",
     "test": "vitest run",
     "test:browser": "node tests/browser-smoke.mjs",
     "test:label-geometry": "node tests/label-geometry-audit.mjs",
@@ -19,7 +19,8 @@
     "test:import-reset": "node tests/import-reset-smoke.mjs",
     "test:mo-receiver": "node tests/mo-receiver-ink-smoke.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test:dynamic-labels": "node tests/dynamic-labels-smoke.mjs"
+    "test:dynamic-labels": "node tests/dynamic-labels-smoke.mjs",
+    "test:site": "node tests/site-smoke.mjs"
   },
   "dependencies": {
     "@fontsource/noto-naskh-arabic": "^5.3.0",
@@ -33,6 +34,7 @@
     "@cloudflare/workers-types": "^5.20260927.1",
     "@napi-rs/canvas": "^1.1.0",
     "@types/jsbarcode": "^3.11.4",
+    "axe-core": "^4.14.1",
     "fflate": "^0.8.3",
     "pdfjs-dist": "^6.5.438",
     "playwright-core": "^1.65.0",

@@ -1,0 +1,37 @@
+// ePost.pk public site behaviour: mobile menu and the two same-origin forms. No cookies, no analytics, no third-party requests.
+const toggle = document.querySelector(".menu-toggle");
+const nav = document.querySelector("#site-nav");
+toggle?.addEventListener("click", () => {
+  const open = nav.classList.toggle("open");
+  toggle.setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && nav?.classList.contains("open")) { nav.classList.remove("open"); toggle.setAttribute("aria-expanded", "false"); toggle.focus(); }
+});
+
+for (const form of document.querySelectorAll("form[data-api]")) {
+  const status = form.querySelector(".form-status");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const body = Object.fromEntries([...new FormData(form).entries()].map(([key, value]) => [key, typeof value === "string" ? value.trim() : ""]));
+    body.consent = Boolean(form.querySelector('[name="consent"]')?.checked);
+    const button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    status.className = "form-status";
+    status.textContent = "Sending…";
+    try {
+      const response = await fetch(form.dataset.api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "The request could not be completed. Please try again.");
+      status.className = "form-status ok";
+      status.textContent = result.message;
+      form.reset();
+    } catch (error) {
+      status.className = "form-status err";
+      status.textContent = error instanceof Error ? error.message : "The request could not be completed.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
