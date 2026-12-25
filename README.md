@@ -4,18 +4,20 @@ Independent browser-based workspace for preparing and printing shipping **Labels
 
 ePost.pk is independent software and is not affiliated with Pakistan Post.
 
+> This repository is public. It carries no license grant: all rights reserved unless a file states otherwise.
+
 ## What it does today
 
 - Import CSV / Excel (XLSX) files in the browser; review and map columns.
-- Labels: A4 (65 × 44 mm, 18 per sheet) and Custom (190.5 × 254 mm, 63 × 42 mm, 18 per sheet) presets, Code 128 barcodes, browser printing and PDF export, calibration offsets, local reprint references.
+- Labels: A4 (65 × 44 mm, 18 per sheet) and Custom (190.5 × 254 mm, 63 × 42 mm, 18 per sheet) presets, Code 128 barcodes, browser printing and PDF export, calibration offsets. Sender details come from the upload or a browser-local sender profile; nothing is hardcoded.
 - Money Orders: front/back preparation, reusable millimetre layout editor, optional session-only sender CNIC, two-up imposition and batch PDF.
 - Everything runs locally in the browser. No account, server, database, telemetry or payment.
 
-Money-order output is preparation and printing only: it does not issue a postal instrument, move funds or prove official acceptance. The money-order template is kept in this **private** workspace; public or commercial release of form-based output is gated pending a rights/requirements review.
+Money-order output is preparation and printing only: it does not issue a postal instrument, move funds or prove official acceptance. The money-order template is included for development; public or commercial release of form-based output is gated pending a rights/requirements review.
 
 ## Development
 
-Requirements: Node.js 18+ (verified with 24.22.3) and npm.
+Requirements: Node.js 22+ (required by Wrangler; verified with 24.22.3) and npm.
 
 ```powershell
 npm ci            # locked install
@@ -29,7 +31,8 @@ Browser/PDF audits (`npm run test:browser`, `test:label-*`, `test:mo-*`, `node t
 
 ## Project records
 
-- `docs/ACCOUNTS_AND_ACCESS.md` — which GitHub / Cloudflare accounts belong to ePost, browserless CLI access.
+- `AGENTS.md` — permanent rules; read first.
+- `docs/ACCOUNTS_AND_ACCESS.md`, `docs/BROWSERLESS_ACCESS.md` — ePost accounts and browserless CLI access.
 - `docs/CONFIGURATION_NAMESPACES.md` — reserved environment/binding names; isolation rules.
 - `docs/SOURCE_PROVENANCE.md` — origin of the migrated print engine.
 - `THIRD_PARTY_NOTICES.md`, `licenses/` — third-party licenses.
