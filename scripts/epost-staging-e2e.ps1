@@ -1,0 +1,40 @@
+# Runs the account API suite (tests/account-api.mjs) against the PRIVATE staging Worker on the real Cloudflare runtime.
+# The Worker is switched to test mode (MAIL_MODE=outbox, fictional admin address) for the run only and is ALWAYS redeployed in normal mode afterwards.
+# Uses the deploy credential and the stored staging key. Prints no secrets. Fictional data only.
+Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
+$identity = Get-EPostIdentity
+$root = $identity.AppRoot
+$shell = (Get-Process -Id $PID).Path
+& $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-cloudflare-preflight.ps1') -Environment staging -Purpose deploy
+if ($LASTEXITCODE -ne 0) { Write-Host '[STOP] preflight failed'; exit 1 }
+Initialize-EPostNative
+$key = [EPost.CredStore]::Read('ePost/worker-STAGING_KEY-staging')
+if (-not $key) { Write-Host '[STOP] no staging key stored'; exit 1 }
+$env:CLOUDFLARE_API_TOKEN = Get-EPostSecret 'cf-deploy'
+$env:CLOUDFLARE_ACCOUNT_ID = $identity.CfAccountId
+$env:XDG_CONFIG_HOME = Join-Path $identity.AuthRoot 'wrangler'
+$env:WRANGLER_SEND_METRICS = 'false'; $env:WRANGLER_HIDE_BANNER = 'true'
+$wrangler = Join-Path $root 'node_modules\wrangler\bin\wrangler.js'
+$code = 1
+try {
+    Push-Location $root
+    Write-Host '[STEP] staging -> test mode'
+    & node $wrangler deploy --env="" --var MAIL_MODE:outbox --var ADMIN_EMAILS:admin@example.com | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'deploy (test mode) failed' }
+    Start-Sleep -Seconds 20
+    $env:TARGET_URL = 'https://staging.epost.pk'; $env:STAGING_KEY = $key
+    & node tests/account-api.mjs
+    $code = $LASTEXITCODE
+} finally {
+    Write-Host '[STEP] staging -> normal mode'
+    $env:TARGET_URL = $null; $env:STAGING_KEY = $null
+    & node $wrangler deploy --env="" | Out-Null
+    $restore = $LASTEXITCODE
+    Pop-Location
+    $env:CLOUDFLARE_API_TOKEN = $null; $env:CLOUDFLARE_ACCOUNT_ID = $null; $env:XDG_CONFIG_HOME = $null
+}
+Start-Sleep -Seconds 8
+$probe = (Invoke-WebRequest -UseBasicParsing -Uri 'https://staging.epost.pk/api/_test/outbox?to=x@example.com' -Headers @{ 'x-epost-staging-key' = $key } -ErrorAction SilentlyContinue)
+Write-Host "[CHECK] test outbox after restore: $(if ($probe) { $probe.StatusCode } else { 'refused (not 200)' })"
+if ($restore -ne 0) { Write-Host '[WARNING] normal-mode redeploy failed: redeploy staging NOW with epost-deploy.ps1'; exit 1 }
+exit $code

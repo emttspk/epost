@@ -30,7 +30,8 @@ export class Client {
   constructor(base, headers = {}, { rotateIp = false } = {}) { this.base = base; this.cookies = new Map(); this.headers = headers; this.rotateIp = rotateIp; this.ip = Client.randomIp(); }
   static randomIp() { return `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`; }
   async req(path, { method = "GET", body, origin = this.base, headers = {}, raw = false } = {}) {
-    const h = { "cf-connecting-ip": this.rotateIp ? Client.randomIp() : this.ip, ...this.headers, ...headers };
+    const ip = this.rotateIp ? Client.randomIp() : this.ip;
+    const h = { ...(process.env.TARGET_URL ? {} : { "cf-connecting-ip": ip }), "x-test-client-ip": ip, ...this.headers, ...headers };
     if (origin) h.origin = origin;
     if (body !== undefined) h["content-type"] = "application/json";
     if (this.cookies.size) h.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");

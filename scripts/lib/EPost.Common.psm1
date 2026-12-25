@@ -89,4 +89,4 @@ function Add-EPostCheck($Report, [string]$Name, [bool]$Ok, [string]$Detail = '')
 }
 function Test-EPostReport($Report) { @($Report | Where-Object { -not $_.Ok }).Count -eq 0 }
 
-Export-ModuleMember -Function Get-EPostIdentity, Get-EPostCredentialTarget, Get-EPostSecret, Set-EPostSecret, Remove-EPostSecret, New-EPostReport, Add-EPostCheck, Test-EPostReport
+Export-ModuleMember -Function Initialize-EPostNative, Get-EPostIdentity, Get-EPostCredentialTarget, Get-EPostSecret, Set-EPostSecret, Remove-EPostSecret, New-EPostReport, Add-EPostCheck, Test-EPostReport

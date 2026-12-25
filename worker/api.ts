@@ -41,7 +41,8 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   const path = url.pathname.replace(/^\/api\//u, "").replace(/\/+$/u, "");
   const method = request.method;
   const dir = directory(env);
-  const ip = await sha256(request.headers.get("cf-connecting-ip") ?? "unknown");
+  // Test mode only (MAIL_MODE=outbox): lets an automated run present many distinct client addresses. Never honoured otherwise.
+  const ip = await sha256((env.MAIL_MODE === "outbox" ? request.headers.get("x-test-client-ip") : null) ?? request.headers.get("cf-connecting-ip") ?? "unknown");
   if (method !== "GET" && method !== "HEAD") {
     if (!sameOrigin(request)) return json({ error: "Request not allowed." }, 403);
   }
