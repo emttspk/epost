@@ -56,7 +56,7 @@ Pages `/dashboard/ /account/ /admin/` are withheld (302 to `/login/`) without a 
 
 ## Registration gate and email (EPOST-005A)
 
-- `/api/config` reports `registration:true` only when mail is configured AND `REGISTRATION_MODE=open`. In `allowlist` mode the public form stays closed but listed addresses can register through the API (controlled production test). An unknown or missing mode is `closed`. A mail API key alone never opens registration.
+- `/api/config` reports `registration:true` only when mail is configured AND `REGISTRATION_MODE` is `open` or `allowlist`. In `allowlist` mode (a short controlled production test) the form is shown but the server refuses every address that is not listed, with the same generic "not open yet" message and no mail sent. An unknown or missing mode is `closed`. A mail API key alone never opens registration.
 - Mail goes through Resend from the dedicated subdomain `mail.epost.pk` (`scripts/epost-resend-setup.ps1` adds only the missing DNS records after a backup, verifies the domain, creates the sending-only key and sets the Worker secrets). Mails: confirmation, welcome (sent once when the address is confirmed), password reset, existing-account notice. HTML is escaped; no remote fonts, no tracking pixels; the welcome mail states the service is independent of Pakistan Post.
 - Test mode `MAIL_MODE=outbox+send` stores the message in the test outbox AND sends it, so real delivery can be checked on private staging (`tests/email-delivery.mjs`); it is never set on production.
 - Rollback of registration: `scripts/epost-worker-secret.ps1 -Name REGISTRATION_MODE -Environment production -Value closed` takes effect immediately; existing accounts keep working.

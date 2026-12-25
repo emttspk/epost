@@ -47,7 +47,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (!sameOrigin(request)) return json({ error: "Request not allowed." }, 403);
   }
 
-  if (path === "config" && method === "GET") return json({ registration: mailReady(env) && registrationMode(env) === "open", billing: false });
+  if (path === "config" && method === "GET") return json({ registration: mailReady(env) && registrationMode(env) !== "closed", billing: false });
 
   // ---------- public authentication endpoints ----------
   if (path === "auth/register" && method === "POST") {

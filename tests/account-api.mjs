@@ -199,7 +199,7 @@ try {
   assert.equal((await gate.req("/api/auth/register", { method: "POST", body: { email: "x@example.com", password: PW, type: "individual", name: "X", terms: true } })).status, 503); ok("A26 a mail key alone does not open registration: closed with a clear message");
   // ---- allow-list mode, expired links, welcome mail (local only)
   const mc = new Client(m.base, {}, { rotateIp: true });
-  assert.equal((await mc.req("/api/config")).data.registration, false);
+  assert.equal((await mc.req("/api/config")).data.registration, true, "allow-list mode shows the form (the server still refuses strangers)");
   const no = await mc.req("/api/auth/register", { method: "POST", body: { email: "stranger@example.com", password: PW, type: "individual", name: "S", terms: true } });
   assert.equal(no.status, 503); assert.deepEqual((await mc.req("/api/_test/outbox?to=stranger@example.com")).data.messages, []);
   assert.equal((await mc.req("/api/auth/register", { method: "POST", body: { email: "allowed.tester@example.com", password: PW, type: "individual", name: "T", terms: true } })).status, 200);
