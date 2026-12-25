@@ -4,7 +4,7 @@ Day-to-day work needs no browser. The owner uses one only to create the tokens.
 
 ## One-time setup (owner, in a normal PowerShell window)
 
-1. Repository visibility: the project rule is **private** (see `AGENTS.md`, *Repository visibility*). Make it private in repository Settings → General → Danger Zone → Change visibility, or tell the owner-side maintainer that public is approved again.
+1. Repository visibility: public by owner decision of 2026-12-25 (see `AGENTS.md`). Do not commit anything you would not publish.
 2. **GitHub token**: Settings → Developer settings → Fine-grained personal access tokens. Resource owner `emttspk`; repository access *Only select repositories* → `epost`; permissions **Contents: Read and write** (a read-only token passes every read check but is refused by `git push` with HTTP 403), *Metadata: Read-only*; expiry 90 days. If the organization or account requires approval of fine-grained tokens, approve it.
 3. **Cloudflare token `EPOST-CF-READ`** (dashboard of account `dd397cd2f671b5ece7e36218146efc98` → API Tokens → Custom token):
    - Zone: *Zone Read*, *DNS Read*, *Zone Settings Read*, *SSL and Certificates Read* — zone resources: only `epost.pk`.

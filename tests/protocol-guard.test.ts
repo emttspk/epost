@@ -29,8 +29,9 @@ describe("access scripts", () => {
     expect(common).toContain("GitHubRepo    = 'emttspk/epost'");
     expect(common).toContain("OriginUrl     = 'https://github.com/emttspk/epost.git'");
   });
-  it("never enable a public push or a global configuration change", () => {
-    expect(common).toMatch(/PublicRepositoryApproved = \$false/);
+  it("record the owner visibility decision and never allow a global configuration change", () => {
+    // Owner approved a public repository on 2026-12-25; changing this value needs a new owner decision.
+    expect(common).toMatch(/PublicRepositoryApproved = \$true/);
     for (const file of walk("scripts")) expect(read(file), file).not.toMatch(/config\s+--global|--system|gh auth (login|switch)\s*(?!.*not allowed)/);
   });
   it("keep the git preflight honest about token write access", () => {

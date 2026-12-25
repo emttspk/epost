@@ -13,8 +13,8 @@ $script:Identity = [pscustomobject]@{
     OriginUrl     = 'https://github.com/emttspk/epost.git'
     CfAccountId   = 'dd397cd2f671b5ece7e36218146efc98'
     CfZone        = 'epost.pk'
-    # Pushing to a public repository needs the owner to set this to $true. Chat approval of 2026-12-25 was superseded by the EPOST-002A-FINAL task, which requires a PRIVATE repository.
-    PublicRepositoryApproved = $false
+    # Owner decision 2026-12-25 (asked explicitly during EPOST-002A-FINAL): "Public is approved" for emttspk/epost. Set to $false to require a private repository again.
+    PublicRepositoryApproved = $true
 }
 $script:CredentialNames = @{
     'github'    = 'ePost/github-fine-grained-token'

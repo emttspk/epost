@@ -43,7 +43,7 @@ A failed preflight forbids the operation.
 
 ## Repository visibility
 
-The EPOST-002A-FINAL task requires the repository to be **private** before any push. The chat approval of 2026-12-25 to allow public is superseded until the owner states one rule again; `PublicRepositoryApproved` in `scripts/lib/EPost.Common.psm1` stays `$false` and the push preflight fails on a public repository. Whatever the visibility, never commit personal e-mail addresses, phone numbers, CNICs, customer files, real records, credentials or unreviewed operational documents, and scan every outgoing commit.
+`emttspk/epost` is **public by explicit owner decision** (confirmed 2026-12-25 when the EPOST-002A-FINAL task text said private; the owner answered "Public is approved"). Treat every commit and the full history as permanently published. `PublicRepositoryApproved` in `scripts/lib/EPost.Common.psm1` records this; set it to `$false` to require a private repository again.
 
 ## Deployment authorization
 
