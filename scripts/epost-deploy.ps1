@@ -45,7 +45,7 @@ try {
     $env:WRANGLER_SEND_METRICS = 'false'
     $wrangler = Join-Path $root 'node_modules\wrangler\bin\wrangler.js'
     Step "wrangler deploy ($Environment)"
-    if ($Environment -eq 'production') { & node $wrangler deploy --env production } else { & node $wrangler deploy }
+    if ($Environment -eq 'production') { & node $wrangler deploy --env production } else { & node $wrangler deploy --env="" }
     if ($LASTEXITCODE -ne 0) { Fail 'wrangler deploy failed. Nothing was removed; see the DNS backup to compare.' }
 } finally {
     Pop-Location
