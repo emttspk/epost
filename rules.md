@@ -1,0 +1,11 @@
+# rules.md — pointer
+
+The single authoritative rule file is [AGENTS.md](AGENTS.md). This page only lists the locks that matter most; if the two ever differ, AGENTS.md wins.
+
+- **Accounts:** GitHub `emttspk/epost`, Cloudflare account `dd397cd2f671b5ece7e36218146efc98`, zone `epost.pk`. Never use Garden Shop, Free Seeds, Hoja, Meta, WhatsApp or any other project's resources. No fallback account.
+- **Secrets:** never in Git, logs, screenshots or chat. Tokens live in Windows Credential Manager, entered through `scripts/epost-set-credential.ps1`.
+- **Design:** the approved master design in `design/master/` is locked.
+- **Public wording:** independent service; no Pakistan Post affiliation or integration claim; no "MO-51" text; demonstration data labelled.
+- **Printing:** every label value comes from the customer's file or profile. Physical printing is reported only with physical evidence.
+- **Launch:** free early access; no billing; Money Orders hidden until their gates pass. See [docs/LAUNCH_CONFIGURATION.md](docs/LAUNCH_CONFIGURATION.md).
+- **Quality:** typecheck, unit tests, build, site tests, browser/PDF suite, audit and scans pass before every push or deploy.

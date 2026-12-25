@@ -6,3 +6,4 @@
 /tests/protocol-guard.test.ts @emttspk
 /wrangler.jsonc @emttspk
 /public/_headers @emttspk
+/rules.md @emttspk

@@ -1,6 +1,6 @@
 # Deployment guardrails
 
-Nothing is deployed and no deployment command is enabled.
+Deployment is authorized only for the EPOST-003 website launch (owner decision 2026-12-25), only through `scripts/epost-deploy.ps1`, staging first. See `docs/LAUNCH_CONFIGURATION.md`. Any other deployment, DNS change or resource still needs explicit owner approval.
 
 ## Before any deployment (each needs explicit owner approval)
 
@@ -16,9 +16,9 @@ Nothing is deployed and no deployment command is enabled.
 - TXT on the apex: `firebase=epost-auth` and SPF for `_spf.firebasemail.com`. Something (Firebase e-mail sign-in) may depend on them.
 - No MX and no DMARC record found.
 
-## Planned shape (not approved)
+## Shape (approved by EPOST-003)
 
-Static build (`dist/`) served by Cloudflare (Workers static assets or Pages) with the headers in `public/_headers`; `staging.epost.pk` first, then the apex and `www`. `api.epost.pk` is left alone until its current purpose is known.
+One Worker with static assets (`dist/`), the headers in `public/_headers`, and a KV namespace for the two forms; `epost-staging` on workers.dev first, then the apex and `www` via custom domains. `api.epost.pk` is left alone until its current purpose is known.
 
 ## Always forbidden
 
