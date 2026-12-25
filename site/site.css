@@ -41,3 +41,14 @@ footer .foot-links{display:flex;flex-direction:column}footer small{display:block
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .early-form .check{display:flex;gap:10px;align-items:flex-start;flex-basis:100%;font-size:14px;color:#fff}.early-form .check input{flex:none;min-width:0;width:24px;height:24px;min-height:24px;margin-top:2px}.early-form .check a{color:#fff;text-decoration:underline}.early-form .form-status{flex-basis:100%;margin:0}@media(max-width:760px){.early-form .button{width:100%}}
 #agingDays{min-height:36px;padding:4px 8px;font:inherit;border-radius:8px;border:1px solid var(--line,#ccc)}
+
+/* ---- customer accounts ---- */
+.hint{font-size:14px;color:var(--muted);margin:2px 0}
+.dash-services{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0}
+.dash-services .service{position:static;min-height:150px;grid-column:auto}
+.dash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+.stat{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:4px}.stat b{font:700 30px var(--display);color:#082d23}.stat span{font-size:14px;color:var(--muted)}
+.activity{padding-left:20px}.activity li{margin:4px 0;font-size:15px}
+label.inline{display:inline-flex;gap:8px;align-items:center;font-size:15px}label.inline input{width:76px;min-height:36px;padding:4px 8px;border-radius:8px;border:1.5px solid #9aa89f;font:inherit}
+.form .hp,.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.form select,.form input,.form label{min-width:0;max-width:100%}

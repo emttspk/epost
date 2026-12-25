@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard | ePost.pk</title>
+<meta name="description" content="Your ePost.pk dashboard.">
+<meta name="theme-color" content="#062e23">
+<link rel="canonical" href="https://epost.pk/dashboard/">
+<meta property="og:title" content="Dashboard | ePost.pk"><meta property="og:description" content="Your ePost.pk dashboard."><meta property="og:type" content="website"><meta property="og:url" content="https://epost.pk/dashboard/">
+<link rel="icon" type="image/png" href="/assets/icons/package-green.png">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="topnote">Free early access · Demonstration data is always labelled · Independent software, not affiliated with Pakistan Post</div>
+<header class="site-header">
+  <a class="brand" href="/" aria-label="ePost.pk home"><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="211px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="211" height="70"></picture></a>
+  <nav id="site-nav" aria-label="Main navigation"><a href="/#services">Products</a><a href="/#how">How it works</a><a href="/early-access/">Early access</a><a href="/help/">Help</a></nav>
+  <div class="header-actions"><a class="sign" href="/login/">Sign in</a><a class="button header-cta" href="/early-access/">Start free</a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button></div>
+</header>
+<main id="main">
+<div class="page wide"><p id="acctType" class="hint"></p><h1 id="hello">Welcome</h1>
+<p class="lede">Your own records only. A figure appears here when you have recorded something; nothing on this page is sample data.</p>
+<div class="dash-services" aria-label="Services">
+<a href="/tracking/" class="service track"><div><div class="service-title"><img src="/assets/icons/package-green.png" alt="" width="48" height="48"><h2>Tracking</h2></div><span class="badge early">Early access</span></div><div class="service-bottom"><p>Keep your shipment notebook and review aging parcels.</p></div></a>
+<a href="/complaints/" class="service complaint"><div><div class="service-title"><img src="/assets/icons/package-green.png" alt="" width="48" height="48"><h2>Complaints</h2></div><span class="badge early">Early access</span></div><div class="service-bottom"><p>Prepare a complaint draft for the official channel.</p></div></a>
+<a href="/app/" class="service labels"><div><div class="service-title"><img src="/assets/icons/package-green.png" alt="" width="48" height="48"><h2>Labels</h2></div><span class="badge early">Early access · test one sheet first</span></div><div class="service-bottom"><p>Print Code 128 labels from your spreadsheet.</p></div></a>
+<div class="service mo"><div><div class="service-title"><img src="/assets/icons/package-green.png" alt="" width="48" height="48"><h2>Money Orders</h2></div><span class="badge soon">Coming soon</span></div><div class="service-bottom"><p>Preparation opens after validation.</p></div></div>
+</div>
+<h2>Your numbers</h2>
+<label class="inline">Treat a shipment as aging after <input id="agingDays" type="number" min="1" max="365" value="15"> days</label>
+<div class="dash-grid" aria-live="polite"><div class="stat" id="sTotal"></div><div class="stat" id="sTransit"></div><div class="stat" id="sAging"></div><div class="stat" id="sPending"></div><div class="stat" id="sLabels"></div><div class="stat" id="sProfiles"></div></div>
+<h2>Recent activity</h2><ul id="recent" class="activity"></ul>
+<div class="cta-row"><a class="button btn-green" href="/account/">Account and business profile</a><a class="button btn-line" href="/app/">Edit sender profiles in the label workspace</a><button class="small-btn" type="button" id="signout">Sign out</button></div></div>
+</main>
+<footer>
+  <div><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="170px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="170" height="57"></picture><p>Independent software for businesses that use Pakistan Post. ePost.pk is not affiliated with, endorsed by or connected to Pakistan Post. Postal booking, delivery, complaints and money order issuance remain with the postal operator.</p><small>Dashboard figures on this site are demonstration data.</small></div>
+  <div class="foot-links"><b>Products</b><a href="/tracking/">Tracking</a><a href="/complaints/">Complaints</a><a href="/labels/">Labels</a><a href="/money-orders/">Money Orders</a></div>
+  <div class="foot-links"><b>ePost.pk</b><a href="/early-access/">Free early access</a><a href="/help/">Help and contact</a><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms of use</a></div>
+</footer>
+<script type="module" src="/site/site.js"></script>
+<script type="module" src="/site/dashboard.js"></script>
+</body>
+</html>

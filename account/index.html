@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account settings | ePost.pk</title>
+<meta name="description" content="Your ePost.pk account settings.">
+<meta name="theme-color" content="#062e23">
+<link rel="canonical" href="https://epost.pk/account/">
+<meta property="og:title" content="Account settings | ePost.pk"><meta property="og:description" content="Your ePost.pk account settings."><meta property="og:type" content="website"><meta property="og:url" content="https://epost.pk/account/">
+<link rel="icon" type="image/png" href="/assets/icons/package-green.png">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="topnote">Free early access · Demonstration data is always labelled · Independent software, not affiliated with Pakistan Post</div>
+<header class="site-header">
+  <a class="brand" href="/" aria-label="ePost.pk home"><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="211px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="211" height="70"></picture></a>
+  <nav id="site-nav" aria-label="Main navigation"><a href="/#services">Products</a><a href="/#how">How it works</a><a href="/early-access/">Early access</a><a href="/help/">Help</a></nav>
+  <div class="header-actions"><a class="sign" href="/login/">Sign in</a><a class="button header-cta" href="/early-access/">Start free</a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button></div>
+</header>
+<main id="main">
+<div class="page"><h1>Account settings</h1><p class="lede">Signed in as <b id="acctEmail"></b>.</p>
+<h2>Profile and business details</h2>
+<form class="form" id="profileForm" aria-label="Profile"><label>Your name<input name="name" maxlength="80" required></label><label>Account type<select name="type"><option value="individual">Individual</option><option value="business">Business</option></select></label>
+<label>Business name<input name="businessName" maxlength="120"></label><label>Contact person<input name="contactName" maxlength="80"></label><label>Phone<input name="phone" maxlength="30" autocomplete="tel"></label><label>City<input name="city" maxlength="60"></label><label>Province<input name="province" maxlength="60"></label><label>Website<input name="website" maxlength="120"></label>
+<p class="hint">Do not enter a national ID number (CNIC) here. Sender profiles for labels are edited in the <a href="/app/" style="text-decoration:underline">label workspace</a>.</p><button class="button btn-green" type="submit">Save profile</button><p class="form-status" role="status"></p></form>
+<h2>Change password</h2>
+<form class="form" id="pwForm" aria-label="Change password"><label>Current password<input type="password" name="current" required autocomplete="current-password"></label><label>New password<input type="password" name="next" required minlength="10" maxlength="128" autocomplete="new-password"></label><label>Repeat the new password<input type="password" name="again" required minlength="10" maxlength="128" autocomplete="new-password"></label><button class="button btn-green" type="submit">Change password</button><p class="form-status" role="status"></p></form>
+<h2>Your data</h2><p>Download everything stored in your account, or delete the account and all of its data.</p><div class="cta-row"><button class="button btn-line" type="button" id="exportBtn">Download my data</button></div>
+<form class="form" id="deleteForm" aria-label="Delete account"><label>Password<input type="password" name="password" required autocomplete="current-password"></label><label class="check"><input type="checkbox" name="sure"><span>Delete my account and all its data permanently.</span></label><button class="button" style="background:#a52e2d;color:#fff" type="submit">Delete my account</button><p class="form-status" role="status"></p></form></div>
+</main>
+<footer>
+  <div><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="170px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="170" height="57"></picture><p>Independent software for businesses that use Pakistan Post. ePost.pk is not affiliated with, endorsed by or connected to Pakistan Post. Postal booking, delivery, complaints and money order issuance remain with the postal operator.</p><small>Dashboard figures on this site are demonstration data.</small></div>
+  <div class="foot-links"><b>Products</b><a href="/tracking/">Tracking</a><a href="/complaints/">Complaints</a><a href="/labels/">Labels</a><a href="/money-orders/">Money Orders</a></div>
+  <div class="foot-links"><b>ePost.pk</b><a href="/early-access/">Free early access</a><a href="/help/">Help and contact</a><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms of use</a></div>
+</footer>
+<script type="module" src="/site/site.js"></script>
+<script type="module" src="/site/account.js"></script>
+</body>
+</html>

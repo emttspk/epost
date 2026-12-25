@@ -7,5 +7,5 @@ The single authoritative rule file is [AGENTS.md](AGENTS.md). This page only lis
 - **Design:** the approved master design in `design/master/` is locked.
 - **Public wording:** independent service; no Pakistan Post affiliation or integration claim; no "MO-51" text; demonstration data labelled.
 - **Printing:** every label value comes from the customer's file or profile. Physical printing is reported only with physical evidence.
-- **Launch:** free early access; no billing; Money Orders hidden until their gates pass. See [docs/LAUNCH_CONFIGURATION.md](docs/LAUNCH_CONFIGURATION.md).
+- **Launch:** free access; no billing; Money Orders hidden until their gates pass. Customer accounts: see [docs/ACCOUNT_ARCHITECTURE.md](docs/ACCOUNT_ARCHITECTURE.md). See [docs/LAUNCH_CONFIGURATION.md](docs/LAUNCH_CONFIGURATION.md).
 - **Quality:** typecheck, unit tests, build, site tests, browser/PDF suite, audit and scans pass before every push or deploy.

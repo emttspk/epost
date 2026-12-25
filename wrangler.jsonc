@@ -1,14 +1,20 @@
 {
-  // ePost.pk only. The top level is the STAGING Worker (workers.dev, no routes). Production lives in env.production
-  // and is deployed only through scripts/epost-deploy.ps1 after owner approval (docs/DEPLOYMENT_GUARDRAILS.md).
+  // ePost.pk only. The top level is the STAGING Worker (private: gated by a Worker secret). Production lives in env.production
+  // and is deployed only through scripts/epost-deploy.ps1 (docs/DEPLOYMENT_GUARDRAILS.md).
+  // Test-only switches (MAIL_MODE) are never configured here; they exist only as command-line vars of a local test run.
   "name": "epost-staging",
   "account_id": "dd397cd2f671b5ece7e36218146efc98",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  // Private staging at staging.epost.pk (gated by the STAGING_KEY Worker secret). The workers.dev address is switched off so the account owner's name is not exposed.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "staging.epost.pk", "custom_domain": true }],
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "404-page" },
   "kv_namespaces": [{ "binding": "EPOST_FORMS", "id": "d5a4a16a60a14398b389c1d6cfacc199" }],
-  "vars": { "APEX_HOST": "epost.pk" },
+  "durable_objects": { "bindings": [{ "name": "DIRECTORY", "class_name": "Directory" }, { "name": "ACCOUNT", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Directory", "Account"] }],
+  "vars": { "APEX_HOST": "epost.pk", "PUBLIC_ORIGIN": "https://staging.epost.pk" },
   "env": {
     "production": {
       "name": "epost",
@@ -21,7 +27,9 @@
       ],
       "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "404-page" },
       "kv_namespaces": [{ "binding": "EPOST_FORMS", "id": "5c583633ed9947e8841f5b246a67226c" }],
-      "vars": { "APEX_HOST": "epost.pk" }
+      "durable_objects": { "bindings": [{ "name": "DIRECTORY", "class_name": "Directory" }, { "name": "ACCOUNT", "class_name": "Account" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Directory", "Account"] }],
+      "vars": { "APEX_HOST": "epost.pk", "PUBLIC_ORIGIN": "https://epost.pk" }
     }
   }
 }

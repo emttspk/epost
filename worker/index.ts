@@ -1,57 +1,39 @@
 /// <reference types="@cloudflare/workers-types" />
-// ePost.pk site Worker: www -> apex redirect, two same-origin form endpoints, then static assets. No third-party calls.
-export interface Env {
+// ePost.pk Worker: staging gate, www/http redirects, customer account API, protected account pages, then static assets. No third-party calls
+// except the transactional mail provider (only when an account e-mail is sent).
+import { Account } from "./account";
+import { handleApi, principal, type ApiEnv } from "./api";
+import { Directory } from "./directory";
+import { handleForm } from "./forms";
+import { SECURITY_HEADERS, cookie, json, sha256, timingSafeEqual } from "./util";
+
+export { Account, Directory, handleForm };
+export interface Env extends Omit<ApiEnv, "DIRECTORY" | "ACCOUNT"> {
   ASSETS: Fetcher;
-  /** KV namespace for early-access sign-ups and contact messages. Absent locally unless created. */
-  EPOST_FORMS?: KVNamespace;
   APEX_HOST?: string;
+  /** Durable Object namespaces; optional so unit tests can omit them. */
+  DIRECTORY?: DurableObjectNamespace<Directory>;
+  ACCOUNT?: DurableObjectNamespace<Account>;
+  /** When set (staging only) every request needs this key. Worker secret, never in Git. */
+  STAGING_KEY?: string;
 }
+const STAGE_COOKIE = "__Host-epost_stage";
+/** Pages that exist only for a signed-in customer (or administrator). The HTML shell is withheld from everybody else. */
+const PRIVATE_PAGES = new Map<string, "customer" | "admin">([["/dashboard", "customer"], ["/account", "customer"], ["/admin", "admin"]]);
 
-const MAX_BODY = 4000;
-const EMAIL = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[A-Za-z]{2,}$/u;
-const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-const clean = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/gu, " ").trim().slice(0, max) : "");
-
-async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-/** At most 5 submissions per client per hour. The client address is only stored as a hash and expires. */
-async function limited(env: Env, request: Request): Promise<boolean> {
-  const address = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const key = `rate:${(await sha256(address)).slice(0, 24)}`;
-  const count = Number((await env.EPOST_FORMS!.get(key)) ?? "0");
-  if (count >= 5) return true;
-  await env.EPOST_FORMS!.put(key, String(count + 1), { expirationTtl: 3600 });
-  return false;
-}
-
-export async function handleForm(request: Request, env: Env, kind: "early-access" | "contact"): Promise<Response> {
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  const origin = request.headers.get("origin");
-  if (!origin || new URL(origin).host !== new URL(request.url).host) return json({ error: "Request not allowed." }, 403);
-  if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "Unsupported request." }, 415);
-  const raw = await request.text();
-  if (raw.length > MAX_BODY) return json({ error: "The message is too long." }, 413);
-  let body: Record<string, unknown>;
-  try { body = JSON.parse(raw) as Record<string, unknown>; } catch { return json({ error: "Invalid request." }, 400); }
-  if (clean(body.website, 50)) return json({ message: "Thank you." }); // honeypot: pretend success
-  const email = clean(body.email, 160).toLowerCase();
-  if (!EMAIL.test(email)) return json({ error: "Please enter a valid email address." }, 400);
-  if (body.consent !== true) return json({ error: "Please tick the consent box." }, 400);
-  if (!env.EPOST_FORMS) return json({ error: "This form is temporarily unavailable. Please try again later." }, 503);
-  if (await limited(env, request)) return json({ error: "Too many submissions. Please try again later." }, 429);
-  const now = new Date().toISOString();
-  if (kind === "early-access") {
-    const record = { email, business: clean(body.business, 100), interest: clean(body.interest, 30), source: clean(body.source, 20), consentAt: now };
-    await env.EPOST_FORMS.put(`early:${await sha256(email)}`, JSON.stringify(record));
-    return json({ message: "You are on the early-access list. No account has been created and nothing is charged; we will use this address to tell you when access opens." });
+async function stagingGate(request: Request, env: Env, url: URL): Promise<Response | undefined> {
+  const key = env.STAGING_KEY;
+  if (!key) return undefined;
+  const expected = await sha256(`stage:${key}`);
+  const presented = request.headers.get("x-epost-staging-key");
+  if (presented && timingSafeEqual(presented, key)) return undefined;
+  if (timingSafeEqual(cookie(request, STAGE_COOKIE) ?? "", expected)) return undefined;
+  const offered = url.searchParams.get("stagekey");
+  if (offered && timingSafeEqual(offered, key)) {
+    url.searchParams.delete("stagekey");
+    return new Response(null, { status: 302, headers: { location: url.pathname + url.search, "set-cookie": `${STAGE_COOKIE}=${expected}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`, "cache-control": "no-store" } });
   }
-  const name = clean(body.name, 80), message = clean(body.message, 1500);
-  if (!name || !message) return json({ error: "Please fill in your name and message." }, 400);
-  await env.EPOST_FORMS.put(`contact:${now}:${crypto.randomUUID()}`, JSON.stringify({ name, email, message, receivedAt: now }));
-  return json({ message: "Thank you. Your message was received; we will reply to the email address you gave." });
+  return new Response("Private ePost.pk staging environment. Access requires the staging key.", { status: 401, headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex, nofollow", ...SECURITY_HEADERS } });
 }
 
 export default {
@@ -60,9 +42,28 @@ export default {
     const apex = env.APEX_HOST ?? "epost.pk";
     if (url.hostname === `www.${apex}`) { url.hostname = apex; url.protocol = "https:"; return Response.redirect(url.toString(), 301); }
     if (url.protocol === "http:" && url.hostname === apex) { url.protocol = "https:"; return Response.redirect(url.toString(), 301); }
+    const gate = await stagingGate(request, env, url);
+    if (gate) return gate;
     if (url.pathname === "/api/early-access") return handleForm(request, env, "early-access");
     if (url.pathname === "/api/contact") return handleForm(request, env, "contact");
-    if (url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
-    return env.ASSETS.fetch(request);
+    if (url.pathname.startsWith("/api/")) {
+      if (!env.DIRECTORY || !env.ACCOUNT) return json({ error: "Not found." }, 404);
+      return handleApi(request, env as ApiEnv, url);
+    }
+    const privatePage = PRIVATE_PAGES.get(url.pathname.replace(/\/+$/u, ""));
+    if (privatePage) {
+      const who = env.DIRECTORY && env.ACCOUNT ? await principal(request, env as ApiEnv) : null;
+      if (!who) return new Response(null, { status: 302, headers: { location: `/login/?next=${encodeURIComponent(url.pathname)}`, "cache-control": "no-store" } });
+      if (privatePage === "admin" && who.user.role !== "admin") return env.ASSETS.fetch(new Request(new URL("/404.html", url), request)).then((r) => new Response(r.body, { status: 404, headers: r.headers }));
+    }
+    const response = await env.ASSETS.fetch(request);
+    const type = response.headers.get("content-type") ?? "";
+    if (!type.includes("text/html")) return response;
+    // HTML: never transformed at the edge (keeps Cloudflare from injecting analytics) and account pages are neither cached nor indexed.
+    const headers = new Headers(response.headers);
+    const existing = headers.get("cache-control");
+    headers.set("cache-control", privatePage ? "no-store" : `${existing ?? "public, max-age=0, must-revalidate"}, no-transform`);
+    if (privatePage || ["/login", "/register", "/verify", "/forgot", "/reset"].includes(url.pathname.replace(/\/+$/u, ""))) headers.set("x-robots-tag", "noindex, nofollow");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 } satisfies ExportedHandler<Env>;

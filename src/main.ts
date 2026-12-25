@@ -30,6 +30,7 @@ import "../public/label.css";
 import { chromeBaselinePx, FIELD_HEADING_BOX_MM, FIELD_HEADING_FONT_PX, FIELD_VALUE_TOP_MM, FOOTER_FROM_PADDING_MM, PROVINCE_PILL_PADDING_X_MM, PROVINCE_PILL_PADDING_Y_MM, PROVINCE_PILL_RADIUS_MM, TEXT_FIT, TO_TAG_PADDING_MM, TRACKING_PADDING_MM, vplContentBoxes, resolveLabelGeometry, layoutUnit, CODE128_LAYOUT, CONTACT_ICON, CONTACT_TEXT_PADDING_MM, destinationBoxes, fitCommissionExpression, fitTextMm, fitTextPx, HP_P2055_PRINT_ALLOWANCE_MM, HP_P2055_SAFE_EDGE_MM, labelBoxes, labelContentTransform, labelFontFamily, recipientBoxes, transformLabelContentBox, usesArabicScript, usesComplexScript } from "./layout";
 import { normalizeTrackingReference, trackingLabelDisplay } from "./tracking-rules";
 import { restoreZeroFormattedCells } from "./xlsx";
+import { logActivity } from "../site/sync.js";
 import { DEFAULT_CAPTIONS, LAST_MAPPING_STORAGE_KEY, defaultBinding, emptyProfile, loadTemplates, localProfileStore, mergeTemplate, profileContainsCnic, resolveSender, saveTemplate, type LabelCaptions, type ProfileState, type SenderBinding, type SenderProfile } from "./sender";
 import { renderMappingView, renderProfilesView } from "./sender-views";
 import "./mo/view.css";
@@ -136,6 +137,9 @@ async function logEvent(
   counts: AuditEvent["counts"] = {},
   errorCode?: string,
 ) {
+  // Customer activity for the signed-in dashboard (counts only; no row content). A no-op for signed-out visitors.
+  if (eventType === "PDF_GENERATED") void logActivity("labels_pdf", Number(counts.labels ?? 0));
+  if (eventType === "PRINT_CONFIRMED") void logActivity("labels_printed", Number(counts.labels ?? 0));
   if (!monitoringUrl) return false;
   try {
     const response = await fetch(`${monitoringUrl}/api/events`, {

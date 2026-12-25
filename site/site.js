@@ -35,3 +35,18 @@ for (const form of document.querySelectorAll("form[data-api]")) {
     }
   });
 }
+
+// Signed-in visitors see Dashboard / Sign out instead of Sign in. A visitor without a session makes one cheap request that touches no stored data.
+(async () => {
+  try {
+    const response = await fetch("/api/me", { credentials: "same-origin" });
+    if (!response.ok) return;
+    const { user } = await response.json();
+    const link = document.querySelector(".header-actions .sign");
+    if (!user || !link) return;
+    link.textContent = "Dashboard";
+    link.setAttribute("href", "/dashboard/");
+    const cta = document.querySelector(".header-cta");
+    if (cta) { cta.textContent = "Labels"; cta.setAttribute("href", "/app/"); }
+  } catch { /* guest */ }
+})();

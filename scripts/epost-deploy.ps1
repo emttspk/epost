@@ -34,7 +34,9 @@ try {
 
     if ($Environment -eq 'production') {
         Step "staging gate: site tests against $StagingUrl"
-        $env:SITE_URL = $StagingUrl; & node tests/site-smoke.mjs; $code = $LASTEXITCODE; $env:SITE_URL = $null
+        Initialize-EPostNative
+        $env:STAGING_KEY = [EPost.CredStore]::Read('ePost/worker-STAGING_KEY-staging')   # staging is private; the key never leaves this process
+        $env:SITE_URL = $StagingUrl; & node tests/site-smoke.mjs; $code = $LASTEXITCODE; $env:SITE_URL = $null; $env:STAGING_KEY = $null
         if ($code) { Fail 'Staging tests failed; production not touched.' }
         if (-not $AllowDnsOverride) { Fail 'Production attaches epost.pk and www.epost.pk to the Worker, replacing their proxied A/AAAA/CNAME records (TXT/Firebase records are kept). Review the DNS backup, then re-run with -AllowDnsOverride.' }
     }
@@ -51,4 +53,4 @@ try {
     Pop-Location
     $env:CLOUDFLARE_API_TOKEN = $null; $env:CLOUDFLARE_ACCOUNT_ID = $null; $env:XDG_CONFIG_HOME = $null; $env:SITE_URL = $null
 }
-Write-Host "DEPLOY ($Environment): done. Next: node tests/site-smoke.mjs with SITE_URL set to the deployed address."
+Write-Host "DEPLOY ($Environment): done. Next: scripts\epost-test-live.ps1 -Environment $Environment"

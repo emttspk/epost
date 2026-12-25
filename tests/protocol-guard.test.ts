@@ -46,14 +46,24 @@ describe("access scripts", () => {
     expect(read("scripts/epost-wrangler.ps1")).toContain("$readOnly");
     const cfg = read("wrangler.jsonc");
     expect(cfg).toContain('"account_id": "dd397cd2f671b5ece7e36218146efc98"');
-    const stripped = cfg.replace(/\/\/.*$/gm, "");
+    const stripped = cfg.replace(/^\s*\/\/.*$/gm, "");
     const parsed = JSON.parse(stripped);
     expect(parsed.name).toBe("epost-staging");
-    expect(parsed.routes).toBeUndefined();
+    expect(parsed.routes).toEqual([{ pattern: "staging.epost.pk", custom_domain: true }]);
+    expect(parsed.workers_dev).toBe(false);
+    expect(cfg).not.toMatch(/workers\.dev\b(?!.*switched off)/);
     expect(parsed.env.production.name).toBe("epost");
     const hosts = parsed.env.production.routes.map((r: { pattern: string }) => r.pattern).sort();
     expect(hosts).toEqual(["epost.pk", "www.epost.pk"]);
     expect(cfg).not.toMatch(/gardenshop|freeseeds|hoja/i);
+    // EPOST-004/005: Durable Objects declared (with migrations) for staging and production; test switches and secrets are never configured in Git.
+    for (const section of [parsed, parsed.env.production]) {
+      expect(section.durable_objects.bindings.map((b: { name: string }) => b.name).sort()).toEqual(["ACCOUNT", "DIRECTORY"]);
+      expect(section.migrations[0].new_sqlite_classes.sort()).toEqual(["Account", "Directory"]);
+    }
+    expect(stripped).not.toMatch(/MAIL_MODE|RESEND_API_KEY|ADMIN_EMAILS|STAGING_KEY|EPOST_BILLING/);
+    expect(parsed.vars.PUBLIC_ORIGIN).toMatch(/^https:\/\//);
+    expect(parsed.env.production.vars.PUBLIC_ORIGIN).toBe("https://epost.pk");
   });
 });
 

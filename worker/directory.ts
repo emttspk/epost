@@ -1,0 +1,179 @@
+/// <reference types="@cloudflare/workers-types" />
+// Directory Durable Object: the single source of truth for logins. Users, one-time tokens, sessions, rate-limit counters and the audit log.
+// Strongly consistent (SQLite). Holds NO customer business data: that lives in one Account object per user.
+import { DurableObject } from "cloudflare:workers";
+import { hashPassword, passwordProblem, verifyPassword } from "./password";
+import { EMAIL, randomToken, sha256 } from "./util";
+
+export type UserRow = { id: string; email: string; type: string; name: string; status: string; verified: boolean; created_at: number; last_login_at: number | null; early_access: boolean };
+const HOUR = 3600, DAY = 86400;
+const SESSION_TTL = 14 * DAY, VERIFY_TTL = 2 * DAY, RESET_TTL = HOUR;
+const now = () => Math.floor(Date.now() / 1000);
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string; status?: number };
+const DUMMY_HASH = "scrypt$32768$8$1$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
+
+export class Directory extends DurableObject {
+  private sql: SqlStorage;
+  constructor(ctx: DurableObjectState, env: unknown) {
+    super(ctx, env as never);
+    this.sql = ctx.storage.sql;
+    ctx.blockConcurrencyWhile(async () => {
+      this.sql.exec(`
+        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pw TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+          verified_at INTEGER, created_at INTEGER NOT NULL, last_login_at INTEGER, early_access INTEGER NOT NULL DEFAULT 0, tos_at INTEGER);
+        CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, purpose TEXT NOT NULL, expires_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, seen_at INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+        CREATE TABLE IF NOT EXISTS rate(key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, user_id TEXT, event TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, to_email TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL);
+      `);
+    });
+  }
+
+  private audit(event: string, userId: string | null) { this.sql.exec("INSERT INTO audit(at,user_id,event) VALUES(?,?,?)", now(), userId, event); this.sql.exec("DELETE FROM audit WHERE id < (SELECT MAX(id) FROM audit) - 2000"); }
+  private row(sqlRow: Record<string, SqlStorageValue>): UserRow {
+    return { id: String(sqlRow.id), email: String(sqlRow.email), type: String(sqlRow.type), name: String(sqlRow.name), status: String(sqlRow.status), verified: sqlRow.verified_at !== null, created_at: Number(sqlRow.created_at), last_login_at: sqlRow.last_login_at === null ? null : Number(sqlRow.last_login_at), early_access: Number(sqlRow.early_access) === 1 };
+  }
+  private userById(id: string) { const r = this.sql.exec("SELECT * FROM users WHERE id=?", id).toArray()[0]; return r ? this.row(r) : undefined; }
+  // Tokens and session identifiers are random 256-bit values: only their SHA-256 is stored, so a database read never reveals a usable token.
+  private async issue(userId: string, purpose: "verify" | "reset", ttl: number): Promise<string> {
+    this.sql.exec("DELETE FROM tokens WHERE user_id=? AND purpose=?", userId, purpose);
+    const token = randomToken();
+    this.sql.exec("INSERT INTO tokens(hash,user_id,purpose,expires_at) VALUES(?,?,?,?)", await sha256(token), userId, purpose, now() + ttl);
+    return token;
+  }
+
+  /** Fixed-window counter. Returns true when the call is allowed. */
+  async allow(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+    const hashed = await sha256(key);
+    const row = this.sql.exec("SELECT count, reset_at FROM rate WHERE key=?", hashed).toArray()[0];
+    if (!row || Number(row.reset_at) <= now()) { this.sql.exec("INSERT OR REPLACE INTO rate(key,count,reset_at) VALUES(?,?,?)", hashed, 1, now() + windowSeconds); return true; }
+    if (Number(row.count) >= limit) return false;
+    this.sql.exec("UPDATE rate SET count=count+1 WHERE key=?", hashed);
+    return true;
+  }
+  private cleanup() { const t = now(); this.sql.exec("DELETE FROM rate WHERE reset_at<?", t); this.sql.exec("DELETE FROM tokens WHERE expires_at<?", t); this.sql.exec("DELETE FROM sessions WHERE expires_at<?", t); }
+
+  async register(input: { email: string; password: string; type: string; name: string; earlyAccess: boolean }): Promise<Result<{ userId: string; token?: string; existing?: "verified" | "pending" }>> {
+    this.cleanup();
+    const email = input.email.trim().toLowerCase();
+    if (!EMAIL.test(email)) return { ok: false, error: "Please enter a valid email address.", status: 400 };
+    if (!["individual", "business"].includes(input.type)) return { ok: false, error: "Choose an account type.", status: 400 };
+    const problem = passwordProblem(input.password, email);
+    if (problem) return { ok: false, error: problem, status: 400 };
+    const existing = this.sql.exec("SELECT * FROM users WHERE email=?", email).toArray()[0];
+    if (existing) {
+      const user = this.row(existing);
+      if (user.verified) return { ok: true, userId: user.id, existing: "verified" };
+      return { ok: true, userId: user.id, existing: "pending", token: await this.issue(user.id, "verify", VERIFY_TTL) };
+    }
+    const id = randomToken(12);
+    const pw = await hashPassword(input.password);
+    this.sql.exec("INSERT INTO users(id,email,pw,type,name,status,created_at,early_access,tos_at) VALUES(?,?,?,?,?,'active',?,?,?)", id, email, pw, input.type, input.name.slice(0, 80), now(), input.earlyAccess ? 1 : 0, now());
+    this.audit("register", id);
+    return { ok: true, userId: id, token: await this.issue(id, "verify", VERIFY_TTL) };
+  }
+  async resend(email: string): Promise<{ userId: string; token: string } | null> {
+    const r = this.sql.exec("SELECT * FROM users WHERE email=? AND verified_at IS NULL", email.trim().toLowerCase()).toArray()[0];
+    return r ? { userId: String(r.id), token: await this.issue(String(r.id), "verify", VERIFY_TTL) } : null;
+  }
+  async verify(token: string): Promise<Result<{ email: string }>> {
+    const hash = await sha256(token);
+    const t = this.sql.exec("SELECT * FROM tokens WHERE hash=? AND purpose='verify'", hash).toArray()[0];
+    if (!t || Number(t.expires_at) < now()) return { ok: false, error: "This verification link is invalid or has expired. Request a new one.", status: 400 };
+    this.sql.exec("UPDATE users SET verified_at=? WHERE id=? AND verified_at IS NULL", now(), String(t.user_id));
+    this.sql.exec("DELETE FROM tokens WHERE hash=?", hash);
+    const user = this.userById(String(t.user_id));
+    this.audit("verify", String(t.user_id));
+    return { ok: true, email: user?.email ?? "" };
+  }
+  async login(email: string, password: string): Promise<Result<{ token: string; user: UserRow }>> {
+    const r = this.sql.exec("SELECT * FROM users WHERE email=?", email.trim().toLowerCase()).toArray()[0];
+    const valid = await verifyPassword(password, r ? String(r.pw) : DUMMY_HASH); // always hash: no timing difference for unknown addresses
+    if (!r || !valid) { this.audit("login_failed", r ? String(r.id) : null); return { ok: false, error: "The email address or password is not correct.", status: 401 }; }
+    const user = this.row(r);
+    if (user.status !== "active") return { ok: false, error: "This account is suspended. Contact support.", status: 403 };
+    if (!user.verified) return { ok: false, error: "Please verify your email address first. Check your inbox or request a new link.", status: 403 };
+    const token = randomToken();
+    this.sql.exec("INSERT INTO sessions(hash,user_id,created_at,expires_at,seen_at) VALUES(?,?,?,?,?)", await sha256(token), user.id, now(), now() + SESSION_TTL, now());
+    this.sql.exec("UPDATE users SET last_login_at=? WHERE id=?", now(), user.id);
+    this.audit("login", user.id);
+    return { ok: true, token, user };
+  }
+  async session(token: string): Promise<UserRow | null> {
+    const hash = await sha256(token);
+    const s = this.sql.exec("SELECT * FROM sessions WHERE hash=?", hash).toArray()[0];
+    if (!s || Number(s.expires_at) < now()) return null;
+    const user = this.userById(String(s.user_id));
+    if (!user || user.status !== "active" || !user.verified) return null;
+    if (now() - Number(s.seen_at) > HOUR) this.sql.exec("UPDATE sessions SET seen_at=?, expires_at=? WHERE hash=?", now(), now() + SESSION_TTL, hash);
+    return user;
+  }
+  async logout(token: string): Promise<void> { this.sql.exec("DELETE FROM sessions WHERE hash=?", await sha256(token)); }
+  async forgot(email: string): Promise<{ userId: string; token: string } | null> {
+    const r = this.sql.exec("SELECT * FROM users WHERE email=? AND verified_at IS NOT NULL AND status='active'", email.trim().toLowerCase()).toArray()[0];
+    if (!r) return null;
+    this.audit("reset_requested", String(r.id));
+    return { userId: String(r.id), token: await this.issue(String(r.id), "reset", RESET_TTL) };
+  }
+  async reset(token: string, password: string): Promise<Result> {
+    const t = this.sql.exec("SELECT * FROM tokens WHERE hash=? AND purpose='reset'", await sha256(token)).toArray()[0];
+    if (!t || Number(t.expires_at) < now()) return { ok: false, error: "This reset link is invalid or has expired. Request a new one.", status: 400 };
+    const user = this.userById(String(t.user_id));
+    const problem = passwordProblem(password, user?.email);
+    if (problem) return { ok: false, error: problem, status: 400 };
+    this.sql.exec("UPDATE users SET pw=? WHERE id=?", await hashPassword(password), String(t.user_id));
+    this.sql.exec("DELETE FROM tokens WHERE user_id=?", String(t.user_id));
+    this.sql.exec("DELETE FROM sessions WHERE user_id=?", String(t.user_id)); // every device is signed out
+    this.audit("reset", String(t.user_id));
+    return { ok: true };
+  }
+  async changePassword(userId: string, current: string, next: string, keepToken: string): Promise<Result> {
+    const r = this.sql.exec("SELECT * FROM users WHERE id=?", userId).toArray()[0];
+    if (!r || !(await verifyPassword(current, String(r.pw)))) return { ok: false, error: "Your current password is not correct.", status: 403 };
+    const problem = passwordProblem(next, String(r.email));
+    if (problem) return { ok: false, error: problem, status: 400 };
+    this.sql.exec("UPDATE users SET pw=? WHERE id=?", await hashPassword(next), userId);
+    this.sql.exec("DELETE FROM sessions WHERE user_id=? AND hash<>?", userId, await sha256(keepToken));
+    this.audit("password_changed", userId);
+    return { ok: true };
+  }
+  async updateUser(userId: string, patch: { name?: string; type?: string }): Promise<UserRow | null> {
+    if (patch.name !== undefined) this.sql.exec("UPDATE users SET name=? WHERE id=?", patch.name.slice(0, 80), userId);
+    if (patch.type && ["individual", "business"].includes(patch.type)) this.sql.exec("UPDATE users SET type=? WHERE id=?", patch.type, userId);
+    return this.userById(userId) ?? null;
+  }
+  async deleteUser(userId: string, password?: string): Promise<Result<{ email: string }>> {
+    const r = this.sql.exec("SELECT * FROM users WHERE id=?", userId).toArray()[0];
+    if (!r) return { ok: false, error: "Not found.", status: 404 };
+    if (password !== undefined && !(await verifyPassword(password, String(r.pw)))) return { ok: false, error: "Your password is not correct.", status: 403 };
+    for (const table of ["sessions", "tokens"]) this.sql.exec(`DELETE FROM ${table} WHERE user_id=?`, userId);
+    this.sql.exec("DELETE FROM users WHERE id=?", userId);
+    this.sql.exec("UPDATE audit SET user_id=NULL WHERE user_id=?", userId);
+    this.audit("account_deleted", null);
+    return { ok: true, email: String(r.email) };
+  }
+  // ---- administration ----
+  async listUsers(query: string, limit: number, offset: number): Promise<{ users: UserRow[]; total: number }> {
+    const like = `%${query.replace(/[%_]/gu, "")}%`;
+    const rows = this.sql.exec("SELECT * FROM users WHERE email LIKE ? OR name LIKE ? ORDER BY created_at DESC LIMIT ? OFFSET ?", like, like, Math.min(limit, 100), offset).toArray();
+    const total = Number(this.sql.exec("SELECT COUNT(*) AS n FROM users WHERE email LIKE ? OR name LIKE ?", like, like).one().n);
+    return { users: rows.map((r) => this.row(r)), total };
+  }
+  async setStatus(userId: string, status: "active" | "suspended"): Promise<UserRow | null> {
+    this.sql.exec("UPDATE users SET status=? WHERE id=?", status, userId);
+    if (status === "suspended") this.sql.exec("DELETE FROM sessions WHERE user_id=?", userId);
+    this.audit(`admin_${status}`, userId);
+    return this.userById(userId) ?? null;
+  }
+  async userExists(userId: string): Promise<boolean> { return !!this.userById(userId); }
+  async stats(): Promise<{ users: number; verified: number; suspended: number; earlyLinked: number; sessions: number }> {
+    const n = (q: string) => Number(this.sql.exec(q).one().n);
+    return { users: n("SELECT COUNT(*) n FROM users"), verified: n("SELECT COUNT(*) n FROM users WHERE verified_at IS NOT NULL"), suspended: n("SELECT COUNT(*) n FROM users WHERE status='suspended'"), earlyLinked: n("SELECT COUNT(*) n FROM users WHERE early_access=1"), sessions: n("SELECT COUNT(*) n FROM sessions WHERE expires_at>strftime('%s','now')") };
+  }
+  async registeredEmails(): Promise<string[]> { return this.sql.exec("SELECT email FROM users").toArray().map((r) => String(r.email)); }
+  // ---- test-mode mail outbox (only reachable when the Worker runs with MAIL_MODE=outbox) ----
+  async outboxPut(to: string, subject: string, body: string): Promise<void> { this.sql.exec("INSERT INTO outbox(at,to_email,subject,body) VALUES(?,?,?,?)", now(), to, subject, body); this.sql.exec("DELETE FROM outbox WHERE id < (SELECT MAX(id) FROM outbox) - 200"); }
+  async outboxList(to: string): Promise<{ subject: string; body: string }[]> { return this.sql.exec("SELECT subject, body FROM outbox WHERE to_email=? ORDER BY id DESC LIMIT 5", to.toLowerCase()).toArray().map((r) => ({ subject: String(r.subject), body: String(r.body) })); }
+}

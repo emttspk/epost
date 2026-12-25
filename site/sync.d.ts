@@ -1,0 +1,4 @@
+export const KEYS: Record<"profiles" | "templates" | "lastMapping" | "shipments", string>;
+export function clearLocalAccountData(): void;
+export function startSync(names: Array<"profiles" | "templates" | "lastMapping" | "shipments">): Promise<{ id: string; email: string } | null>;
+export function logActivity(type: string, count?: number): Promise<void>;

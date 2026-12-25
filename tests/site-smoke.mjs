@@ -18,6 +18,9 @@ const axeSource = readFileSync(join(project, "node_modules/axe-core/axe.min.js")
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".txt": "text/plain" };
 const serve = (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  // Stand-ins for the Worker API when serving the static build locally: a signed-out visitor and closed registration.
+  if (path === "/api/me") { res.writeHead(200, { "content-type": "application/json" }).end('{"user":null}'); return; }
+  if (path === "/api/config") { res.writeHead(200, { "content-type": "application/json" }).end('{"registration":false}'); return; }
   let file = join(dist, path);
   if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
@@ -36,7 +39,9 @@ const OFFICIAL = new Set(["https://ep.gov.pk/track.asp", "https://ep.gov.pk/comp
 const browser = await chromium.launch({ executablePath: chromeExecutable(), headless: true });
 try {
   // 1. every page loads, has one h1, a title, a description, a lang, no console errors, no third-party requests, no cookies
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  // A private staging environment needs its key (STAGING_KEY) on every request.
+  const stage = process.env.STAGING_KEY ? { "x-epost-staging-key": process.env.STAGING_KEY } : {};
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: stage });
   const external = [];
   ctx.on("request", (r) => { const u = new URL(r.url()); if (!["http:", "https:"].includes(u.protocol)) return; if (u.origin !== origin) external.push(r.url()); });
   // The auto-injected Cloudflare beacon is attempted but blocked by our CSP: a blocked (failed) request does not count as a third-party request.
@@ -145,7 +150,7 @@ try {
   pass("S10 complaint draft and official-channel handoff");
 
   // 7. mobile menu
-  const m = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const m = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: stage });
   const mp = await m.newPage();
   await mp.goto(base + "/");
   const toggle = mp.locator(".menu-toggle");
@@ -160,7 +165,7 @@ try {
 
   // 8. responsive: no horizontal overflow at 7 widths on every page; screenshots for the key pages
   for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
-    const c = await browser.newContext({ viewport: { width, height: 900 } });
+    const c = await browser.newContext({ viewport: { width, height: 900 }, extraHTTPHeaders: stage });
     const p = await c.newPage();
     for (const path of PAGES) {
       await p.goto(base + path, { waitUntil: "networkidle" });
@@ -176,7 +181,7 @@ try {
 
   // 9. accessibility (axe-core, WCAG 2.x A/AA) on every page, desktop and mobile
   for (const [name, size] of [["desktop", { width: 1280, height: 900 }], ["mobile", { width: 390, height: 844 }]]) {
-    const c = await browser.newContext({ viewport: size });
+    const c = await browser.newContext({ viewport: size, extraHTTPHeaders: stage });
     const p = await c.newPage();
     for (const path of PAGES) {
       await p.goto(base + path, { waitUntil: "networkidle" });
@@ -188,7 +193,7 @@ try {
     await c.close();
   }
   pass("S13 axe-core WCAG 2.1 A/AA: zero serious/critical/moderate violations on every page");
-  const kb = await (await browser.newContext()).newPage();
+  const kb = await (await browser.newContext({ extraHTTPHeaders: stage })).newPage();
   await kb.goto(base + "/");
   await kb.keyboard.press("Tab");
   assert.match(await kb.evaluate(() => document.activeElement.textContent), /skip/i);
@@ -201,11 +206,11 @@ try {
 
   // 11. live/staging checks (only when SITE_URL is set)
   if (process.env.SITE_URL) {
-    const home = await fetch(base + "/");
+    const home = await fetch(base + "/", { headers: stage });
     assert.equal(home.status, 200);
     for (const h of ["content-security-policy", "strict-transport-security", "x-content-type-options"]) assert.ok(home.headers.get(h), `live header ${h}`);
-    assert.equal((await fetch(base + "/api/early-access")).status, 405);
-    assert.equal((await fetch(base + "/nope-xyz")).status, 404);
+    assert.equal((await fetch(base + "/api/early-access", { headers: stage })).status, 405);
+    assert.equal((await fetch(base + "/nope-xyz", { headers: stage })).status, 404);
     if (/^https:\/\/epost\.pk/.test(base)) {
       const www = await fetch("https://www.epost.pk/help/", { redirect: "manual" });
       assert.equal(www.status, 301); assert.equal(www.headers.get("location"), "https://epost.pk/help/");
