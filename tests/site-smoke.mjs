@@ -39,10 +39,14 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const external = [];
   ctx.on("request", (r) => { const u = new URL(r.url()); if (!["http:", "https:"].includes(u.protocol)) return; if (u.origin !== origin) external.push(r.url()); });
+  // The auto-injected Cloudflare beacon is attempted but blocked by our CSP: a blocked (failed) request does not count as a third-party request.
+  ctx.on("requestfailed", (r) => { if (/static\.cloudflareinsights\.com\/beacon\.min\.js/.test(r.url())) { const i = external.indexOf(r.url()); if (i >= 0) external.splice(i, 1); } });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  // Cloudflare may auto-inject its Web Analytics beacon on the proxied zone; our CSP blocks it (no data leaves the page). Only that known message is tolerated.
+  const KNOWN_BLOCKED_BEACON = /static\.cloudflareinsights\.com\/beacon\.min\.js.*Content Security Policy/s;
+  page.on("console", (m) => { if (m.type() === "error" && !KNOWN_BLOCKED_BEACON.test(m.text())) errors.push(m.text()); });
   const links = new Map();
   for (const path of PAGES) {
     const res = await page.goto(base + path, { waitUntil: "networkidle" });

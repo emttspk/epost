@@ -7,5 +7,6 @@ const pages = ["index", "404", "app/index", ...["tracking", "complaints", "label
 export default defineConfig({
   server: { strictPort: true },
   build: { rollupOptions: { input: Object.fromEntries(pages.map((name) => [name.replace("/index", "") || "home", resolve(__dirname, `${name}.html`)])) } },
-  test: { environment: "node", include: ["tests/**/*.test.ts"] },
+  // vmThreads: the default process pool intermittently failed here with "Cannot read properties of undefined (reading 'config')" (no tests collected).
+  test: { environment: "node", include: ["tests/**/*.test.ts"], pool: "vmThreads" },
 });

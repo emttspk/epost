@@ -58,7 +58,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const apex = env.APEX_HOST ?? "epost.pk";
-    if (url.hostname === `www.${apex}`) { url.hostname = apex; return Response.redirect(url.toString(), 301); }
+    if (url.hostname === `www.${apex}`) { url.hostname = apex; url.protocol = "https:"; return Response.redirect(url.toString(), 301); }
     if (url.protocol === "http:" && url.hostname === apex) { url.protocol = "https:"; return Response.redirect(url.toString(), 301); }
     if (url.pathname === "/api/early-access") return handleForm(request, env, "early-access");
     if (url.pathname === "/api/contact") return handleForm(request, env, "contact");

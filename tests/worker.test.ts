@@ -14,6 +14,8 @@ describe("site worker", () => {
     const a = await worker.fetch(new Request("https://www.epost.pk/help/?x=1"), env());
     expect(a.status).toBe(301);
     expect(a.headers.get("location")).toBe("https://epost.pk/help/?x=1");
+    const c = await worker.fetch(new Request("http://www.epost.pk/"), env());
+    expect(c.headers.get("location")).toBe("https://epost.pk/");
     const b = await worker.fetch(new Request("http://epost.pk/"), env());
     expect(b.status).toBe(301);
     expect(b.headers.get("location")).toBe("https://epost.pk/");
