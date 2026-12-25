@@ -1,0 +1,6 @@
+{
+  // ePost.pk only. No routes, assets or bindings: deployment is not configured (docs/DEPLOYMENT_GUARDRAILS.md).
+  "name": "epost",
+  "account_id": "dd397cd2f671b5ece7e36218146efc98",
+  "compatibility_date": "2026-12-01"
+}
