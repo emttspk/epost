@@ -91,7 +91,7 @@ Receiver fields come from the uploaded file via the mapping UI; sender fields co
 
 ## Regression standard
 
-Before any push or deploy: `npm run typecheck`, `npm test` (unit incl. protocol guard and worker), `npm run build`, `npm run test:site`, all browser/PDF scripts in `tests/` (L01–L25 via dynamic-labels, geometry, parity, uniformity, preset switch, MO scripts), `npm audit`, a secret/e-mail/legacy-name scan of every outgoing commit, and the original-project fingerprint (`D:\free seeds\` unchanged; 73 cache files in `F:\Garden-Shop-Label-Printer-Workspace\tmp` untouched until the owner approves the exact reviewed list). Repair, test, verify, repeat. Do not run Vitest while the browser suite is running (shared Vite cache makes it fail intermittently).
+Before any push or deploy: `npm run typecheck`, `npm test` (unit incl. protocol guard and worker), `npm run build`, `npm run test:site`, all browser/PDF scripts in `tests/` (L01–L25 via dynamic-labels, geometry, parity, uniformity, preset switch, MO scripts), `npm audit`, a secret/e-mail/legacy-name scan of every outgoing commit, and the original-project fingerprint (`D:\free seeds\` unchanged; 73 cache files in `F:\Garden-Shop-Label-Printer-Workspace\tmp` untouched until the owner approves the exact reviewed list). Repair, test, verify, repeat. If Vitest reports "no tests" with `Cannot read properties of undefined (reading 'config')`, its cache is corrupted: delete `node_modules/.vite/vitest` and rerun (it is a cache, safe to remove). Do not run two browser-suite copies at once (fixed ports).
 
 ## Launch policy
 
