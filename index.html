@@ -1,13 +1,97 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f4f1e8" />
-    <title>ePost.pk | Labels and Money Orders</title>
-  </head>
-  <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ePost.pk | Labels, Money Orders, Tracking & Complaints</title>
+<meta name="description" content="Independent software for businesses using Pakistan Post: print shipping labels, follow up shipments, prepare complaints and reconcile payments. Free early access.">
+<meta name="theme-color" content="#062e23">
+<link rel="canonical" href="https://epost.pk/">
+<meta property="og:title" content="ePost.pk | Labels, Money Orders, Tracking & Complaints"><meta property="og:description" content="Independent software for businesses using Pakistan Post: print shipping labels, follow up shipments, prepare complaints and reconcile payments. Free early access."><meta property="og:type" content="website"><meta property="og:url" content="https://epost.pk/">
+<link rel="icon" type="image/png" href="/assets/icons/package-green.png">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="topnote">Free early access · Demonstration data is always labelled · Independent software, not affiliated with Pakistan Post</div>
+<header class="site-header">
+  <a class="brand" href="/" aria-label="ePost.pk home"><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="211px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="211" height="70"></picture></a>
+  <nav id="site-nav" aria-label="Main navigation"><a href="/#services">Products</a><a href="/#how">How it works</a><a href="/early-access/">Early access</a><a href="/help/">Help</a></nav>
+  <div class="header-actions"><a class="sign" href="/login/">Sign in</a><a class="button header-cta" href="/early-access/">Start free</a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button></div>
+</header>
+<main id="main">
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-copy">
+    <h1 id="hero-title">Labels,<br> Money Orders,<br> Tracking <span>&amp;</span><br> Complaints</h1>
+    <p class="hero-label">Built for businesses using Pakistan Post.</p>
+    <p class="hero-description">Track shipments, follow up on delays, manage complaints and reconcile payments. Print your labels and money orders in one workspace.</p>
+    <div class="hero-actions">
+      <a class="button hero-primary" href="/tracking/">Track shipments<img src="/assets/icons/arrow-right-green.png" alt="" width="20" height="20"></a>
+      <a class="button hero-secondary" href="/complaints/">Lodge complaints</a>
+    </div>
+    <p class="independence">Independent software, not affiliated with Pakistan Post.</p>
+  </div>
+  <div class="hero-image"><picture><source type="image/webp" srcset="/assets/hero/dispatch-workspace-640.webp 640w, /assets/hero/dispatch-workspace-960.webp 960w, /assets/hero/dispatch-workspace-1536.webp 1536w" sizes="(max-width:760px) 100vw, 61vw"><img src="/assets/hero/dispatch-workspace-960.webp" alt="Illustration of a Pakistani dispatch shop with a laptop, a normal A4 laser printer, a thermal barcode printer, parcels and a prepared shipping sheet." width="1536" height="1024" fetchpriority="high"></picture></div>
+</section>
+<section id="services" class="services container" aria-label="Four postal business tools">
+  <a class="service premium" id="tracking" href="/tracking/"><div><div class="service-title"><img src="/assets/icons/map-pin-green.png" alt="" width="48" height="48"><h2>Tracking</h2></div><span class="badge early">Early access · your own records</span></div><div class="service-bottom"><p>Track shipments</p><img class="round-arrow" src="/assets/icons/arrow-right-green.png" alt="" width="34" height="34"></div></a>
+  <a class="service premium" id="complaints" href="/complaints/"><div><div class="service-title"><img src="/assets/icons/message-square-green.png" alt="" width="48" height="48"><h2>Complaints</h2></div><span class="badge early">Early access · draft and handoff</span></div><div class="service-bottom"><p>Lodge complaints</p><img class="round-arrow" src="/assets/icons/arrow-right-green.png" alt="" width="34" height="34"></div></a>
+  <a class="service entry" id="labels" href="/labels/"><div><div class="service-title"><img src="/assets/icons/printer-green.png" alt="" width="48" height="48"><h2>Labels</h2></div><span class="badge early">Early access · works in your browser</span></div><div class="service-bottom"><p>Print shipping labels</p><img class="round-arrow" src="/assets/icons/arrow-right-green.png" alt="" width="34" height="34"></div></a>
+  <a class="service entry" id="money-orders" href="/money-orders/"><div><div class="service-title"><img src="/assets/icons/coins-amber.png" alt="" width="48" height="48"><h2>Money Orders</h2></div><span class="badge soon">Coming soon</span></div><div class="service-bottom"><p>Prepare Money Orders</p><img class="round-arrow" src="/assets/icons/arrow-right-green.png" alt="" width="34" height="34"></div></a>
+</section>
+<section class="container" aria-labelledby="print-title" style="margin-block:10px 40px">
+  <div class="card-grid">
+    <article class="card"><h3 id="print-title">Works with the printers you already have</h3><p>Prepare A4 sheets for a normal laser printer, with Code 128 barcodes on every label. Your files are processed in your browser, not uploaded.</p></article>
+    <article class="card"><h3>Your details, your labels</h3><p>Sender and recipient details come only from your own spreadsheet or your saved sender profile. Nothing is filled in for you.</p></article>
+    <article class="card"><h3>Honest about what is live</h3><p>Early-access tools are marked. Anything that needs a postal-system connection is shown as coming soon, never simulated.</p></article>
+  </div>
+</section>
+<section class="dashboard-section container" id="dashboard" aria-labelledby="dashboard-title">
+  <div class="section-heading"><h2 id="dashboard-title">Your shipment and payment dashboard</h2><p>Manage follow-ups, aging shipments and reconcile money received.</p></div>
+  <div class="dashboard-frame">
+    <aside class="dash-sidebar" aria-label="Illustrative workspace navigation">
+      <div class="dash-brand"><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="155px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="155" height="52"></picture></div>
+      <div class="dash-nav"><div class="nav-active"><img src="/assets/icons/house-green.png" alt="" width="22" height="22">Dashboard</div><div><img src="/assets/icons/map-pin-white.png" alt="" width="22" height="22">Tracking</div><div><img src="/assets/icons/message-square-white.png" alt="" width="22" height="22">Complaints</div><div><img src="/assets/icons/package-white.png" alt="" width="22" height="22">Shipments</div><div><img src="/assets/icons/coins-white.png" alt="" width="22" height="22">Payments</div><div><img src="/assets/icons/file-text-white.png" alt="" width="22" height="22">Money Orders</div><div><img src="/assets/icons/printer-white.png" alt="" width="22" height="22">Labels</div><div><img src="/assets/icons/settings-white.png" alt="" width="22" height="22">Settings</div></div>
+    </aside>
+    <div class="dashboard-main">
+      <p class="sample-note"><b>Demonstration data</b> · not real shipments, payments or customers</p>
+      <div class="metrics">
+        <article class="metric tint-green"><img src="/assets/icons/package-green.png" alt="" width="37" height="37"><div><span>Shipments</span><strong>248</strong></div></article>
+        <article class="metric tint-green"><img src="/assets/icons/coins-green.png" alt="" width="37" height="37"><div><span>Payments received</span><strong>Rs. 82,450</strong></div></article>
+        <article class="metric tint-gold"><img src="/assets/icons/file-text-green.png" alt="" width="37" height="37"><div><span>Money orders pending</span><strong>Rs. 31,200</strong></div></article>
+        <article class="metric tint-red"><img src="/assets/icons/triangle-alert-red.png" alt="" width="37" height="37"><div><span>Needs follow-up</span><strong>12</strong></div></article>
+      </div>
+      <div class="dashboard-lower">
+        <div class="table-panel" tabindex="0" role="region" aria-label="Demonstration shipments table; scroll horizontally on small screens">
+          <table><thead><tr><th scope="col">Article reference</th><th scope="col">Age</th><th scope="col">Shipment status</th><th scope="col">Payment status</th><th scope="col" class="amount">Amount (PKR)</th></tr></thead><tbody>
+          <tr><td>VPL-DEMO-01</td><td>3 days</td><td><span class="status received"><img src="/assets/icons/check-green.png" alt="" width="14" height="14">Delivered</span></td><td><span class="status received"><img src="/assets/icons/check-green.png" alt="" width="14" height="14">Received</span></td><td class="amount">Rs. 550</td></tr>
+          <tr><td>VPP-DEMO-02</td><td>9 days</td><td><span class="status transit"><img src="/assets/icons/truck-blue.png" alt="" width="14" height="14">In transit</span></td><td><span class="status pending">Pending</span></td><td class="amount">Rs. 1,250</td></tr>
+          <tr><td>VPL-DEMO-03</td><td>15 days</td><td><span class="status returned"><img src="/assets/icons/undo-red.png" alt="" width="14" height="14">Returned</span></td><td><span class="status returned">Returned</span></td><td class="amount">Rs. 850</td></tr>
+          <tr><td>RL-DEMO-04</td><td>5 days</td><td><span class="status received"><img src="/assets/icons/check-green.png" alt="" width="14" height="14">Delivered</span></td><td><span class="status pending">Pending</span></td><td class="amount">Rs. 2,400</td></tr>
+          </tbody></table>
+          <p class="table-caption">Four demonstration rows; the summary values above are not totals of these rows.</p>
+        </div>
+        <div class="side-panels">
+          <article class="mini-panel"><h3><img src="/assets/icons/package-green.png" alt="" width="23" height="23">Shipment aging</h3><strong>Review shipments aged 15 days</strong><div class="warning"><img src="/assets/icons/triangle-alert-amber.png" alt="" width="17" height="17">Example reminder, set by you</div></article>
+          <article class="mini-panel"><h3><img src="/assets/icons/message-square-green.png" alt="" width="23" height="23">Complaint management</h3><strong>1 draft for review</strong><p>Review it, then submit through the official channel.</p></article>
+          <article class="mini-panel"><h3><img src="/assets/icons/coins-green.png" alt="" width="23" height="23">Money order reconciliation</h3><dl><dt>Received</dt><dd>Rs. 82,450</dd><dt>Outstanding</dt><dd>Rs. 31,200</dd><dt>Returned</dt><dd>Rs. 850</dd></dl></article>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="capability-note">This dashboard is a demonstration. Statuses and payments will come only from records you enter or authorised sources. No live postal integration is shown or implied.</p>
+</section>
+<section id="how" class="container how"><h2>Prepare, print, book and follow up</h2><div class="flow"><div><img src="/assets/icons/file-text-green.png" alt="" width="31" height="31"><b>Import shipments</b><span>Enter or import your own records.</span></div><div><img src="/assets/icons/printer-green.png" alt="" width="31" height="31"><b>Prepare &amp; print</b><span>Prepare shipping labels on your own printer.</span></div><div><img src="/assets/icons/package-green.png" alt="" width="31" height="31"><b>Book at the post office</b><span>Booking stays with the postal operator.</span></div><div><img src="/assets/icons/map-pin-green.png" alt="" width="31" height="31"><b>Follow up</b><span>Review shipment and payment records.</span></div></div></section>
+<section id="early-access" class="container early"><div><h2>Start managing your postal business.</h2><p>Free early access. No payment details are asked for and no subscription is active.</p><form class="early-form" data-api="/api/early-access" aria-label="Join early access"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><input type="email" name="email" required maxlength="160" autocomplete="email" placeholder="Your email address" aria-label="Email address"><input type="hidden" name="source" value="home"><label class="check"><input type="checkbox" name="consent" required><span>I agree to be contacted about early access (see the <a href="/privacy/">privacy policy</a>).</span></label><button class="button hero-primary" type="submit">Join free early access</button><p class="form-status" role="status" aria-live="polite"></p></form></div><div class="early-note">Free early access. Accounts are opened in stages; the labels tool works now without an account.</div></section>
+
+</main>
+<footer>
+  <div><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="170px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="170" height="57"></picture><p>Independent software for businesses that use Pakistan Post. ePost.pk is not affiliated with, endorsed by or connected to Pakistan Post. Postal booking, delivery, complaints and money order issuance remain with the postal operator.</p><small>Dashboard figures on this site are demonstration data.</small></div>
+  <div class="foot-links"><b>Products</b><a href="/tracking/">Tracking</a><a href="/complaints/">Complaints</a><a href="/labels/">Labels</a><a href="/money-orders/">Money Orders</a></div>
+  <div class="foot-links"><b>ePost.pk</b><a href="/early-access/">Free early access</a><a href="/help/">Help and contact</a><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms of use</a></div>
+</footer>
+<script type="module" src="/site/site.js"></script>
+
+</body>
 </html>

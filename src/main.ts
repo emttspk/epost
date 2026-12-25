@@ -46,6 +46,8 @@ import { isExpectedMoPrintTarget } from "./mo/print-target";
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const monitoringUrl =
   import.meta.env.VITE_MONITOR_URL?.replace(/\/$/, "") ?? "";
+// Money Orders stay hidden in public builds until the form-use and layout gates pass (docs/LAUNCH_CONFIGURATION.md). Dev server and tests have it on.
+const moEnabled = import.meta.env.DEV || import.meta.env.VITE_ENABLE_MONEY_ORDERS === "true";
 const adminUrl = import.meta.env.VITE_ADMIN_URL?.trim() ?? "";
 const sampleHeaders = [
   "Order ID", "Name", "Cell #", "Address", "Facebook Name", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Sender Name", "Sender Address",
@@ -173,12 +175,12 @@ function currentPaperPreset() {
 }
 
 function nav() {
-  return `<header class="topbar"><a class="brand" href="#upload" data-view="upload"><span><img class="brand-logo" src="/assets/brand/epost-logo.png" alt="ePost.pk"><small>LABELS · MONEY ORDERS</small></span></a>${adminUrl ? `<a class="admin-return" id="backToAdmin" href="${esc(adminUrl)}" rel="noopener noreferrer">← Back to Admin</a>` : ""}<nav aria-label="Main navigation">${[
+  return `<header class="topbar"><a class="home-link" href="/" style="font-size:11px;white-space:nowrap">← ePost.pk home</a><a class="brand" href="#upload" data-view="upload"><span><img class="brand-logo" src="/assets/brand/epost-logo-640.webp" alt="ePost.pk"><small>LABELS · MONEY ORDERS</small></span></a>${adminUrl ? `<a class="admin-return" id="backToAdmin" href="${esc(adminUrl)}" rel="noopener noreferrer">← Back to Admin</a>` : ""}<nav aria-label="Main navigation">${[
     ["upload", "Import"],
     ["review", "Review"],
     ["preview", "Sheet preview"],
     ["print", "Print & export"],
-    ["mo", "Money Orders"],
+    ...(moEnabled ? [["mo", "Money Orders"]] : []),
     ["profiles", "Sender profiles"],
     ...(monitoringUrl ? [["admin", "Monitoring"]] : []),
   ]
@@ -1574,6 +1576,7 @@ async function runMoLayoutOutput(printAfterBuild: boolean): Promise<void> {
 }
 
 function render() {
+  if (view === "mo" && !moEnabled) view = "upload";
   const body =
     view === "upload"
       ? renderUpload()
@@ -3156,6 +3159,7 @@ declare global {
   interface ImportMetaEnv {
     readonly VITE_MONITOR_URL?: string;
     readonly VITE_ADMIN_URL?: string;
+    readonly VITE_ENABLE_MONEY_ORDERS?: string;
   }
   interface ImportMeta {
     readonly env: ImportMetaEnv;

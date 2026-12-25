@@ -39,7 +39,7 @@ try {
   await seedSenderProfile(context);
   await context.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   const page = await context.newPage();
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   const importFile = async (buffer, name = "orders.xlsx") => {
     await page.locator("#workbook").setInputFiles({ name, mimeType: mime, buffer });
     await page.locator("#applyMapping").waitFor();

@@ -20,7 +20,7 @@ try {
   browser = await chromium.launch({ headless: true, executablePath: chromeExecutable(), args: ["--no-sandbox"] });
   const page = await browser.newPage();
   await page.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
-  await page.goto(baseUrl);
+  await page.goto(`${baseUrl}/app/`);
   const results = await page.evaluate(async () => {
     const { findMoLayoutDiagnostics } = await import("/src/mo/renderer.ts");
     const original = CanvasRenderingContext2D.prototype.fillText;

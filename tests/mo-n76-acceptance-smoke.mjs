@@ -58,7 +58,7 @@ try {
   await context.route("**/*", (route) => { const u = route.request().url(); return u.startsWith(`${baseUrl}/`) || u.startsWith("data:") || u.startsWith("blob:") ? route.continue() : route.abort(); });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   await page.evaluate((l) => localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify(l)), layout);
   const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
   const csv = [headers, ...rows].map((row) => row.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\r\n");

@@ -46,7 +46,7 @@ try {
   await seedSenderProfile(context);
   await context.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   const page = await context.newPage();
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   const csv = [headers, ...rows].map((r) => r.map(quote).join(",")).join("\r\n");
   await page.locator("#workbook").setInputFiles({ name: "lp081.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.locator("#applyMapping").click();

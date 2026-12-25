@@ -69,7 +69,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1300 }, acceptDownloads: true });
   await seedSenderProfile(context);
   const page = await context.newPage();
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   await page.locator("#workbook").setInputFiles({ name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.locator("#applyMapping").waitFor({ timeout: 30000 });
   for (const [key, header] of [["orderId", "Order ID"], ["name", "Name"], ["phone", "Cell #"], ["address", "Address"], ["tracking", "Tracking Number"], ["cod", "COD"], ["product", "Product"], ["city", "City"], ["province", "Province"], ["landmark", "Nearby Landmark"], ["orderDate", "Order Date"], ["senderName", "Sender"], ["senderAddress", "S.Address"]]) {

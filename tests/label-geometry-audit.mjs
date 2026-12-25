@@ -71,7 +71,7 @@ try {
   await context.route("**/*", (route) => { const u = route.request().url(); return u.startsWith(`${baseUrl}/`) || u.startsWith("data:") || u.startsWith("blob:") ? route.continue() : route.abort(); });
   const page = await context.newPage();
   const logs = []; page.on("pageerror", (e) => logs.push(e.message));
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   await page.locator("#workbook").setInputFiles({ name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.locator("#applyMapping").waitFor({ timeout: 30000 });
   for (const [key, header] of [["orderId", "Order ID"], ["name", "Name"], ["phone", "Cell #"], ["address", "Address"], ["tracking", "Tracking Number"], ["cod", "COD"], ["product", "Product"], ["city", "City"], ["province", "Province"], ["landmark", "Nearby Landmark"], ["senderName", "Sender"], ["senderAddress", "S.Address"]]) {

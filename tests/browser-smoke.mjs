@@ -485,7 +485,7 @@ try {
     const content = `${request.url()} ${request.postData() ?? ""}`;
     if (/Synthetic Receiver|Synthetic address|آزمائشی|0000012345678|00000-1234567-8|\b03\d{9}\b|VPL000001|VPP000022|20100/u.test(content)) moSourceDataRequested = true;
   });
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
   const quote = (value) => `"${String(value).replaceAll('"', '""')}"`;
   // The shared header set ends with Order Date, Sender, S.Address: rows that stop earlier get an explicit fictional sender.
@@ -652,7 +652,7 @@ try {
   const prefixPage = await browser.newPage({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
   await seedSenderProfile(prefixPage);
   await prefixPage.addInitScript(() => Object.defineProperty(window, "print", { configurable: true, value: () => { window.__labelPrintRequested = true; } }));
-  await prefixPage.goto(baseUrl, { waitUntil: "networkidle" });
+  await prefixPage.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   const prefixHeaders = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark"];
   const prefixRows = [
     ["PREFIX-RGL", "Synthetic RGL Receiver", "03300000031", "Synthetic RGL Road", "rgl001", "50000", "RGL Product", "Sahiwal", "Punjab", "RGL Market"],
@@ -824,7 +824,7 @@ try {
   await seedSenderProfile(calibrationContext);
   await calibrationContext.addInitScript(() => Object.defineProperty(window, "print", { configurable: true, value: () => { window.__labelPrintRequested = true; } }));
   const calibrationPage = await calibrationContext.newPage();
-  await calibrationPage.goto(baseUrl, { waitUntil: "networkidle" });
+  await calibrationPage.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   const calibrationHeaders = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark"];
   const calibrationRows = Array.from({ length: 18 }, (_, index) => [`CAL-PRINT-${String(index + 1).padStart(3, "0")}`, `Synthetic Receiver ${index + 1}`, `03${String(index + 1).padStart(9, "0")}`, `Synthetic calibration road ${index + 1}`, `VPL${String(index + 1).padStart(10, "0")}`, "1250", "Synthetic Product", "Sahiwal", "Punjab", "Calibration market"]);
   const calibrationQuote = (value) => `"${String(value).replaceAll('"', '""')}"`;
@@ -941,7 +941,7 @@ try {
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 1 });
   await seedSenderProfile(mobile);
-  await mobile.goto(baseUrl, { waitUntil: "networkidle" });
+  await mobile.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   await mobile.locator("#sample").click();
   await mobile.locator("#applyMapping").click();
   await mobile.locator('[data-view="preview"]').first().click();
@@ -1163,7 +1163,7 @@ try {
   }
 
   async function importMoBatchFresh(targetPage, count) {
-    await targetPage.goto(baseUrl, { waitUntil: "networkidle" });
+    await targetPage.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
     await targetPage.locator("#sample").click();
     await targetPage.locator("#applyMapping").click();
     await targetPage.locator("button[data-edit]").first().waitFor({ timeout: 30000 });

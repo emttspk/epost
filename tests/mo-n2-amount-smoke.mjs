@@ -63,7 +63,7 @@ try {
   const page = await context.newPage();
   const browserErrors = [];
   page.on("pageerror", (error) => browserErrors.push(error.message));
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   await page.locator("#sample").click();
   await page.locator("#applyMapping").click();
   await page.locator("button[data-edit]").first().waitFor({ timeout: 30000 });

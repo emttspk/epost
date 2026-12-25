@@ -29,7 +29,7 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(url, { waitUntil: "networkidle" });
+  await page.goto(`${url}/app/`, { waitUntil: "networkidle" });
 
   const upload = async (rows, name = "fictional.csv") => {
     await page.locator('[data-view="upload"]').first().click();

@@ -22,7 +22,7 @@ try {
   await seedSenderProfile(context);
   await context.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   const page = await context.newPage();
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   await page.locator("#workbook").setInputFiles({ name: "x.csv", mimeType: "text/csv", buffer: Buffer.from([headers, ...rows].map((r) => r.map(q).join(",")).join("\r\n")) });
   await page.locator("#applyMapping").click();
   await page.getByText("Review every parcel.").waitFor();

@@ -191,7 +191,7 @@ try {
   await seedSenderProfile(context);
   const page = await context.newPage();
   const errors = []; page.on("pageerror", (e) => { errors.push(e.message); if (process.env.LP_PARITY_CONSOLE) console.error("PAGEERROR", e.message.slice(0, 300)); }); page.on("console", (m) => { if (process.env.LP_PARITY_CONSOLE && (m.type() === "error" || process.env.LP_PARITY_CONSOLE === "all")) console.error("CONSOLE", m.text().slice(0, 300)); }); page.on("response", (r) => { if (r.status() >= 400 && process.env.LP_PARITY_CONSOLE) console.error("HTTP", r.status(), r.url()); });
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/app/`, { waitUntil: "networkidle" });
   await page.locator("#workbook").setInputFiles({ name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.locator("#applyMapping").waitFor({ timeout: 30000 });
   for (const [key, header] of [["orderId", "Order ID"], ["name", "Name"], ["phone", "Cell #"], ["address", "Address"], ["tracking", "Tracking Number"], ["cod", "COD"], ["product", "Product"], ["city", "City"], ["province", "Province"], ["landmark", "Nearby Landmark"], ["orderDate", "Order Date"], ["senderName", "Sender"], ["senderAddress", "S.Address"]]) {
