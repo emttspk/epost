@@ -1,0 +1,54 @@
+# Deploys the ePost.pk website to the dedicated ePost Cloudflare account. Staging first; production only after a passing staging test.
+# Uses ONLY the stored EPOST-CF-DEPLOY credential. Prints no credential values. Removes nothing.
+param(
+    [ValidateSet('staging', 'production')][string]$Environment = 'staging',
+    [string]$StagingUrl = '',                 # required for production: the tested staging URL
+    [switch]$AllowDnsOverride,                # production only: let Cloudflare replace the proxied A/AAAA/CNAME records of epost.pk and www.epost.pk
+    [switch]$SkipTests
+)
+Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
+$identity = Get-EPostIdentity
+$root = $identity.AppRoot
+$shell = (Get-Process -Id $PID).Path
+function Step($text) { Write-Host "[STEP] $text" }
+function Fail($text) { Write-Host "[STOP] $text"; exit 1 }
+
+Step 'preflight (identity, account, zone, token)'
+& $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-cloudflare-preflight.ps1') -Environment $Environment -Purpose deploy
+if ($LASTEXITCODE -ne 0) { Fail 'Cloudflare preflight failed.' }
+if ($Environment -eq 'production' -and -not $StagingUrl) { Fail 'Production needs -StagingUrl of a staging deployment that passed the site tests.' }
+
+Push-Location $root
+try {
+    if (-not $SkipTests) {
+        Step 'typecheck, unit tests, build'
+        & npm run typecheck; if ($LASTEXITCODE) { Fail 'typecheck failed' }
+        & npm test; if ($LASTEXITCODE) { Fail 'unit tests failed' }
+    }
+    & npm run build; if ($LASTEXITCODE) { Fail 'build failed' }
+    if (-not $SkipTests) { & node tests/site-smoke.mjs; if ($LASTEXITCODE) { Fail 'site tests failed on the local build' } }
+
+    Step 'DNS and configuration backup (before any routing change)'
+    & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-dns-backup.ps1') -Purpose deploy -Label "pre-$Environment"
+    if ($LASTEXITCODE -ne 0) { Fail 'DNS backup failed; nothing was changed.' }
+
+    if ($Environment -eq 'production') {
+        Step "staging gate: site tests against $StagingUrl"
+        $env:SITE_URL = $StagingUrl; & node tests/site-smoke.mjs; $code = $LASTEXITCODE; $env:SITE_URL = $null
+        if ($code) { Fail 'Staging tests failed; production not touched.' }
+        if (-not $AllowDnsOverride) { Fail 'Production attaches epost.pk and www.epost.pk to the Worker, replacing their proxied A/AAAA/CNAME records (TXT/Firebase records are kept). Review the DNS backup, then re-run with -AllowDnsOverride.' }
+    }
+
+    $env:CLOUDFLARE_API_TOKEN = Get-EPostSecret 'cf-deploy'
+    $env:CLOUDFLARE_ACCOUNT_ID = $identity.CfAccountId
+    $env:XDG_CONFIG_HOME = Join-Path $identity.AuthRoot 'wrangler'
+    $env:WRANGLER_SEND_METRICS = 'false'
+    $wrangler = Join-Path $root 'node_modules\wrangler\bin\wrangler.js'
+    Step "wrangler deploy ($Environment)"
+    if ($Environment -eq 'production') { & node $wrangler deploy --env production } else { & node $wrangler deploy }
+    if ($LASTEXITCODE -ne 0) { Fail 'wrangler deploy failed. Nothing was removed; see the DNS backup to compare.' }
+} finally {
+    Pop-Location
+    $env:CLOUDFLARE_API_TOKEN = $null; $env:CLOUDFLARE_ACCOUNT_ID = $null; $env:XDG_CONFIG_HOME = $null; $env:SITE_URL = $null
+}
+Write-Host "DEPLOY ($Environment): done. Next: node tests/site-smoke.mjs with SITE_URL set to the deployed address."
