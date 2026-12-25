@@ -18,7 +18,8 @@
     "test:mo-repair": "node tests/mo-layout-repair-smoke.mjs",
     "test:import-reset": "node tests/import-reset-smoke.mjs",
     "test:mo-receiver": "node tests/mo-receiver-ink-smoke.mjs",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "test:dynamic-labels": "node tests/dynamic-labels-smoke.mjs"
   },
   "dependencies": {
     "@fontsource/noto-naskh-arabic": "^5.3.0",

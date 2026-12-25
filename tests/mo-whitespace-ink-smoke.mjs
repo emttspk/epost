@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 // Synthetic-only browser regression for shaped-line whitespace and overflow.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -16,7 +17,7 @@ try {
     await new Promise((resolveWait) => setTimeout(resolveWait, 250));
   }
   assert.ok(ready, "local test server did not start");
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", args: ["--no-sandbox"] });
+  browser = await chromium.launch({ headless: true, executablePath: chromeExecutable(), args: ["--no-sandbox"] });
   const page = await browser.newPage();
   await page.route("**/*", (route) => ["127.0.0.1", "localhost"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   await page.goto(baseUrl);

@@ -1,0 +1,8 @@
+# Protected protocols: the repository owner must review changes to these paths.
+/AGENTS.md @emttspk
+/docs/ @emttspk
+/scripts/ @emttspk
+/.github/ @emttspk
+/tests/protocol-guard.test.ts @emttspk
+/wrangler.jsonc @emttspk
+/public/_headers @emttspk

@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 import { seedSenderProfile } from "./lib/sender.mjs";
 // LP-081 probe: Intimation SenderName at approved 17pt; synthetic values only; prints numeric edges + artwork collision coordinates.
 import { spawn } from "node:child_process";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const port = "4182", baseUrl = `http://127.0.0.1:${port}`;
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", port, "--strictPort"], { cwd: project, stdio: "ignore", windowsHide: true });
 const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
 const q = (v) => `"${String(v).replaceAll('"', '""')}"`;

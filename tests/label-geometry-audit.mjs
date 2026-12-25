@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 // LP-086: measures the ACTUAL label PDF (content-stream coordinates), not the HTML preview. Synthetic data only.
 // Usage: node tests/label-geometry-audit.mjs [outJson]   (exit code 0 = all geometry gates pass)
 import { evidenceFor } from "./lib/workspace.mjs";
@@ -15,7 +16,7 @@ const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const evidence = resolve(process.env.LP_TEST_EVIDENCE_DIR ?? evidenceFor("label-geometry"));
 const outJson = process.argv[2] ? resolve(process.argv[2]) : join(evidence, "geometry.json");
 const port = "4211", baseUrl = `http://127.0.0.1:${port}`;
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const PT = 25.4 / 72;
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", port, "--strictPort"], { cwd: project, stdio: "ignore", windowsHide: true, env: { ...process.env, VITE_MONITOR_URL: "" } });
 const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];

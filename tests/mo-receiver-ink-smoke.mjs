@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 // LP-076 focused reproduction: Receiver name/address ink validation with synthetic data only.
 import "./lib/workspace.mjs";
 import { seedSenderProfile } from "./lib/sender.mjs";
@@ -9,7 +10,7 @@ import { chromium } from "playwright-core";
 
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const baseUrl = "http://127.0.0.1:4178";
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", "4178", "--strictPort"], { cwd: project, stdio: "ignore", windowsHide: true });
 const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
 const quote = (v) => `"${String(v).replaceAll('"', '""')}"`;

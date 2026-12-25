@@ -9,7 +9,7 @@ Authoritative instructions for every person or AI agent working in this reposito
 | Brand | ePost.pk (independent software; not affiliated with Pakistan Post) |
 | Products | Labels and Money Orders (now); Tracking and Complaints (planned, not implemented) |
 | Workspace | `D:\ePost\` — application `D:\ePost\epost-app\` |
-| GitHub owner / repository | `emttspk` — `https://github.com/emttspk/epost.git` (**public**, approved by the owner on 2026-12-25; treat every commit as permanently published) |
+| GitHub owner / repository | `emttspk` — `https://github.com/emttspk/epost.git` (visibility: see *Repository visibility*) |
 | Cloudflare account | `dd397cd2f671b5ece7e36218146efc98` |
 | Zone / dashboard | `epost.pk` — https://dash.cloudflare.com/dd397cd2f671b5ece7e36218146efc98/epost.pk |
 | Owner's browser profile for manual dashboard work | recorded locally in `D:\ePost\PRIVATE_IDENTITY.md` (not published) |
@@ -31,6 +31,8 @@ Stored in Windows Credential Manager and injected only while a command runs: `eP
 
 ## Preflight
 
+The git preflight reports three separate things and never treats one as another: **identity** (who the token is), **account permission** (informational) and **token write access** (a `git push --dry-run` that GitHub authorizes with the token). A push is proven only by `scripts\epost-git-verify-push.ps1` (remote SHA equals local SHA).
+
 ```powershell
 .\scripts\epost-preflight.ps1            # GitHub and Cloudflare
 .\scripts\epost-git-preflight.ps1 -ForPush
@@ -39,9 +41,9 @@ Stored in Windows Credential Manager and injected only while a command runs: `eP
 
 A failed preflight forbids the operation.
 
-## Public repository
+## Repository visibility
 
-Never commit personal e-mail addresses, phone numbers, CNICs, customer files, real records, credentials or unreviewed operational documents. Scan before every push.
+The EPOST-002A-FINAL task requires the repository to be **private** before any push. The chat approval of 2026-12-25 to allow public is superseded until the owner states one rule again; `PublicRepositoryApproved` in `scripts/lib/EPost.Common.psm1` stays `$false` and the push preflight fails on a public repository. Whatever the visibility, never commit personal e-mail addresses, phone numbers, CNICs, customer files, real records, credentials or unreviewed operational documents, and scan every outgoing commit.
 
 ## Deployment authorization
 
@@ -60,6 +62,14 @@ No deployment, DNS change, route activation, resource creation or subscription w
 ## Testing and output
 
 Use fictional records only. All test output stays under `D:\ePost\` (default `D:\ePost\epost-app-test-workspace\`). Never write to `D:\free seeds\` or `F:\Garden-Shop-Label-Printer-Workspace\`. Development servers bind to `127.0.0.1` only.
+
+## Protected protocols (change only with the owner)
+
+This file, `docs/*`, `scripts/*`, `.github/CODEOWNERS` and `tests/protocol-guard.test.ts` are protected: `CODEOWNERS` requires the owner's review and the guard test fails if the identities, the browserless/no-fallback rules or the access scripts drift. Do not weaken the guard test to make a change pass. `rules.md` does not exist; AGENTS.md is the single rule file.
+
+## Progress reporting
+
+Short pulses: Task | Progress % | Current activity | Test result | Blocker | Next action. Percentages are computed from verified acceptance gates only, never estimated.
 
 ## Launch policy
 

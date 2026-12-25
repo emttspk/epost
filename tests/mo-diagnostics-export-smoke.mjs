@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 import { seedSenderProfile } from "./lib/sender.mjs";
 // LP-081: the sanitized diagnostics export carries numeric geometry only (sentinel customer strings must never appear).
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const port = "4183", baseUrl = `http://127.0.0.1:${port}`;
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", port, "--strictPort"], { cwd: project, stdio: "ignore", windowsHide: true });
 const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
 const q = (v) => `"${String(v).replaceAll('"', '""')}"`;

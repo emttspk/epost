@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 import { EVIDENCE_DIR } from "./lib/workspace.mjs";
 import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
@@ -14,7 +15,7 @@ import { createCanvas, DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const baseUrl = "http://127.0.0.1:4176";
 const evidence = resolve(process.env.LP_TEST_EVIDENCE_DIR ?? EVIDENCE_DIR);
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const auditEvents = [];
 const monitoring = createServer((request, response) => {
   response.setHeader("access-control-allow-origin", baseUrl);

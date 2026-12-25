@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 // L04-L25 in the real browser: inspects rendered labels and the text of the generated PDFs. Fictional records only.
 import { PDF_DIR, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ const rec = (i, over = {}) => Object.values({ order: `00${i}`, name: `Receiver $
 let browser;
 try {
   for (let i = 0; i < 80; i += 1) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); }
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" });
+  browser = await chromium.launch({ headless: true, executablePath: chromeExecutable() });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];

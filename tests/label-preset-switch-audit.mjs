@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 // LP-089: preset-switch regression. CUSTOM -> A4 -> CUSTOM -> A4 (and the HP safe-area toggle) in ONE page session, with a real PDF download, an Image Print popup and the
 // Sheet Preview at every step. Every output is measured in millimetres against its own label origin; the content must fill the label (no inner gaps on A4), repeated
 // downloads must be identical, the MediaBox must match the preset, and CUSTOM must keep its accepted 5.0 mm safe frame. Synthetic data only; never prints.
@@ -14,7 +15,7 @@ import { PT, pdfPages, r3 } from "./lib/pdf-content.mjs";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const evidence = resolve(process.env.LP_TEST_EVIDENCE_DIR ?? evidenceFor("label-preset-switch"));
 const port = process.env.LP_SWITCH_PORT ?? "4214", baseUrl = `http://127.0.0.1:${port}`;
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const DATASET = process.env.LP_SWITCH_DATASET ?? "latin"; // latin | urdu
 const PRESETS = {
   A4: { w: 65, h: 44, page: [210, 297], cols: [6.5, 72.5, 138.5], rows: [14, 59, 104, 149, 194, 239], maxMargin: { left: 1.5, right: 1.5, top: 1.0, bottom: 1.3 } },

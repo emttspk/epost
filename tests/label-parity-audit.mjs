@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 // LP-087: Preview / Image Print / PDF geometry-parity audit. Synthetic data only; never prints.
 // Every internal element is measured in millimetres relative to its own label cell in all three outputs and compared.
 // Usage: node tests/label-parity-audit.mjs   (exit code 0 = parity gates pass; LP_PARITY_PRESETS=A4,CUSTOM, LP_PARITY_REPORT_ONLY=1 never fails)
@@ -16,7 +17,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const evidence = resolve(process.env.LP_TEST_EVIDENCE_DIR ?? evidenceFor("label-parity"));
 const port = process.env.LP_PARITY_PORT ?? "4212", baseUrl = `http://127.0.0.1:${port}`;
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const reportOnly = process.env.LP_PARITY_REPORT_ONLY === "1";
 // Raster overlay (LP_PARITY_OVERLAY=1, normally with LP_PARITY_DSF=4): corner / edge / interior labels of Preview and Image Print are screenshotted at DSF px per CSS px and
 // overlaid on the PDF page rendered at the same px-per-mm; the best-alignment shift and the unmatched-ink ratio are the displacement metrics.

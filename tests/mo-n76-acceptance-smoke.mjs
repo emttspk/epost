@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 // LP-081 N76 acceptance on the full saved 14-field layout (geometry sanitized in LP-080; synthetic records only).
 // MODE=fit     : Intimation SenderName keeps the approved 17pt and receives values that fit the saved box -> full PDF/print acceptance.
 // MODE=long    : same layout, long synthetic sender values -> must stay BLOCKED (genuine geometry conflict, never silently shrunk).
@@ -16,7 +17,7 @@ const mode = process.env.MODE ?? "fit";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const evidence = resolve(process.env.LP_TEST_EVIDENCE_DIR ?? evidenceFor("mo-n76"));
 const port = "4197", baseUrl = `http://127.0.0.1:${port}`;
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const tuples = [
   ["tracking", 91.53136, 42.75603, 36, 5.6, 11, true, "left", false],
   ["declaredPrincipal", 13.76159, 44.01608, 43.36996, 12.23327, 26.5, true, "center", false],

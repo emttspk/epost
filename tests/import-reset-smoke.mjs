@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 // LP-076: transactional import. Synthetic records only. Workbook A -> B -> A (same filename), invalid file, MO state.
 import "./lib/workspace.mjs";
 import { seedSenderProfile } from "./lib/sender.mjs";
@@ -10,7 +11,7 @@ import { zipSync } from "fflate";
 
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const baseUrl = "http://127.0.0.1:4180";
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", "4180", "--strictPort"], { cwd: project, stdio: "ignore", windowsHide: true });
 const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
 const enc = (v) => new TextEncoder().encode(v);

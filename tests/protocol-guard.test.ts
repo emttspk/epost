@@ -1,0 +1,60 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// Protects the finalized access protocols against drift. Do not weaken to make a change pass: ask the owner.
+const root = resolve(__dirname, "..");
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+const walk = (dir: string): string[] => readdirSync(join(root, dir)).flatMap((name) => {
+  const relative = `${dir}/${name}`;
+  return statSync(join(root, relative)).isDirectory() ? walk(relative) : [relative];
+});
+
+describe("permanent identities (AGENTS.md)", () => {
+  const rules = read("AGENTS.md");
+  it.each(["emttspk", "https://github.com/emttspk/epost.git", "dd397cd2f671b5ece7e36218146efc98", "epost.pk", "ePost.pk"])("states %s", (value) => expect(rules).toContain(value));
+  it("keeps the isolation and no-fallback rules", () => {
+    for (const phrase of ["There is no fallback account", "Never read or export Chrome cookies", "gardenshop/freeseeds", "No deployment, DNS change", "Never force-push"]) expect(rules).toContain(phrase);
+  });
+  it("names the credentials but never holds a secret", () => {
+    expect(rules).toContain("ePost/github-fine-grained-token");
+    expect(rules).not.toMatch(/github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{30,}/);
+  });
+});
+
+describe("access scripts", () => {
+  const common = read("scripts/lib/EPost.Common.psm1");
+  it("pin the ePost identity", () => {
+    expect(common).toContain("CfAccountId   = 'dd397cd2f671b5ece7e36218146efc98'");
+    expect(common).toContain("GitHubRepo    = 'emttspk/epost'");
+    expect(common).toContain("OriginUrl     = 'https://github.com/emttspk/epost.git'");
+  });
+  it("never enable a public push or a global configuration change", () => {
+    expect(common).toMatch(/PublicRepositoryApproved = \$false/);
+    for (const file of walk("scripts")) expect(read(file), file).not.toMatch(/config\s+--global|--system|gh auth (login|switch)\s*(?!.*not allowed)/);
+  });
+  it("keep the git preflight honest about token write access", () => {
+    const preflight = read("scripts/epost-git-preflight.ps1");
+    expect(preflight).toContain("push --dry-run");
+    expect(preflight).toContain("ACCOUNT PERMISSION (not token proof)");
+  });
+  it("never reference another project's repository or account as a fallback", () => {
+    for (const file of walk("scripts")) expect(read(file), file).not.toMatch(/gardenshop\/|freeseeds|Garden Shop/i);
+  });
+  it("keeps Wrangler read-only and the account explicit", () => {
+    expect(read("scripts/epost-wrangler.ps1")).toContain("$readOnly");
+    expect(read("wrangler.jsonc")).toContain('"account_id": "dd397cd2f671b5ece7e36218146efc98"');
+    expect(read("wrangler.jsonc")).not.toMatch(/"routes"|"route"|"main"|"assets"/);
+  });
+});
+
+describe("repository hygiene", () => {
+  it("has CODEOWNERS for the protected paths", () => {
+    const owners = read(".github/CODEOWNERS");
+    for (const path of ["/AGENTS.md", "/scripts/", "/docs/", "/tests/protocol-guard.test.ts"]) expect(owners).toContain(path);
+  });
+  it("ignores local credential state", () => {
+    const ignore = read(".gitignore");
+    for (const entry of [".env", ".dev.vars", ".auth/"]) expect(ignore).toContain(entry);
+  });
+});

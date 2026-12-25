@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 import { seedSenderProfile } from "./lib/sender.mjs";
 // LP-081 synthetic sweep: exact saved Receiver geometry, numeric ink edges only (values are synthetic).
 import { spawn } from "node:child_process";
@@ -8,7 +9,7 @@ import { chromium } from "playwright-core";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const port = process.env.SWEEP_PORT ?? "4181";
 const baseUrl = `http://127.0.0.1:${port}`;
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", port, "--strictPort"], { cwd: project, stdio: "ignore", windowsHide: true });
 const headers = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Nearby Landmark", "Order Date", "Sender", "S.Address"];
 const quote = (v) => `"${String(v).replaceAll('"', '""')}"`;

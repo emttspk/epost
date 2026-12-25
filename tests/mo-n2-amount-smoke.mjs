@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 import { evidenceFor } from "./lib/workspace.mjs";
 import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
@@ -16,7 +17,7 @@ const evidence = resolve(tempRoot);
 const recordCount = Number(process.env.LP_TEST_MO_AMOUNT_ROWS ?? "2");
 const amountValue = "550";
 const baseUrl = "http://127.0.0.1:4176";
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", "4176", "--strictPort"], {
   cwd: project,
   stdio: "ignore",

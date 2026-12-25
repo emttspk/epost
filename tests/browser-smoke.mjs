@@ -1,3 +1,4 @@
+import { chromeExecutable } from "./lib/chrome.mjs";
 import { EVIDENCE_DIR, TMP_DIR } from "./lib/workspace.mjs";
 import { seedSenderProfile } from "./lib/sender.mjs";
 import assert from "node:assert/strict";
@@ -25,7 +26,7 @@ process.on("exit", (code) => console.log(JSON.stringify({ group, pid: process.pi
 const evidence = resolve(process.env.LP_TEST_EVIDENCE_DIR ?? EVIDENCE_DIR);
 const temporary = resolve(process.env.LP_TEST_TMP_DIR ?? TMP_DIR);
 const baseUrl = "http://127.0.0.1:4174";
-const chromePath = process.env.CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chromePath = chromeExecutable();
 const hpSafeEdgeMm = 4.233 + 1;
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", "4174", "--strictPort"], { cwd: project, stdio: "ignore", windowsHide: true, env: { ...process.env, VITE_MONITOR_URL: "http://127.0.0.1:4175" } });
 const mappedPdfAuditEvents = [];
