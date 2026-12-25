@@ -20,7 +20,7 @@
         { "pattern": "www.epost.pk", "custom_domain": true }
       ],
       "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "404-page" },
-      "kv_namespaces": [{ "binding": "EPOST_FORMS" }],
+      "kv_namespaces": [{ "binding": "EPOST_FORMS", "id": "5c583633ed9947e8841f5b246a67226c" }],
       "vars": { "APEX_HOST": "epost.pk" }
     }
   }
