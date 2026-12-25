@@ -8,8 +8,12 @@ const REMOTE = process.env.TARGET_URL?.replace(/\/$/, "");
 const PORT = 8791, GATE_PORT = 8792;
 const stageHeaders = process.env.STAGING_KEY ? { "x-epost-staging-key": process.env.STAGING_KEY } : {};
 const w = REMOTE ? { base: REMOTE, stop() {}, log: () => "" } : await startWorker({ port: PORT, vars: { MAIL_MODE: "outbox", ADMIN_EMAILS: "admin@example.com", PUBLIC_ORIGIN: `http://127.0.0.1:${PORT}` } });
-const g = REMOTE ? { base: REMOTE, stop() {}, log: () => "" } : await startWorker({ port: GATE_PORT, name: "gate", vars: { STAGING_KEY: "gate-test-key-123456" } });
+// "gate": a staging-style Worker that HAS a mail key but no REGISTRATION_MODE (an API key alone must not open registration).
+const g = REMOTE ? { base: REMOTE, stop() {}, log: () => "" } : await startWorker({ port: GATE_PORT, name: "gate", vars: { STAGING_KEY: "gate-test-key-123456", RESEND_API_KEY: "re_test_not_a_real_key", MAIL_FROM: "ePost.pk <no-reply@example.com>" } });
+// "mode": controlled allow-list registration, as used for the first production test.
+const m = REMOTE ? undefined : await startWorker({ port: GATE_PORT + 1, name: "mode", vars: { MAIL_MODE: "outbox", REGISTRATION_MODE: "allowlist", REGISTRATION_ALLOWLIST: "Allowed.Tester@example.com", PUBLIC_ORIGIN: `http://127.0.0.1:${GATE_PORT + 1}` } });
 const NewClient = (base, headers = {}, opts) => new Client(base, { ...stageHeaders, ...headers }, opts);
+if (REMOTE) { const r = await NewClient(w.base).req("/api/_test/reset", { method: "POST", body: {} }); if (r.status !== 200) throw new Error(`test reset failed: ${r.status}`); } // private staging only: start from an empty fictional directory
 let n = 0;
 const ok = (id) => console.log(`PASS ${id}`) || n++;
 const PW = "Correct-horse-9";
@@ -190,11 +194,34 @@ try {
   assert.equal(via.status, 302); assert.equal(via.headers.get("location"), "/"); assert.match(via.headers.get("set-cookie"), /HttpOnly/);
   const cookiePair = via.headers.get("set-cookie").split(";")[0]; gate.cookies.set(cookiePair.split("=")[0], cookiePair.split("=").slice(1).join("="));
   assert.equal((await gate.req("/", { raw: true, origin: null })).status, 200); ok("A25 private staging: refused without the key, accepted by header or one-time link cookie");
-  // mail not configured (staging worker has no mail vars): registration is closed, not broken
+  // a mail key without REGISTRATION_MODE: registration stays closed
   assert.equal((await gate.req("/api/config", { origin: null })).data.registration, false);
-  assert.equal((await gate.req("/api/auth/register", { method: "POST", body: { email: "x@example.com", password: PW, type: "individual", name: "X", terms: true } })).status, 503); ok("A26 without a mail provider, registration is closed with a clear message");
+  assert.equal((await gate.req("/api/auth/register", { method: "POST", body: { email: "x@example.com", password: PW, type: "individual", name: "X", terms: true } })).status, 503); ok("A26 a mail key alone does not open registration: closed with a clear message");
+  // ---- allow-list mode, expired links, welcome mail (local only)
+  const mc = new Client(m.base, {}, { rotateIp: true });
+  assert.equal((await mc.req("/api/config")).data.registration, false);
+  const no = await mc.req("/api/auth/register", { method: "POST", body: { email: "stranger@example.com", password: PW, type: "individual", name: "S", terms: true } });
+  assert.equal(no.status, 503); assert.deepEqual((await mc.req("/api/_test/outbox?to=stranger@example.com")).data.messages, []);
+  assert.equal((await mc.req("/api/auth/register", { method: "POST", body: { email: "allowed.tester@example.com", password: PW, type: "individual", name: "T", terms: true } })).status, 200);
+  assert.equal((await mc.req("/api/_test/outbox?to=allowed.tester@example.com")).data.messages.length, 1); ok("A27 allow-list mode admits only the approved test address");
+  const ex = await fullLogin("expiry@example.com", "individual", "Expiry");
+  await anon.req("/api/auth/forgot", { method: "POST", body: { email: "expiry@example.com" } });
+  const rt = tokenFrom((await mail(anon, "expiry@example.com")).find((x) => /Reset/.test(x.subject)));
+  const { c: pend, token: vt } = await register("pending@example.com");
+  await anon.req("/api/_test/expire", { method: "POST", body: {} });
+  const v = await pend.req("/api/auth/verify", { method: "POST", body: { token: vt } }); assert.equal(v.status, 400); assert.match(v.data.error, /invalid or has expired/);
+  const rr = await anon.req("/api/auth/reset", { method: "POST", body: { token: rt, password: "Brand-new-pass-9" } }); assert.equal(rr.status, 400); assert.match(rr.data.error, /invalid or has expired/);
+  assert.equal((await ex.req("/api/me")).data.user, null);
+  assert.equal((await pend.req("/api/auth/login", { method: "POST", body: { email: "pending@example.com", password: PW } })).status, 403);
+  await pend.req("/api/auth/resend", { method: "POST", body: { email: "pending@example.com" } });
+  const fresh2 = tokenFrom((await mail(pend, "pending@example.com"))[0]);
+  assert.equal((await pend.req("/api/auth/verify", { method: "POST", body: { token: fresh2 } })).status, 200); ok("A28 expired verification, reset and session are refused; resend issues a working link");
+  const welcome = (await mail(pend, "pending@example.com"))[0]; assert.match(welcome.subject, /Welcome to ePost\.pk/); assert.match(welcome.body, /\/dashboard\//); assert.match(welcome.body, /Not affiliated with Pakistan Post/);
+  const verifyMsg = (await mail(pend, "pending@example.com")).find((x) => /Confirm/.test(x.subject)); assert.match(verifyMsg.body, /token=[\w-]+/); ok("A29 welcome email is sent once after confirmation and carries the disclaimer");
+  const dupMail = await anon.req("/api/auth/register", { method: "POST", body: { email: "pending@example.com", password: PW, type: "individual", name: "T", terms: true } });
+  assert.equal(dupMail.status, 200); assert.match((await mail(pend, "pending@example.com"))[0].subject, /already have an ePost\.pk account/); ok("A30 duplicate registration sends an 'account exists' notice instead of a second account");
   }
   console.log(`ACCOUNT API: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } catch (error) {
   console.error(error); console.error(w.log().slice(-1500)); process.exitCode = 1;
-} finally { w.stop(); g.stop(); }
+} finally { w.stop(); g.stop(); m?.stop(); }

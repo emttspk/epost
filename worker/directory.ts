@@ -28,6 +28,7 @@ export class Directory extends DurableObject {
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, user_id TEXT, event TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, to_email TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL);
       `);
+      try { this.sql.exec("ALTER TABLE outbox ADD COLUMN provider_id TEXT"); } catch { /* column already exists */ }
     });
   }
 
@@ -78,7 +79,7 @@ export class Directory extends DurableObject {
     const r = this.sql.exec("SELECT * FROM users WHERE email=? AND verified_at IS NULL", email.trim().toLowerCase()).toArray()[0];
     return r ? { userId: String(r.id), token: await this.issue(String(r.id), "verify", VERIFY_TTL) } : null;
   }
-  async verify(token: string): Promise<Result<{ email: string }>> {
+  async verify(token: string): Promise<Result<{ email: string; name: string }>> {
     const hash = await sha256(token);
     const t = this.sql.exec("SELECT * FROM tokens WHERE hash=? AND purpose='verify'", hash).toArray()[0];
     if (!t || Number(t.expires_at) < now()) return { ok: false, error: "This verification link is invalid or has expired. Request a new one.", status: 400 };
@@ -86,7 +87,7 @@ export class Directory extends DurableObject {
     this.sql.exec("DELETE FROM tokens WHERE hash=?", hash);
     const user = this.userById(String(t.user_id));
     this.audit("verify", String(t.user_id));
-    return { ok: true, email: user?.email ?? "" };
+    return { ok: true, email: user?.email ?? "", name: user?.name ?? "" };
   }
   async login(email: string, password: string): Promise<Result<{ token: string; user: UserRow }>> {
     const r = this.sql.exec("SELECT * FROM users WHERE email=?", email.trim().toLowerCase()).toArray()[0];
@@ -174,6 +175,10 @@ export class Directory extends DurableObject {
   }
   async registeredEmails(): Promise<string[]> { return this.sql.exec("SELECT email FROM users").toArray().map((r) => String(r.email)); }
   // ---- test-mode mail outbox (only reachable when the Worker runs with MAIL_MODE=outbox) ----
-  async outboxPut(to: string, subject: string, body: string): Promise<void> { this.sql.exec("INSERT INTO outbox(at,to_email,subject,body) VALUES(?,?,?,?)", now(), to, subject, body); this.sql.exec("DELETE FROM outbox WHERE id < (SELECT MAX(id) FROM outbox) - 200"); }
-  async outboxList(to: string): Promise<{ subject: string; body: string }[]> { return this.sql.exec("SELECT subject, body FROM outbox WHERE to_email=? ORDER BY id DESC LIMIT 5", to.toLowerCase()).toArray().map((r) => ({ subject: String(r.subject), body: String(r.body) })); }
+  async outboxPut(to: string, subject: string, body: string, providerId?: string): Promise<void> { this.sql.exec("INSERT INTO outbox(at,to_email,subject,body,provider_id) VALUES(?,?,?,?,?)", now(), to, subject, body, providerId ?? null); this.sql.exec("DELETE FROM outbox WHERE id < (SELECT MAX(id) FROM outbox) - 200"); }
+  async outboxList(to: string): Promise<{ subject: string; body: string; providerId: string | null }[]> { return this.sql.exec("SELECT subject, body, provider_id FROM outbox WHERE to_email=? ORDER BY id DESC LIMIT 5", to.toLowerCase()).toArray().map((r) => ({ subject: String(r.subject), body: String(r.body), providerId: r.provider_id === null ? null : String(r.provider_id) })); }
+  /** Test mode only: make every one-time link and session expired, to test expiry handling. */
+  /** Test modes only: forget every fictional account so a remote test run starts clean. */
+  async testReset(): Promise<void> { for (const t of ["users", "tokens", "sessions", "rate", "audit", "outbox"]) this.sql.exec(`DELETE FROM ${t}`); }
+  async testExpire(): Promise<void> { this.sql.exec("UPDATE tokens SET expires_at=1"); this.sql.exec("UPDATE sessions SET expires_at=1"); }
 }

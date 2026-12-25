@@ -89,7 +89,7 @@ describe("account architecture invariants", () => {
     expect(read("worker/index.ts")).not.toMatch(/MAIL_MODE:\s*"outbox"/);
   });
   it("the test mail outbox is reachable only in MAIL_MODE=outbox", () => {
-    expect(read("worker/api.ts")).toMatch(/env\.MAIL_MODE === "outbox" && path === "_test\/outbox"/);
+    expect(read("worker/api.ts")).toMatch(/const testMode = env\.MAIL_MODE === "outbox" \|\| env\.MAIL_MODE === "outbox\+send";\n  if \(testMode && path === "_test\/outbox"/);
   });
   it("account and billing code paths stay free: no payment provider or billing flag is active", () => {
     for (const file of [...files, ...readdirSync("site").map((f) => `site/${f}`)]) expect(read(file), file).not.toMatch(/stripe|paypal|jazzcash|easypaisa|checkout/i);
@@ -106,5 +106,32 @@ describe("calibration sheets", () => {
     const preset = PAPER_PRESETS[id];
     for (const page of doc.getPages()) { expect(page.getWidth()).toBeCloseTo((preset.widthMm * 72) / 25.4, 1); expect(page.getHeight()).toBeCloseTo((preset.heightMm * 72) / 25.4, 1); }
     expect(preset.columns * preset.rows).toBe(18);
+  });
+});
+
+import { mayRegister, registrationMode, verifyMail, welcomeMail, resetMail, existsMail } from "../worker/mail";
+describe("mail templates and registration gate", () => {
+  const env = (extra: Record<string, string> = {}) => ({ DIRECTORY: undefined as never, ...extra });
+  it("an API key alone never opens registration", () => {
+    expect(registrationMode(env({ RESEND_API_KEY: "re_x", MAIL_FROM: "a <a@b.co>" }))).toBe("closed");
+    expect(mayRegister(env({ RESEND_API_KEY: "re_x", MAIL_FROM: "a <a@b.co>" }), "a@example.com")).toBe(false);
+    expect(mayRegister(env({ RESEND_API_KEY: "re_x", MAIL_FROM: "a <a@b.co>", REGISTRATION_MODE: "open" }), "a@example.com")).toBe(true);
+    expect(mayRegister(env({ REGISTRATION_MODE: "open" }), "a@example.com")).toBe(false); // no mail provider: still closed
+    expect(registrationMode(env({ REGISTRATION_MODE: "garbage" }))).toBe("closed");
+  });
+  it("the allow-list admits only listed addresses (case-insensitive)", () => {
+    const e = env({ RESEND_API_KEY: "re_x", MAIL_FROM: "a <a@b.co>", REGISTRATION_MODE: "allowlist", REGISTRATION_ALLOWLIST: "Tester@Example.com, other@example.com" });
+    expect(mayRegister(e, "tester@example.com")).toBe(true);
+    expect(mayRegister(e, "stranger@example.com")).toBe(false);
+  });
+  it("renders branded HTML with a plain-text twin and escapes names", () => {
+    const w = welcomeMail("https://epost.pk", "<img src=x onerror=alert(1)>");
+    expect(w.html).toContain("&lt;img src=x onerror=alert(1)&gt;"); expect(w.html).not.toContain("<img src=x");
+    for (const m of [verifyMail("https://epost.pk", "tok"), resetMail("https://epost.pk", "tok"), existsMail("https://epost.pk"), w]) {
+      expect(m.html).toContain("ePost.pk"); expect(m.html).toContain("not affiliated with Pakistan Post"); expect(m.text).toContain("Not affiliated with Pakistan Post");
+      expect(m.html).not.toMatch(/<script|<link|@import|http:\/\//i); expect(m.html).not.toMatch(/pixel|track\.gif/i);
+    }
+    expect(verifyMail("https://epost.pk", "tok").text).toContain("https://epost.pk/verify/?token=tok");
+    expect(resetMail("https://epost.pk", "tok").html).toContain("https://epost.pk/reset/?token=tok");
   });
 });

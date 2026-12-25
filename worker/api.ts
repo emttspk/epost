@@ -3,7 +3,7 @@
 import type { Account } from "./account";
 import type { Directory, UserRow } from "./directory";
 import { earlyKey } from "./forms";
-import { existsMail, mailReady, resetMail, sendMail, verifyMail, type MailEnv } from "./mail";
+import { existsMail, mailReady, mayRegister, registrationMode, resetMail, sendMail, verifyMail, welcomeMail, type MailEnv } from "./mail";
 import { EMAIL, SESSION_COOKIE, clean, cookie, json, sameOrigin, sessionCookie, sha256 } from "./util";
 import { BLOB_NAMES, MAX_BLOB_BYTES, ValidationError, validateBlob, type BlobName } from "./validate";
 
@@ -28,7 +28,7 @@ export async function principal(request: Request, env: ApiEnv): Promise<{ user: 
   if (!user) return null;
   return { user: { ...user, role: isAdmin(env, user.email) ? "admin" : "customer" }, token };
 }
-const origin = (env: ApiEnv, url: URL) => (env.MAIL_MODE === "outbox" ? url.origin : (env.PUBLIC_ORIGIN ?? url.origin));
+const origin = (env: ApiEnv, url: URL) => ((env.MAIL_MODE === "outbox" || env.MAIL_MODE === "outbox+send") ? url.origin : (env.PUBLIC_ORIGIN ?? url.origin));
 async function body(request: Request, max = 8000): Promise<Record<string, unknown> | Response> {
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "Unsupported request." }, 415);
   const raw = await request.text();
@@ -42,21 +42,21 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   const method = request.method;
   const dir = directory(env);
   // Test mode only (MAIL_MODE=outbox): lets an automated run present many distinct client addresses. Never honoured otherwise.
-  const ip = await sha256((env.MAIL_MODE === "outbox" ? request.headers.get("x-test-client-ip") : null) ?? request.headers.get("cf-connecting-ip") ?? "unknown");
+  const ip = await sha256((env.MAIL_MODE === "outbox" || env.MAIL_MODE === "outbox+send" ? request.headers.get("x-test-client-ip") : null) ?? request.headers.get("cf-connecting-ip") ?? "unknown");
   if (method !== "GET" && method !== "HEAD") {
     if (!sameOrigin(request)) return json({ error: "Request not allowed." }, 403);
   }
 
-  if (path === "config" && method === "GET") return json({ registration: mailReady(env), billing: false });
+  if (path === "config" && method === "GET") return json({ registration: mailReady(env) && registrationMode(env) === "open", billing: false });
 
   // ---------- public authentication endpoints ----------
   if (path === "auth/register" && method === "POST") {
     const b = await body(request); if (isResponse(b)) return b;
     if (clean(b.website, 50)) return json({ message: GENERIC_REGISTER }); // honeypot
-    if (!mailReady(env)) return json({ error: "Registration is not open yet. Join early access and we will tell you when it opens." }, 503);
+    const email = clean(b.email, 160).toLowerCase();
+    if (!mayRegister(env, email)) return json({ error: "Registration is not open yet. Join early access and we will tell you when it opens." }, 503);
     if (b.terms !== true) return json({ error: "Please accept the terms and privacy policy." }, 400);
     if (!(await dir.allow(`reg:${ip}`, 5, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
-    const email = clean(b.email, 160).toLowerCase();
     if (!EMAIL.test(email)) return json({ error: "Please enter a valid email address." }, 400);
     const earlyRecord = env.EPOST_FORMS ? await env.EPOST_FORMS.get(await earlyKey(email)) : null;
     const result = await dir.register({ email, password: typeof b.password === "string" ? b.password : "", type: clean(b.type, 20), name: clean(b.name, 80), earlyAccess: Boolean(earlyRecord) });
@@ -79,7 +79,9 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const b = await body(request); if (isResponse(b)) return b;
     if (!(await dir.allow(`verify:${ip}`, 20, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
     const result = await dir.verify(typeof b.token === "string" ? b.token.slice(0, 100) : "");
-    return result.ok ? json({ message: "Your email address is confirmed. You can sign in now." }) : json({ error: result.error }, result.status ?? 400);
+    if (!result.ok) return json({ error: result.error }, result.status ?? 400);
+    await sendMail(env, { to: result.email, ...welcomeMail(origin(env, url), result.name) });
+    return json({ message: "Your email address is confirmed. You can sign in now." });
   }
   if (path === "auth/login" && method === "POST") {
     const b = await body(request); if (isResponse(b)) return b;
@@ -107,7 +109,10 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   }
 
   // Test-mode mail outbox: exists only when the Worker is started locally with MAIL_MODE=outbox (never in a deployed configuration).
-  if (env.MAIL_MODE === "outbox" && path === "_test/outbox" && method === "GET") return json({ messages: await dir.outboxList(clean(url.searchParams.get("to"), 160)) });
+  const testMode = env.MAIL_MODE === "outbox" || env.MAIL_MODE === "outbox+send";
+  if (testMode && path === "_test/outbox" && method === "GET") return json({ messages: await dir.outboxList(clean(url.searchParams.get("to"), 160)) });
+  if (testMode && path === "_test/reset" && method === "POST") { await dir.testReset(); return json({ ok: true }); }
+  if (testMode && path === "_test/expire" && method === "POST") { await dir.testExpire(); return json({ ok: true }); }
 
   // ---------- everything below needs a valid session ----------
   const session = await principal(request, env);

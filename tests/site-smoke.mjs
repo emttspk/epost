@@ -96,7 +96,7 @@ try {
   pass("S05 homepage headline, four services, availability badges, demonstration labelling");
 
   // 4. header/CTA destinations
-  const dest = { "Start free": "/early-access/", "Sign in": "/login/" };
+  const dest = { "Start free": "/register/", "Sign in": "/login/" };
   for (const [label, want] of Object.entries(dest)) assert.equal(new URL(await page.locator(".site-header a", { hasText: label }).first().getAttribute("href"), base).pathname, want);
   await page.goto(base + "/labels/");
   assert.equal(new URL(await page.locator("a", { hasText: "Open the label workspace" }).first().getAttribute("href"), base).pathname, "/app/");

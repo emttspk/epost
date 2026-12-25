@@ -2,7 +2,7 @@
 # The token is pasted into a masked popup window: never pass it as an argument, put it in a chat, or save it to a file.
 # Run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\epost-set-credential.ps1 -Name github
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('github', 'cf-read', 'cf-deploy')][string]$Name,
+    [Parameter(Mandatory = $true)][ValidateSet('github', 'cf-read', 'cf-deploy', 'resend-admin')][string]$Name,
     [switch]$Remove
 )
 Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force

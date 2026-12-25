@@ -3,9 +3,10 @@
 #   otherwise   the value is typed into a masked popup (RESEND_API_KEY) or a normal popup (ADMIN_EMAILS, MAIL_FROM); it is never a command argument.
 # Example: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\epost-worker-secret.ps1 -Name RESEND_API_KEY -Environment production
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('STAGING_KEY', 'ADMIN_EMAILS', 'RESEND_API_KEY', 'MAIL_FROM')][string]$Name,
+    [Parameter(Mandatory = $true)][ValidateSet('STAGING_KEY', 'ADMIN_EMAILS', 'RESEND_API_KEY', 'MAIL_FROM', 'REGISTRATION_MODE', 'REGISTRATION_ALLOWLIST')][string]$Name,
     [ValidateSet('staging', 'production')][string]$Environment = 'staging',
-    [switch]$Generate
+    [switch]$Generate,
+    [string]$Value   # non-secret settings only (REGISTRATION_MODE: closed|allowlist|open, REGISTRATION_ALLOWLIST); never use for keys
 )
 Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
 $identity = Get-EPostIdentity
@@ -14,7 +15,11 @@ $shell = (Get-Process -Id $PID).Path
 if ($LASTEXITCODE -ne 0) { Write-Host '[STOP] Cloudflare preflight failed.'; exit 1 }
 Initialize-EPostNative
 $target = "ePost/worker-$Name-$Environment"
-if ($Generate) {
+if ($Value) {
+    if ($Name -notin 'REGISTRATION_MODE', 'REGISTRATION_ALLOWLIST', 'MAIL_FROM') { Write-Host '[STOP] -Value is only for non-secret settings.'; exit 1 }
+    if ($Name -eq 'REGISTRATION_MODE' -and $Value -notin 'closed', 'allowlist', 'open') { Write-Host '[STOP] REGISTRATION_MODE must be closed, allowlist or open.'; exit 1 }
+    $value = $Value.Trim()
+} elseif ($Generate) {
     $bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $value = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 } else {

@@ -20,6 +20,7 @@ $script:CredentialNames = @{
     'github'    = 'ePost/github-fine-grained-token'
     'cf-read'   = 'ePost/cloudflare-EPOST-CF-READ'
     'cf-deploy' = 'ePost/cloudflare-EPOST-CF-DEPLOY'
+    'resend-admin' = 'ePost/resend-setup-key'
 }
 
 function Get-EPostIdentity { $script:Identity }
@@ -64,18 +65,18 @@ namespace EPost {
 '@
 }
 
-function Get-EPostCredentialTarget([ValidateSet('github', 'cf-read', 'cf-deploy')][string]$Name) { $script:CredentialNames[$Name] }
+function Get-EPostCredentialTarget([ValidateSet('github', 'cf-read', 'cf-deploy', 'resend-admin')][string]$Name) { $script:CredentialNames[$Name] }
 
 # Returns the secret, or $null. Callers must never print it.
-function Get-EPostSecret([ValidateSet('github', 'cf-read', 'cf-deploy')][string]$Name) {
+function Get-EPostSecret([ValidateSet('github', 'cf-read', 'cf-deploy', 'resend-admin')][string]$Name) {
     Initialize-EPostNative
     [EPost.CredStore]::Read((Get-EPostCredentialTarget $Name))
 }
-function Set-EPostSecret([ValidateSet('github', 'cf-read', 'cf-deploy')][string]$Name, [string]$Value) {
+function Set-EPostSecret([ValidateSet('github', 'cf-read', 'cf-deploy', 'resend-admin')][string]$Name, [string]$Value) {
     Initialize-EPostNative
     [EPost.CredStore]::Write((Get-EPostCredentialTarget $Name), $Value)
 }
-function Remove-EPostSecret([ValidateSet('github', 'cf-read', 'cf-deploy')][string]$Name) {
+function Remove-EPostSecret([ValidateSet('github', 'cf-read', 'cf-deploy', 'resend-admin')][string]$Name) {
     Initialize-EPostNative
     [EPost.CredStore]::Delete((Get-EPostCredentialTarget $Name))
 }

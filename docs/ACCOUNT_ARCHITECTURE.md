@@ -48,11 +48,18 @@ Pages `/dashboard/ /account/ /admin/` are withheld (302 to `/login/`) without a 
 10. Uploaded spreadsheets are parsed in the browser and never sent to the Worker; formulas are never executed (existing rule); the 10 MB limit stays in `src/main.ts`.
 11. Browser copies belong to one customer: `epost-sync-owner` marks the owner; a different customer signing in wipes the previous copy; sign-out clears it.
 12. No billing: no payment provider code exists (`tests/account-core.test.ts` forbids it); usage counters (`activity`) are counts only and activate nothing.
-13. Test switches (`MAIL_MODE=outbox`) are command-line vars of local runs only; `wrangler.jsonc` must never contain them or any secret (guard test).
+13. Test switches (`MAIL_MODE=outbox`, `outbox+send`) are command-line vars of test runs only; `wrangler.jsonc` must never contain them or any secret (guard test).
 
 ## Worker secrets (set with `scripts/epost-worker-secret.ps1`, never in Git)
 
-`STAGING_KEY` (staging only: every request needs it), `ADMIN_EMAILS`, `RESEND_API_KEY`, `MAIL_FROM`.
+`STAGING_KEY` (staging only: every request needs it), `ADMIN_EMAILS`, `RESEND_API_KEY` (sending-only key), `MAIL_FROM`, `REGISTRATION_MODE` (`closed` default | `allowlist` | `open`), `REGISTRATION_ALLOWLIST` (comma-separated addresses, used by `allowlist`).
+
+## Registration gate and email (EPOST-005A)
+
+- `/api/config` reports `registration:true` only when mail is configured AND `REGISTRATION_MODE=open`. In `allowlist` mode the public form stays closed but listed addresses can register through the API (controlled production test). An unknown or missing mode is `closed`. A mail API key alone never opens registration.
+- Mail goes through Resend from the dedicated subdomain `mail.epost.pk` (`scripts/epost-resend-setup.ps1` adds only the missing DNS records after a backup, verifies the domain, creates the sending-only key and sets the Worker secrets). Mails: confirmation, welcome (sent once when the address is confirmed), password reset, existing-account notice. HTML is escaped; no remote fonts, no tracking pixels; the welcome mail states the service is independent of Pakistan Post.
+- Test mode `MAIL_MODE=outbox+send` stores the message in the test outbox AND sends it, so real delivery can be checked on private staging (`tests/email-delivery.mjs`); it is never set on production.
+- Rollback of registration: `scripts/epost-worker-secret.ps1 -Name REGISTRATION_MODE -Environment production -Value closed` takes effect immediately; existing accounts keep working.
 
 ## Rollback
 

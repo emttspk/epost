@@ -52,3 +52,4 @@ footer .foot-links{display:flex;flex-direction:column}footer small{display:block
 label.inline{display:inline-flex;gap:8px;align-items:center;font-size:15px}label.inline input{width:76px;min-height:36px;padding:4px 8px;border-radius:8px;border:1.5px solid #9aa89f;font:inherit}
 .form .hp,.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .form select,.form input,.form label{min-width:0;max-width:100%}
+.hero-account{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:18px 0 0}.hero-account .button{min-height:48px}.hero-signin{font-weight:700;text-decoration:underline;padding:10px 4px;min-height:44px;display:inline-flex;align-items:center}
