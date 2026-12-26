@@ -10,3 +10,5 @@ The single authoritative rule file is [AGENTS.md](AGENTS.md). This page only lis
 - **Launch:** free access; no billing; Money Orders hidden until their gates pass. Customer accounts: see [docs/ACCOUNT_ARCHITECTURE.md](docs/ACCOUNT_ARCHITECTURE.md). See [docs/LAUNCH_CONFIGURATION.md](docs/LAUNCH_CONFIGURATION.md).
 - **Registration:** controlled by the `REGISTRATION_MODE` Worker secret (closed by default); a mail API key never opens it. Mail is sent only from `mail.epost.pk`.
 - **Quality:** typecheck, unit tests, build, site tests, browser/PDF suite, audit and scans pass before every push or deploy.
+- **Tracking and complaints:** statuses are customer-recorded or customer-supplied with source and time; no scraping, no invented statuses, article numbers or complaint references; ePost.pk never submits a complaint. See [docs/TRACKING_ARCHITECTURE.md](docs/TRACKING_ARCHITECTURE.md).
+- **Releases:** push only through `scripts/epost-push.ps1` from a feature branch; `main` changes by pull request only; the pre-push guard fails closed.

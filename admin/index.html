@@ -20,11 +20,13 @@
   <div class="header-actions"><a class="sign" href="/login/">Sign in</a><a class="button header-cta" href="/register/">Start free</a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button></div>
 </header>
 <main id="main">
-<div class="page wide"><h1>Administration</h1><p class="lede">Customer accounts only. Customer shipment records, profiles and mappings are not shown here.</p>
-<div class="card-grid" id="adminStats"></div>
+<div class="page wide"><h1>Administration</h1><p class="lede">Customer accounts and usage counts only. Shipment records, complaint text, profiles and mappings are never shown here. Every view and action on this page is recorded in the administrator log. Billing is not enabled.</p>
+<h2>Platform overview</h2><div class="card-grid" id="adminStats"></div>
+<h2>Usage across customers</h2><div class="card-grid" id="adminUsage"></div>
 <h2>Customers</h2><form id="search" class="early-form" style="background:none;padding:0"><input id="q" type="search" aria-label="Search customers" placeholder="Search email or name" style="background:#fff;border:1.5px solid #9aa89f"><button class="small-btn" type="submit">Search</button></form><p id="userTotal" class="hint"></p>
-<div class="table-wrap"><table><thead><tr><th>Email</th><th>Name</th><th>Type</th><th>Status</th><th>Confirmed</th><th>From early access</th><th>Created</th><th></th></tr></thead><tbody id="userRows"></tbody></table></div>
-<h2>Early-access list</h2><p class="hint">Sign-ups are never turned into accounts automatically; a customer registers themselves.</p><div class="table-wrap"><table><thead><tr><th>Email</th><th>Business</th><th>Interest</th><th>Agreed</th><th>Account</th></tr></thead><tbody id="earlyRows"></tbody></table></div></div>
+<div class="table-wrap"><table><thead><tr><th>Email</th><th>Name</th><th>Type</th><th>Status</th><th>Confirmed</th><th>Created</th><th>Shipments</th><th>Labels</th><th>Money Orders</th><th>Complaints prepared</th><th>Support</th></tr></thead><tbody id="userRows"></tbody></table></div><p id="adminMsg" class="form-status" role="status"></p>
+<h2>Early-access list</h2><p class="hint">Sign-ups are never turned into accounts automatically; a customer registers themselves.</p><div class="table-wrap"><table><thead><tr><th>Email</th><th>Business</th><th>Interest</th><th>Agreed</th><th>Account</th></tr></thead><tbody id="earlyRows"></tbody></table></div>
+<h2>Administrator log</h2><p class="hint">Latest 100 entries: who looked at or changed what.</p><div class="table-wrap"><table><thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Customer</th></tr></thead><tbody id="auditRows"></tbody></table></div></div>
 </main>
 <footer>
   <div><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="170px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="170" height="57"></picture><p>Independent software for businesses that use Pakistan Post. ePost.pk is not affiliated with, endorsed by or connected to Pakistan Post. Postal booking, delivery, complaints and money order issuance remain with the postal operator.</p><small>Figures in the homepage preview are demonstration data. Your own dashboard shows only your records.</small></div>

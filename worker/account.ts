@@ -2,12 +2,16 @@
 // Account Durable Object: one instance PER CUSTOMER (addressed only by the user id taken from the verified session, never from the request).
 // That makes cross-account access structurally impossible: a request can only ever reach its own session's object.
 import { DurableObject } from "cloudflare:workers";
+import * as core from "../site/ship-core.js";
+import { ShipStore } from "./shipments";
 import { BLOB_NAMES, MAX_BLOB_BYTES, type BlobName } from "./validate";
 
 const now = () => Math.floor(Date.now() / 1000);
-export const ACTIVITY_TYPES = ["labels_printed", "labels_pdf", "profile_saved", "mapping_saved", "shipment_added", "shipment_removed", "business_saved", "login"] as const;
+export const ACTIVITY_TYPES = ["labels_printed", "labels_pdf", "profile_saved", "mapping_saved", "shipment_added", "shipment_removed", "business_saved", "login", "shipments_imported", "shipments_exported", "complaint_prepared", "complaint_recorded", "money_orders_printed", "summary_emailed"] as const;
 
+export type Tracking = ReturnType<typeof core.summarize> & { bandNames: string[]; bands4: number[]; complaints: Record<string, number>; followUpsDue: number };
 export type Dashboard = {
+  tracking: Tracking;
   shipments: { total: number; inTransit: number; delivered: number; returned: number; notChecked: number; aging: number; agingDays: number };
   payments: { pendingCount: number; pendingAmount: number };
   labels: { printedTotal: number; printedLast30Days: number; batches: number };
@@ -18,22 +22,35 @@ export type Dashboard = {
 
 export class Account extends DurableObject {
   private sql: SqlStorage;
+  private store: ShipStore;
+  private ready = false;
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
     this.sql = ctx.storage.sql;
+    this.store = new ShipStore(this.sql);
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS blobs(name TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, type TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0);`);
     });
   }
+  /** First use: carry the earlier `shipments` document into the shipment table (once), then serve it from the table. */
+  private ensure(): void {
+    if (this.ready) return;
+    const row = this.sql.exec("SELECT json FROM blobs WHERE name='shipments'").toArray()[0];
+    this.store.migrateLegacy(row ? JSON.parse(String(row.json)) : null);
+    if (row) this.sql.exec("DELETE FROM blobs WHERE name='shipments'");
+    this.ready = true;
+  }
   async getBlob(name: BlobName): Promise<unknown | null> {
     if (!BLOB_NAMES.includes(name)) return null;
+    if (name === "shipments") { this.ensure(); const v = this.store.legacyView(); return v.length ? v : null; }
     const row = this.sql.exec("SELECT json FROM blobs WHERE name=?", name).toArray()[0];
     return row ? JSON.parse(String(row.json)) : null;
   }
   /** `value` was already validated by the Worker. The size is checked again here as the last line of defence. */
   async putBlob(name: BlobName, value: unknown): Promise<boolean> {
     if (!BLOB_NAMES.includes(name)) return false;
+    if (name === "shipments") { this.ensure(); this.store.legacyReplace(value as Record<string, string>[]); return true; }
     const text = JSON.stringify(value);
     if (text.length > MAX_BLOB_BYTES) return false;
     this.sql.exec("INSERT OR REPLACE INTO blobs(name,json,updated_at) VALUES(?,?,?)", name, text, now());
@@ -44,24 +61,26 @@ export class Account extends DurableObject {
     this.sql.exec("INSERT INTO activity(at,type,count) VALUES(?,?,?)", now(), type, Math.max(0, Math.min(100000, Math.floor(count))));
     this.sql.exec("DELETE FROM activity WHERE id < (SELECT MAX(id) FROM activity) - 500");
   }
+  async bands(): Promise<number[]> { const st = (await this.getBlob("settings")) as { bands?: number[] } | null; return st?.bands && core.validBands(st.bands) ? st.bands : core.DEFAULT_BANDS; }
   async dashboard(agingDays = 15): Promise<Dashboard> {
-    const shipments = ((await this.getBlob("shipments")) ?? []) as { booked: string; amount: string; status: string; payment: string }[];
+    this.ensure();
+    const bands = await this.bands(), today = core.todayPK(), shipments = this.store.all();
     const profiles = ((await this.getBlob("profiles")) ?? { profiles: [] }) as { profiles: unknown[] };
     const templates = ((await this.getBlob("templates")) ?? []) as unknown[];
-    const day = 86400000, today = Date.now();
     let inTransit = 0, delivered = 0, returned = 0, notChecked = 0, aging = 0, pendingCount = 0, pendingAmount = 0;
     for (const s of shipments) {
       if (s.status === "transit") inTransit++; else if (s.status === "delivered") delivered++; else if (s.status === "returned") returned++; else notChecked++;
-      const age = Math.floor((today - new Date(`${s.booked}T00:00:00Z`).getTime()) / day);
-      if (s.status !== "delivered" && s.status !== "returned" && age >= agingDays) aging++;
-      const amount = Number(s.amount) || 0;
-      if (amount > 0 && s.payment !== "received" && s.payment !== "none") { pendingCount++; pendingAmount += amount; }
+      if (core.isOpen(s.status) && core.ageOf(s, today) >= agingDays) aging++;
+      const amount = s.amount ?? 0;
+      if (amount > 0 && s.payment === "pending") { pendingCount++; pendingAmount += amount; }
     }
     const sum = (where: string, ...args: number[]) => Number(this.sql.exec(`SELECT COALESCE(SUM(count),0) n FROM activity WHERE type IN ('labels_printed','labels_pdf') ${where}`, ...args).one().n);
     const batches = Number(this.sql.exec("SELECT COUNT(*) n FROM activity WHERE type IN ('labels_printed','labels_pdf')").one().n);
     const recent = this.sql.exec("SELECT at,type,count FROM activity WHERE type<>'login' ORDER BY id DESC LIMIT 10").toArray().map((r) => ({ at: Number(r.at), type: String(r.type), count: Number(r.count) }));
     const printedTotal = sum("");
+    const complaints = this.store.complaints();
     return {
+      tracking: { ...core.summarize(shipments, today, bands), bandNames: core.BAND_NAMES, bands4: bands, complaints: this.store.complaintCounts(), followUpsDue: core.complaintsDue(complaints as never, today).length },
       shipments: { total: shipments.length, inTransit, delivered, returned, notChecked, aging, agingDays },
       payments: { pendingCount, pendingAmount },
       labels: { printedTotal, printedLast30Days: sum("AND at>?", now() - 30 * 86400), batches },
@@ -69,12 +88,38 @@ export class Account extends DurableObject {
       hasData: { shipments: shipments.length > 0, labels: batches > 0, activity: recent.length > 0 },
     };
   }
+  // ---- shipments (all validation lives in ShipStore / the shared core) ----
+  async shipList(query: Record<string, unknown>) { this.ensure(); return { ...this.store.list(query, core.todayPK(), await this.bands()), bands: await this.bands() }; }
+  async shipExport(query: Record<string, unknown>) { this.ensure(); await this.addActivity("shipments_exported", 1); return this.store.exportRows(query, core.todayPK(), await this.bands()); }
+  async shipAdd(raw: unknown, allowReforward: boolean) { this.ensure(); const r = this.store.add(raw, core.todayPK(), allowReforward); if (r.ok) await this.addActivity("shipment_added", 1); return r; }
+  async shipImport(rows: unknown[], opts: { onDuplicate: string; onReforward: string; dryRun: boolean }) { this.ensure(); const r = this.store.import(rows, core.todayPK(), opts); if (!opts.dryRun && r.added) await this.addActivity("shipments_imported", r.added); return r; }
+  async shipUpdate(id: string, patch: Record<string, unknown>) { this.ensure(); return this.store.update(id, patch, core.todayPK()); }
+  async shipRemove(id: string) { this.ensure(); const ok = this.store.remove(id); if (ok) await this.addActivity("shipment_removed", 1); return ok; }
+  async shipStatusImport(updates: { article: string; status: string; asOf: string; booked: string }[], dryRun: boolean) { this.ensure(); return this.store.statusImport(updates, core.todayPK(), dryRun); }
+  // ---- complaints ----
+  async complaintList() { this.ensure(); const list = this.store.complaints(); return { complaints: list, due: core.complaintsDue(list as never, core.todayPK()).length }; }
+  async complaintCreate(input: { kind: string; shipmentIds: string[]; reason: string }) { this.ensure(); const r = this.store.complaintCreate(input, core.todayPK()); if (r.ok) await this.addActivity("complaint_prepared", 1); return r; }
+  async complaintEdit(id: string, patch: Record<string, unknown>) { this.ensure(); return this.store.complaintEdit(id, patch, core.todayPK()); }
+  async complaintApprove(id: string) { this.ensure(); return this.store.complaintApprove(id); }
+  async complaintRecord(id: string, input: Record<string, unknown>) { this.ensure(); const r = this.store.complaintRecord(id, input); if (r.ok) await this.addActivity("complaint_recorded", 1); return r; }
+  async complaintClose(id: string, note: string) { this.ensure(); return this.store.complaintClose(id, note); }
+  async complaintDelete(id: string) { this.ensure(); return this.store.complaintDelete(id); }
+  /** Minimum-necessary usage counts for the administrator console and for future per-customer usage measurement. No shipment or complaint content. */
+  async usage() {
+    this.ensure();
+    const n = (types: string[]) => Number(this.sql.exec(`SELECT COALESCE(SUM(count),0) n FROM activity WHERE type IN (${types.map(() => "?").join(",")})`, ...types).one().n);
+    const last = this.sql.exec("SELECT MAX(at) at FROM activity").toArray()[0]?.at;
+    return { shipments: this.store.count(), shipmentsImported: n(["shipments_imported"]), labelsPrepared: n(["labels_printed", "labels_pdf"]), moneyOrdersPrepared: n(["money_orders_printed"]), complaints: this.store.complaintCounts(), complaintsPrepared: n(["complaint_prepared"]), summariesEmailed: n(["summary_emailed"]), lastActivityAt: last === null || last === undefined ? null : Number(last) };
+  }
   /** Account deletion: removes every stored row of this customer. */
   async wipe(): Promise<void> { await this.ctx.storage.deleteAll(); }
   /** Data export (the customer's own copy). */
   async exportAll(): Promise<Record<string, unknown>> {
     const out: Record<string, unknown> = {};
     for (const name of BLOB_NAMES) out[name] = await this.getBlob(name);
+    this.ensure();
+    out.shipmentRecords = this.store.all();
+    out.complaints = this.store.complaints();
     out.activity = this.sql.exec("SELECT at,type,count FROM activity ORDER BY id").toArray();
     return out;
   }

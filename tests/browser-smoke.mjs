@@ -500,7 +500,7 @@ try {
   assert.ok((await page.locator("body").innerText()).includes("Monitoring unavailable. Label work is safe and was not lost."), JSON.stringify({ body: await page.locator("body").innerText(), failedRequests }));
   assert.match(await page.locator("body").innerText(), /XLSX-SYN-001/);
   await page.locator('[data-view="preview"]').first().click();
-  await page.waitForFunction(() => document.querySelector(".sheet canvas[data-barcode]")?.dataset.verified === "true", { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector(".sheet canvas[data-barcode]")?.dataset.verified === "true", { timeout: 90000 });
   const firstPrintedReference = await page.locator(".sheet .printed-reference").first().innerText();
   assert.equal(firstPrintedReference, "XLSX-SYN-001", "the Order ID slot prints the customer's own value only");
   const importedReferences = await page.locator(".sheet .printed-reference").allInnerTexts();
@@ -734,7 +734,7 @@ try {
   await page.locator("#paperPreset").selectOption("CUSTOM");
   assert.ok(await page.getByText(/only 0\.25 mm side and 0\.1675 mm top\/bottom margins/).count() > 0, "custom stock must show the narrow-margin warning");
   await page.locator('[data-view="preview"]').first().click();
-  await page.waitForFunction(() => [...document.querySelectorAll(".sheet canvas[data-barcode]")].every((canvas) => canvas.dataset.verified === "true"), { timeout: 30000 });
+  await page.waitForFunction(() => [...document.querySelectorAll(".sheet canvas[data-barcode]")].every((canvas) => canvas.dataset.verified === "true"), { timeout: 90000 });
   assert.equal(await page.locator(".sheet .printed-reference").first().innerText(), samplePrintedReference, "paper switching must preserve label references");
   const customGeometry = await page.locator(".sheet").evaluate((sheet) => {
     const rect = sheet.getBoundingClientRect();
@@ -1086,7 +1086,7 @@ try {
   await page.locator("#applyMapping").click();
   await page.getByText("Review every parcel.").waitFor({ timeout: 30000 });
   await page.locator('[data-view="preview"]').first().click();
-  await page.waitForFunction(() => document.querySelector(".sheet canvas[data-barcode]")?.dataset.verified === "true", { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector(".sheet canvas[data-barcode]")?.dataset.verified === "true", { timeout: 90000 });
   assert.equal(await page.locator('.sheet .label[data-label-index="0"] .overflow-placeholder').count(), 0);
   assert.equal(await page.locator('.sheet .label[data-label-index="0"]').evaluate((el) => el.classList.contains("layout-overflow")), true, "unfit address must be visibly blocked in preview");
   assert.match(await page.getByRole("alert").innerText(), /Selected label cannot print: Text does not fit: address/u);

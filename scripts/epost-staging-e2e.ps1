@@ -1,4 +1,4 @@
-# Runs the account API suite (tests/account-api.mjs) against the PRIVATE staging Worker on the real Cloudflare runtime.
+# Runs the account API suite (tests/account-api.mjs) and the tracking/complaints/admin suite (tests/tracking-api.mjs) against the PRIVATE staging Worker on the real Cloudflare runtime.
 # The Worker is switched to test mode (MAIL_MODE=outbox, fictional admin address) for the run only and is ALWAYS redeployed in normal mode afterwards.
 # Uses the deploy credential and the stored staging key. Prints no secrets. Fictional data only.
 Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
@@ -25,6 +25,7 @@ try {
     $env:TARGET_URL = 'https://staging.epost.pk'; $env:STAGING_KEY = $key
     & node tests/account-api.mjs
     $code = $LASTEXITCODE
+    if ($code -eq 0) { & node tests/tracking-api.mjs; $code = $LASTEXITCODE }
 } finally {
     Write-Host '[STEP] staging -> normal mode'
     $env:TARGET_URL = $null; $env:STAGING_KEY = $null

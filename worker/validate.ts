@@ -1,7 +1,8 @@
 // Server-side validation of every customer-stored document. Values are stored as data and never rendered as HTML by the server.
+import { DEFAULT_BANDS, validBands } from "../site/ship-core.js";
 import { clean } from "./util";
 
-export const BLOB_NAMES = ["business", "profiles", "templates", "lastMapping", "shipments"] as const;
+export const BLOB_NAMES = ["business", "profiles", "templates", "lastMapping", "shipments", "settings"] as const;
 export type BlobName = (typeof BLOB_NAMES)[number];
 export class ValidationError extends Error {}
 
@@ -62,6 +63,12 @@ export function validateBlob(name: BlobName, input: unknown): unknown {
     case "lastMapping": {
       if (!isObject(input)) return fail("Invalid mapping.");
       return { mapping: plainJson(input.mapping), binding: plainJson(input.binding), captions: plainJson(input.captions) };
+    }
+    case "settings": {
+      if (!isObject(input)) return fail("Invalid settings.");
+      const bands = input.bands === undefined ? DEFAULT_BANDS : input.bands;
+      if (!validBands(bands)) return fail("Aging thresholds must be four whole numbers (days), each larger than the one before, up to 365.");
+      return { bands, emailSummary: input.emailSummary === true };
     }
     case "shipments": {
       if (!Array.isArray(input) || input.length > 2000) return fail("At most 2000 shipment records.");

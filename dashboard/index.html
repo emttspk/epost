@@ -31,6 +31,7 @@
 <h2>Your numbers</h2>
 <label class="inline">Treat a shipment as aging after <input id="agingDays" type="number" min="1" max="365" value="15"> days</label>
 <div class="dash-grid" aria-live="polite"><div class="stat" id="sTotal"></div><div class="stat" id="sTransit"></div><div class="stat" id="sAging"></div><div class="stat" id="sPending"></div><div class="stat" id="sLabels"></div><div class="stat" id="sProfiles"></div></div>
+<div id="trackDash" aria-live="polite"></div>
 <h2>Calibration sheets</h2><p>Print one on plain paper at 100% and check it against your labels before using real stock.</p><div class="cta-row"><button class="small-btn" type="button" data-calibration="A4">A4 · 65 × 44 mm sheet</button><button class="small-btn" type="button" data-calibration="CUSTOM">Custom 190.5 × 254 mm sheet</button></div>
 <h2>Recent activity</h2><ul id="recent" class="activity"></ul>
 <div class="cta-row"><a class="button btn-green" href="/account/">Account and business profile</a><a class="button btn-line" href="/app/">Edit sender profiles in the label workspace</a><button class="small-btn" type="button" id="signout">Sign out</button></div></div>

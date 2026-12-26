@@ -20,7 +20,8 @@
     "test:mo-receiver": "node tests/mo-receiver-ink-smoke.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test:dynamic-labels": "node tests/dynamic-labels-smoke.mjs",
-    "test:site": "node tests/site-smoke.mjs"
+    "test:site": "node tests/site-smoke.mjs",
+    "test:tracking-api": "node tests/tracking-api.mjs"
   },
   "dependencies": {
     "@fontsource/noto-naskh-arabic": "^5.3.0",
