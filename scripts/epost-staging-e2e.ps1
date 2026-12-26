@@ -1,8 +1,8 @@
 # Runs the account API suite (tests/account-api.mjs) and the tracking/complaints/admin suite (tests/tracking-api.mjs) against the PRIVATE staging Worker on the real Cloudflare runtime.
 # The Worker is switched to test mode (MAIL_MODE=outbox, fictional admin address) for the run only and is ALWAYS redeployed in normal mode afterwards.
 # Uses the deploy credential and the stored staging key. Prints no secrets. Fictional data only.
-# -Suites all (default) | workspace (EPOST-006A workspace UI only, e.g. when the account suite's per-address limits are still cooling down).
-param([ValidateSet('all', 'workspace')][string]$Suites = 'all')
+# -Suites all (default) | batch (EPOST-006C shared batch only) | workspace (EPOST-006A workspace UI only, e.g. when the account suite's per-address limits are still cooling down).
+param([ValidateSet('all', 'workspace', 'batch')][string]$Suites = 'all')
 Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
 $identity = Get-EPostIdentity
 $root = $identity.AppRoot
@@ -29,14 +29,19 @@ try {
     $code = 0
     if ($Suites -eq 'all') { & node tests/account-api.mjs; $code = $LASTEXITCODE }
     if ($code -eq 0 -and $Suites -eq 'all') { & node tests/tracking-api.mjs; $code = $LASTEXITCODE }
-    if ($code -eq 0) { & node tests/workspace-ui.mjs; $code = $LASTEXITCODE }   # EPOST-006A unified workspace (desktop + mobile, screenshots)
+    if ($code -eq 0 -and $Suites -ne 'batch') { & node tests/workspace-ui.mjs; $code = $LASTEXITCODE }   # EPOST-006A unified workspace (desktop + mobile, screenshots)
     if ($code -eq 0) { & node tests/batches-api.mjs; $code = $LASTEXITCODE }    # EPOST-006C shared batch API
     if ($code -eq 0) { & node tests/workspace-flow.mjs; $code = $LASTEXITCODE } # EPOST-006C one upload, four services
 } finally {
     Write-Host '[STEP] staging -> normal mode'
     $env:TARGET_URL = $null; $env:STAGING_KEY = $null
-    & node $wrangler deploy --env="" | Out-Null
-    $restore = $LASTEXITCODE
+    # A network outage must not leave staging in test mode: try for up to about 5 minutes.
+    for ($try = 1; $try -le 10; $try++) {
+        & node $wrangler deploy --env="" | Out-Null
+        $restore = $LASTEXITCODE
+        if ($restore -eq 0) { break }
+        Write-Host "[RETRY] normal-mode redeploy failed (attempt $try)"; Start-Sleep -Seconds 30
+    }
     Pop-Location
     $env:CLOUDFLARE_API_TOKEN = $null; $env:CLOUDFLARE_ACCOUNT_ID = $null; $env:XDG_CONFIG_HOME = $null
 }
