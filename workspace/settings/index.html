@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings | ePost.pk workspace</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#062e23">
+<link rel="icon" type="image/png" href="/assets/icons/package-green.png">
+<link rel="stylesheet" href="/site/site.css">
+<link rel="stylesheet" href="/site/workspace.css">
+</head>
+<body class="ws" data-workspace="settings">
+<a class="ws-skip" href="#ws-main">Skip to content</a>
+<aside class="ws-side" id="ws-side" aria-label="Workspace">
+  <a class="ws-brand" href="/workspace/" aria-label="ePost.pk workspace dashboard"><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="170px"><img class="brand-logo" src="/assets/brand/epost-logo.png" alt="ePost.pk" width="170" height="56"></picture></a>
+  <nav class="ws-nav" aria-label="Workspace navigation"><a href="/workspace/" data-ws="dashboard" title="Dashboard"><img class="ws-ic-off" src="/assets/icons/house-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/house-green.png" alt="" width="22" height="22">Dashboard</a><a href="/workspace/labels/" data-ws="labels" title="Labels"><img class="ws-ic-off" src="/assets/icons/printer-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/printer-green.png" alt="" width="22" height="22">Labels</a><a href="/workspace/money-orders/" data-ws="money-orders" title="Money Orders"><img class="ws-ic-off" src="/assets/icons/file-text-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/file-text-green.png" alt="" width="22" height="22">Money Orders<span class="ws-soon">Soon</span></a><a href="/workspace/tracking/" data-ws="tracking" title="Tracking"><img class="ws-ic-off" src="/assets/icons/map-pin-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/map-pin-green.png" alt="" width="22" height="22">Tracking</a><a href="/workspace/complaints/" data-ws="complaints" title="Complaints"><img class="ws-ic-off" src="/assets/icons/message-square-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/message-square-green.png" alt="" width="22" height="22">Complaints</a><a href="/workspace/shipments/" data-ws="shipments" title="Shipments"><img class="ws-ic-off" src="/assets/icons/package-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/package-green.png" alt="" width="22" height="22">Shipments</a><a href="/workspace/payments/" data-ws="payments" title="Payments"><img class="ws-ic-off" src="/assets/icons/coins-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/coins-green.png" alt="" width="22" height="22">Payments</a><a href="/workspace/settings/" data-ws="settings" title="Settings" aria-current="page"><img class="ws-ic-off" src="/assets/icons/settings-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/settings-green.png" alt="" width="22" height="22">Settings</a></nav>
+  <div class="ws-side-foot">Free early access. Independent software, not affiliated with Pakistan Post. <a href="/help/">Help</a></div>
+</aside>
+<button class="ws-scrim" type="button" tabindex="-1" aria-label="Close menu"></button>
+<div class="ws-body">
+  <header class="ws-top">
+    <button class="ws-menu" type="button" aria-expanded="false" aria-controls="ws-side">Menu</button>
+    <h1>Settings</h1>
+    <div class="ws-account"><button type="button" aria-expanded="false" aria-haspopup="true"><span class="ws-avatar" aria-hidden="true">·</span><span class="ws-name">Account</span></button>
+      <div class="ws-account-menu" hidden><p id="wsEmail"></p><a href="/workspace/settings/">Account settings</a><a href="/admin/" id="wsAdmin" hidden>Administration</a><a href="/">ePost.pk home</a><button type="button" id="wsSignout">Sign out</button></div></div>
+  </header>
+  <main id="ws-main" class="ws-main">
+<div class="page" style="padding:0"><p class="lede">Signed in as <b id="acctEmail"></b>.</p>
+<h2>Profile and business details</h2>
+<form class="form" id="profileForm" aria-label="Profile"><label>Your name<input name="name" maxlength="80" required></label><label>Account type<select name="type"><option value="individual">Individual</option><option value="business">Business</option></select></label>
+<label>Business name<input name="businessName" maxlength="120"></label><label>Contact person<input name="contactName" maxlength="80"></label><label>Phone<input name="phone" maxlength="30" autocomplete="tel"></label><label>City<input name="city" maxlength="60"></label><label>Province<input name="province" maxlength="60"></label><label>Website<input name="website" maxlength="120"></label>
+<p class="hint">Do not enter a national ID number (CNIC) here. Sender profiles for labels are edited in the <a href="/workspace/labels/" style="text-decoration:underline">Labels module</a>.</p><button class="button btn-green" type="submit">Save profile</button><p class="form-status" role="status"></p></form>
+<h2>Change password</h2>
+<form class="form" id="pwForm" aria-label="Change password"><label>Current password<input type="password" name="current" required autocomplete="current-password"></label><label>New password<input type="password" name="next" required minlength="10" maxlength="128" autocomplete="new-password"></label><label>Repeat the new password<input type="password" name="again" required minlength="10" maxlength="128" autocomplete="new-password"></label><button class="button btn-green" type="submit">Change password</button><p class="form-status" role="status"></p></form>
+<h2>Your data</h2><p>Download everything stored in your account, or delete the account and all of its data.</p><div class="cta-row"><button class="button btn-line" type="button" id="exportBtn">Download my data</button></div>
+<form class="form" id="deleteForm" aria-label="Delete account"><label>Password<input type="password" name="password" required autocomplete="current-password"></label><label class="check"><input type="checkbox" name="sure"><span>Delete my account and all its data permanently.</span></label><button class="button" style="background:#a52e2d;color:#fff" type="submit">Delete my account</button><p class="form-status" role="status"></p></form></div>
+  </main>
+</div>
+<script type="module" src="/site/workspace.js"></script>
+<script type="module" src="/site/account.js"></script>
+</body>
+</html>

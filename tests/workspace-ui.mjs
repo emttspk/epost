@@ -1,0 +1,165 @@
+// EPOST-006A unified customer workspace in a real browser (desktop + mobile) against a LOCAL Worker. Fictional data only.
+// Registration -> workspace, returning-customer navigation, legacy bookmarks, unified Labels/Money Orders shell, mobile sidebar,
+// unauthorised access, disabled summary e-mail endpoint, and the shared label engine. Screenshots go to the test workspace for the reference comparison.
+import { chromeExecutable } from "./lib/chrome.mjs";
+import { Client, startWorker } from "./lib/local-worker.mjs";
+import { evidenceFor } from "./lib/workspace.mjs";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const PORT = 8797;
+const w = await startWorker({ port: PORT, name: "ws", vars: { MAIL_MODE: "outbox", PUBLIC_ORIGIN: `http://127.0.0.1:${PORT}` } });
+const evidence = evidenceFor("workspace-ui");
+const axe = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
+const browser = await chromium.launch({ executablePath: chromeExecutable(), headless: true });
+const PW = "Correct-horse-9";
+const SIDEBAR = ["dashboard", "labels", "money-orders", "tracking", "complaints", "shipments", "payments", "settings"];
+const MODULES = SIDEBAR.map((id) => (id === "dashboard" ? "/workspace/" : `/workspace/${id}/`));
+const SERVICES = ["labels", "money-orders", "tracking", "complaints"];
+let n = 0;
+const ok = (id) => console.log(`PASS ${id}`) || n++;
+const mail = new Client(w.base);
+const outbox = async (email) => (await mail.req(`/api/_test/outbox?to=${encodeURIComponent(email)}`)).data.messages;
+const audit = async (page, label) => {
+  await page.evaluate(axe);
+  const r = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.filter((v) => ["serious", "critical", "moderate"].includes(v.impact)).map((v) => `${v.id}: ${v.nodes.map((x) => x.target.join(" ")).slice(0, 3).join(" | ")}`));
+  assert.deepEqual(r, [], `axe ${label}`);
+};
+const noOverflow = async (page, label) => {
+  const wide = await page.evaluate(() => (document.documentElement.scrollWidth <= window.innerWidth + 1 ? [] : [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest(".ws-table,.table-wrap,.sheet-scroller,.ws-side")).slice(0, 5).map((e) => `${e.tagName}.${e.className}#${e.id}`)));
+  assert.deepEqual(wide, [], `horizontal overflow on ${label}`);
+};
+const path = (page) => new URL(page.url()).pathname;
+async function signIn(page, email) {
+  await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW); await page.locator("button[type=submit]").click();
+}
+
+try {
+  // W01 unauthorised access: every workspace page and every legacy bookmark ends on sign-in; nothing private is served.
+  const anon = await (await browser.newContext({ baseURL: w.base })).newPage();
+  for (const p of [...MODULES, "/app/", "/dashboard/", "/account/"]) {
+    await anon.goto(p);
+    assert.equal(path(anon), "/login/", `${p} -> sign in`);
+    assert.match(new URL(anon.url()).searchParams.get("next") ?? "", /^\/workspace\//u, `${p} keeps the destination`);
+    assert.equal(await anon.locator(".ws-side").count(), 0, `${p} shell withheld`);
+  }
+  const api = await anon.evaluate(async () => (await fetch("/api/shipments")).status);
+  assert.equal(api, 401);
+  ok("W01 signed-out visitors get no workspace page (8 modules + 3 legacy bookmarks redirect to sign in, API 401)");
+
+  for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["mobile", { width: 390, height: 844 }]]) {
+    const email = `ws-${name}@example.com`;
+    const ctx = await browser.newContext({ viewport, baseURL: w.base, acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errors = []; page.on("pageerror", (e) => errors.push(`${e} @ ${page.url()}`)); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource.*(401|403|410)/.test(m.text())) errors.push(`${m.text()} @ ${page.url()}`); });
+
+    // W02 registration -> verification -> one sign-in -> the main dashboard
+    await page.goto("/");
+    await page.locator('.hero-actions a[data-journey="register"]').click(); await page.waitForURL("**/register/");
+    await page.locator('[name="name"]').fill(`WS ${name}`); await page.locator('[name="email"]').fill(email);
+    await page.locator('[name="password"]').fill(PW); await page.locator('[name="confirm"]').fill(PW); await page.locator('[name="terms"]').check();
+    await page.locator("button[type=submit]").click(); await page.locator(".form-status.ok").waitFor();
+    const link = /https?:\/\/\S+/.exec((await outbox(email)).find((m) => /Confirm/.test(m.subject)).body)[0];
+    await page.goto(new URL(link).pathname + new URL(link).search);
+    await page.locator("#verifyNext a").click(); await page.waitForURL("**/login/**");
+    assert.match(await page.locator(".form-status").innerText(), /confirmed/i);
+    await signIn(page, email); await page.waitForURL("**/workspace/");
+    await page.locator("#mShip strong").waitFor(); await page.waitForFunction(() => document.querySelector("#sProfiles b"));
+    for (const id of ["mShip", "mFollow"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "0");
+    assert.equal(await page.locator("#dashEmpty").isVisible(), true);
+    await page.screenshot({ path: `${evidence}/${name}-dashboard-new-account.png`, fullPage: true });
+    ok(`${name}-W02 registration and confirmation lead straight to the workspace dashboard with zero counts and empty states`);
+
+    // W03 shared shell on every module, sidebar order, active item, account menu
+    for (const [i, p] of MODULES.entries()) {
+      if (name === "mobile" && i > 0) { await page.goto(p); } else if (i > 0) { await page.locator(`.ws-nav a[data-ws="${SIDEBAR[i]}"]`).click(); await page.waitForURL(`**${p}`); }
+      assert.deepEqual(await page.locator(".ws-nav a").evaluateAll((a) => a.map((x) => x.dataset.ws)), SIDEBAR, `${p} sidebar order`);
+      assert.equal(await page.locator('.ws-nav a[aria-current="page"]').getAttribute("data-ws"), SIDEBAR[i]);
+      await page.waitForFunction(() => document.querySelector(".ws-name")?.textContent !== "Account");
+      assert.equal(await page.locator("#wsAdmin").isHidden(), true, "admin link hidden for customers");
+      if (SIDEBAR[i] === "labels") await page.locator(".ws-main #app .topbar").waitFor();
+      if (SIDEBAR[i] === "shipments" || SIDEBAR[i] === "payments") await page.waitForFunction(() => (document.querySelector('[data-pager="info"]')?.textContent ?? "").length > 0);
+      await audit(page, `${name} ${p}`); await noOverflow(page, `${name} ${p}`);
+      await page.screenshot({ path: `${evidence}/${name}-${SIDEBAR[i]}.png`, fullPage: true });
+    }
+    await page.goto("/workspace/shipments/"); await page.locator("#shipRowsEmpty").waitFor({ state: "visible" });
+    assert.match(await page.locator("#shipRowsEmpty").innerText(), /No shipments yet/);
+    await page.goto("/workspace/payments/"); await page.locator("#payRowsEmpty").waitFor({ state: "visible" });
+    ok(`${name}-W03 all 8 modules share one shell: sidebar Dashboard, Labels, Money Orders, Tracking, Complaints, Shipments, Payments, Settings; one active item; accessible; no overflow`);
+
+    // W04 unified Labels and Money Orders interface (existing engine inside the shell; Money Orders gated)
+    await page.goto("/workspace/labels/"); await page.locator(".ws-main #app .topbar.module-steps").waitFor();
+    assert.equal(await page.locator(".ws-side .ws-brand img.brand-logo").count(), 1);
+    assert.doesNotMatch(await page.locator("body").innerText(), /← ePost\.pk home|INDEPENDENT TOOL|Local-only mode|Garden Shop|Free Seeds/i);
+    assert.ok((await page.locator('#app [data-view="upload"]').count()) >= 1, "engine steps present");
+    await page.goto("/workspace/money-orders/");
+    assert.equal(await page.locator("#moGated").isVisible(), true);
+    assert.match(await page.locator('.ws-nav a[data-ws="money-orders"]').innerText(), /Soon/);
+    ok(`${name}-W04 Labels runs the existing engine inside the workspace shell without legacy chrome; Money Orders shares the shell and stays gated`);
+
+    // W05 summary e-mails are off: no button, endpoint gone, nothing sent
+    await page.goto("/workspace/tracking/"); await page.locator("#trackEmpty").waitFor();
+    assert.equal(await page.locator("#mailSummary").count(), 0);
+    assert.doesNotMatch(await page.locator("body").innerText(), /email me (this|a) summary/i);
+    const status = await page.evaluate(async () => (await fetch("/api/summary/email", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status);
+    assert.equal(status, 410);
+    assert.ok(!(await outbox(email)).some((m) => /summary/i.test(m.subject)));
+    ok(`${name}-W05 shipment summary e-mail: no button, endpoint answers 410, nothing sent; verification and welcome mails still delivered`);
+
+    // W06 mobile sidebar / desktop persistent sidebar
+    if (name === "mobile") {
+      await page.goto("/workspace/");
+      const side = page.locator(".ws-side");
+      assert.ok(((await side.boundingBox())?.x ?? 0) < 0, "sidebar off-canvas when closed");
+      await page.locator(".ws-menu").click();
+      assert.equal(await page.locator(".ws-menu").getAttribute("aria-expanded"), "true");
+      await page.waitForFunction(() => document.querySelector(".ws-side").getBoundingClientRect().x >= 0);
+      await page.screenshot({ path: `${evidence}/mobile-sidebar-open.png` });
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator(".ws-menu").getAttribute("aria-expanded"), "false");
+      await page.locator(".ws-menu").click(); await page.locator(".ws-scrim").click({ position: { x: 370, y: 400 } });
+      assert.equal(await page.locator(".ws-menu").getAttribute("aria-expanded"), "false");
+      await page.locator(".ws-menu").click(); await page.locator('.ws-nav a[data-ws="labels"]').click(); await page.waitForURL("**/workspace/labels/");
+      ok("mobile-W06 mobile sidebar: off-canvas, opens from Menu, closes with Escape or the backdrop, navigates");
+    } else {
+      assert.equal(await page.locator(".ws-menu").isVisible(), false); assert.equal(await page.locator(".ws-side").isVisible(), true);
+      ok("desktop-W06 desktop sidebar is always visible; the Menu button is hidden");
+    }
+
+    // W07 returning customer: sign out, come back through the homepage, services open their modules directly
+    await page.goto("/workspace/"); await page.locator(".ws-account > button").click(); await page.locator("#wsSignout").click(); await page.waitForURL((u) => u.pathname === "/");
+    assert.equal((await ctx.cookies()).length, 0);
+    await page.locator('.hero-actions a[data-journey="signin"]').click(); await page.waitForURL("**/login/**");
+    await signIn(page, email); await page.waitForURL("**/workspace/");
+    await page.goto("/"); await page.waitForFunction(() => document.querySelector("a.service")?.getAttribute("href").startsWith("/workspace/"));
+    assert.deepEqual(await page.locator("#services a.service").evaluateAll((a) => a.map((x) => x.getAttribute("href"))), SERVICES.map((s) => `/workspace/${s}/`));
+    assert.equal(await page.locator(".header-actions .sign").getAttribute("href"), "/workspace/");
+    await page.locator("#services a.service#labels").click(); await page.waitForURL("**/workspace/labels/");
+    for (const [from, to] of [["/tracking/", "/workspace/tracking/"], ["/complaints/", "/workspace/complaints/"], ["/labels/", "/workspace/labels/"], ["/money-orders/", "/workspace/money-orders/"]]) { await page.goto(from); assert.equal(path(page), to, from); }
+    ok(`${name}-W07 returning customer: sign in from the homepage, service cards and service pages open the module in the workspace directly`);
+
+    // W08 legacy bookmarks while signed in
+    for (const [from, to] of [["/app/", "/workspace/labels/"], ["/dashboard/", "/workspace/"], ["/account/", "/workspace/settings/"]]) { await page.goto(from); assert.equal(path(page), to, from); }
+    await page.locator("#acctEmail").waitFor(); assert.equal(await page.locator("#acctEmail").innerText(), email);
+    ok(`${name}-W08 legacy /app/, /dashboard/ and /account/ bookmarks open the matching workspace module`);
+
+    // W09 a signed-out visitor who asked for a module returns to that module after sign-in
+    await ctx.clearCookies();
+    await page.goto("/workspace/payments/"); assert.equal(path(page), "/login/");
+    await signIn(page, email); await page.waitForURL("**/workspace/payments/");
+    ok(`${name}-W09 sign-in returns the customer to the module they asked for`);
+
+    if (errors.length) console.log("ERRORS", JSON.stringify(errors)); assert.deepEqual(errors, [], `console errors ${name}`);
+    await ctx.close();
+  }
+
+  // W10 the label engine is one engine: /app/ (browser/PDF suite entry) and /workspace/labels/ load the same built bundles
+  const scripts = (file) => [...readFileSync(file, "utf8").matchAll(/src="(\/assets\/[^"]+)"/gu)].map((m) => m[1]).sort();
+  assert.deepEqual(scripts("dist/workspace/labels/index.html"), scripts("dist/app/index.html"));
+  assert.ok(scripts("dist/workspace/labels/index.html").some((s) => /\/assets\/boot-/.test(s)));
+  ok("W10 printing parity: the workspace Labels page and the audited /app/ entry load byte-identical engine bundles");
+
+  console.log(`WORKSPACE UI: ${n} checks passed`);
+} catch (error) { console.error(error); console.error(w.log().slice(-800)); process.exitCode = 1; }
+finally { await browser.close(); w.stop(); }

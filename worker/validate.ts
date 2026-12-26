@@ -68,7 +68,8 @@ export function validateBlob(name: BlobName, input: unknown): unknown {
       if (!isObject(input)) return fail("Invalid settings.");
       const bands = input.bands === undefined ? DEFAULT_BANDS : input.bands;
       if (!validBands(bands)) return fail("Aging thresholds must be four whole numbers (days), each larger than the one before, up to 365.");
-      return { bands, emailSummary: input.emailSummary === true };
+      // Summary e-mails are permanently off (EPOST-006A); an old client asking for them is stored as off.
+      return { bands, emailSummary: false };
     }
     case "shipments": {
       if (!Array.isArray(input) || input.length > 2000) return fail("At most 2000 shipment records.");

@@ -21,3 +21,8 @@
 /site/ship-core.js @emttspk
 /docs/TRACKING_ARCHITECTURE.md @emttspk
 /worker/admin-usage.ts @emttspk
+
+# Unified customer workspace and permanent service order (EPOST-006A)
+/tests/workspace.test.ts @emttspk
+/site/workspace.css @emttspk
+/site/workspace.js @emttspk

@@ -19,7 +19,7 @@ const linkFor = async (email, pattern) => { const m = (await mailClient.req(`/ap
 const audit = async (page, label) => {
   await page.evaluate(axe);
   const r = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.filter((v) => ["serious", "critical", "moderate"].includes(v.impact)).map((v) => `${v.id}: ${v.nodes.map((x) => x.target.join(" ")).slice(0, 3).join(" | ")}`));
-  assert.deepEqual(r, [], `axe ${label}`);
+  if (r.length) console.log("AXE", label, JSON.stringify(r)); assert.deepEqual(r, [], `axe ${label}`);
 };
 const noOverflow = async (page, label) => {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 ? [] : [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 5).map((e) => `${e.tagName}.${e.className}#${e.id} right=${Math.round(e.getBoundingClientRect().right)}`));
@@ -55,17 +55,17 @@ async function journey(name, viewport, email) {
   await page.locator("#verifyNext a").click();
   await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW);
   await page.locator("button[type=submit]").click();
-  await page.waitForURL("**/dashboard/");
-  ok(`${name}-U2 email link verifies the account and sign-in opens the dashboard`);
-  // dashboard: empty state, no demo numbers
+  await page.waitForURL("**/workspace/");
+  ok(`${name}-U2 email link verifies the account and sign-in opens the workspace dashboard`);
+  // dashboard: empty state, no demo numbers (EPOST-006A workspace)
   await page.locator("#sTotal b").waitFor();
-  const first = await page.locator(".dash-grid").innerText();
-  assert.match(first, /No shipments recorded yet/); assert.match(first, /No label batches yet/); assert.match(first, /No sender profile yet/);
-  assert.doesNotMatch(await page.locator("main").innerText(), /12,450|Demonstration data/i);
-  assert.equal(await page.locator("#sTotal b").innerText(), "0");
-  const tiles = await page.locator(".dash-services .service-title h2").allInnerTexts();
-  assert.deepEqual(tiles, ["Tracking", "Complaints", "Labels", "Money Orders"]);
-  assert.equal(await page.locator(".dash-services a[href*='money']").count(), 0, "Money Orders is not linked");
+  const first = await page.locator("main").innerText();
+  assert.match(first, /No shipments recorded yet/); assert.match(first, /No label batches yet/); assert.match(first, /No sender profile yet/); assert.match(first, /No shipments yet/);
+  assert.doesNotMatch(first, /12,450|82,450|Demonstration data/i);
+  for (const id of ["mShip", "mFollow"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "0");
+  for (const id of ["mRecv", "mPend"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "Rs. 0");
+  assert.deepEqual(await page.locator(".ws-services a").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
+  assert.match(await page.locator('.ws-services a[data-service="money-orders"]').innerText(), /Opens after validation/);
   for (const id of ["A4", "CUSTOM"]) {
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator(`[data-calibration="${id}"]`).click()]);
     const bytes = readFileSync(await download.path());
@@ -73,19 +73,19 @@ async function journey(name, viewport, email) {
   }
   await audit(page, `${name} dashboard empty`); await noOverflow(page, `${name} dashboard`);
   await page.screenshot({ path: `${evidence}/${name}-dashboard-empty.png`, fullPage: true });
-  ok(`${name}-U3 dashboard: four services, honest empty states, Money Orders unavailable`);
+  ok(`${name}-U3 dashboard: four services in order, honest zero states, Money Orders gated`);
   // add shipments in Tracking (synced into the account)
-  await page.goto("/tracking/");
+  await page.goto("/tracking/"); await page.waitForURL("**/workspace/tracking/"); // a signed-in customer goes straight to the module
   const old = new Date(Date.now() - 25 * 864e5).toISOString().slice(0, 10);
   await page.locator('input[name="article"]').fill("TEST-ART-1"); await page.locator('input[name="booked"]').fill(old); await page.locator('input[name="amount"]').fill("3200");
   await page.locator("#trackForm button[type=submit]").click();
   await page.locator("#trackRows tr", { hasText: "TEST-ART-1" }).waitFor();
   await page.waitForTimeout(1500);
-  await page.goto("/dashboard/");
-  await page.locator("#sTotal b", { hasText: "1" }).waitFor();
-  const t = await page.locator(".dash-grid").innerText();
-  assert.match(t, /Rs\. 3,200/); assert.match(t, /aging 15\+ days/);
-  assert.equal(await page.locator("#sAging b").innerText(), "1");
+  await page.goto("/workspace/");
+  await page.locator("#mShip strong", { hasText: "1" }).waitFor();
+  assert.equal(await page.locator("#mPend strong").innerText(), "Rs. 3,200"); assert.equal(await page.locator("#mFollow strong").innerText(), "1");
+  assert.match(await page.locator("#dashRows").innerText(), /TEST-ART-1[\s\S]*25 days[\s\S]*Pending/);
+  assert.equal(await page.locator("#pAging .ws-warn").isVisible(), true); assert.equal(await page.locator("#rOut").innerText(), "Rs. 3,200");
   await audit(page, `${name} dashboard data`);
   await page.screenshot({ path: `${evidence}/${name}-dashboard-data.png`, fullPage: true });
   ok(`${name}-U4 shipment entered in Tracking appears on the dashboard (count, aging, pending payment)`);
@@ -106,13 +106,13 @@ async function journey(name, viewport, email) {
   await page.waitForTimeout(1800);
   const ctx2 = await browser.newContext({ viewport, baseURL: w.base });
   const p2 = await ctx2.newPage();
-  await p2.goto("/login/"); await p2.locator('[name="email"]').fill(email); await p2.locator('[name="password"]').fill(PW); await p2.locator("button[type=submit]").click(); await p2.waitForURL("**/dashboard/");
+  await p2.goto("/login/"); await p2.locator('[name="email"]').fill(email); await p2.locator('[name="password"]').fill(PW); await p2.locator("button[type=submit]").click(); await p2.waitForURL("**/workspace/");
   await p2.goto("/app/"); await p2.waitForSelector(".topbar");
   const synced = await p2.evaluate(() => JSON.parse(localStorage.getItem("epost-sender-profiles-v1") ?? "null"));
   assert.equal(synced?.profiles?.[0]?.businessName, "Sync Test");
   ok(`${name}-U6 saved sender profile follows the account to another device`);
   // sign out clears this browser's copy
-  await p2.goto("/dashboard/"); await p2.locator("#sTotal b").waitFor(); await p2.locator("#signout").click(); await p2.waitForURL((u) => u.pathname === "/");
+  await p2.goto("/dashboard/"); await p2.locator("#sTotal b").waitFor(); await p2.locator(".ws-account > button").click(); await p2.locator("#wsSignout").click(); await p2.waitForURL((u) => u.pathname === "/");
   assert.equal(await p2.evaluate(() => localStorage.getItem("epost-sender-profiles-v1")), null);
   assert.equal((await p2.context().cookies()).length, 0);
   await p2.goto("/dashboard/"); await p2.waitForURL("**/login/**");
@@ -128,14 +128,14 @@ try {
   const m = !only || only === "mobile" ? await journey("mobile", { width: 390, height: 844 }, "mob@example.com") : undefined;
   // cross-account on the SAME browser: a different customer signing in must not receive the previous customer's local copy
   const p = a.page;
-  await p.goto("/login/"); await p.locator('[name="email"]').fill("desk@example.com"); await p.locator('[name="password"]').fill(PW); await p.locator("button[type=submit]").click(); await p.waitForURL("**/dashboard/");
+  await p.goto("/login/"); await p.locator('[name="email"]').fill("desk@example.com"); await p.locator('[name="password"]').fill(PW); await p.locator("button[type=submit]").click(); await p.waitForURL("**/workspace/");
   await p.goto("/app/"); await p.waitForSelector(".topbar");
   assert.ok(await p.evaluate(() => localStorage.getItem("epost-sender-profiles-v1")), "desk user's profile restored");
   await p.context().clearCookies(); // session expires without a sign-out; local data from desk user remains in the browser
   const other = new Client(w.base);
   await other.req("/api/auth/register", { method: "POST", body: { email: "other@example.com", password: PW, type: "individual", name: "Other", terms: true } });
   await other.req("/api/auth/verify", { method: "POST", body: { token: /token=([\w-]+)/.exec((await mailClient.req("/api/_test/outbox?to=other@example.com")).data.messages[0].body)[1] } });
-  await p.goto("/login/"); await p.locator('[name="email"]').fill("other@example.com"); await p.locator('[name="password"]').fill(PW); await p.locator("button[type=submit]").click(); await p.waitForURL("**/dashboard/");
+  await p.goto("/login/"); await p.locator('[name="email"]').fill("other@example.com"); await p.locator('[name="password"]').fill(PW); await p.locator("button[type=submit]").click(); await p.waitForURL("**/workspace/");
   await p.goto("/app/"); await p.waitForSelector(".topbar");
   assert.equal(await p.evaluate(() => localStorage.getItem("epost-sender-profiles-v1")), null, "previous customer's profile must not leak");
   assert.equal(await p.evaluate(() => localStorage.getItem("epost-shipment-notebook-v1")), null);
@@ -145,7 +145,7 @@ try {
   const ap = await ctxA.newPage();
   await ap.goto("/register/"); await ap.locator('[name="name"]').fill("Admin"); await ap.locator('[name="email"]').fill("admin@example.com"); await ap.locator('[name="password"]').fill(PW); await ap.locator('[name="confirm"]').fill(PW); await ap.locator('[name="terms"]').check(); await ap.locator("button[type=submit]").click(); await ap.locator(".form-status.ok").waitFor();
   await ap.goto(await linkFor("admin@example.com", /Confirm/)); await ap.locator("#verifyNext").waitFor({ state: "visible" });
-  await ap.goto("/login/"); await ap.locator('[name="email"]').fill("admin@example.com"); await ap.locator('[name="password"]').fill(PW); await ap.locator("button[type=submit]").click(); await ap.waitForURL("**/dashboard/");
+  await ap.goto("/login/"); await ap.locator('[name="email"]').fill("admin@example.com"); await ap.locator('[name="password"]').fill(PW); await ap.locator("button[type=submit]").click(); await ap.waitForURL("**/workspace/");
   await ap.goto("/admin/"); await ap.locator("#userRows tr").first().waitFor();
   assert.ok((await ap.locator("#userRows tr").count()) >= 5);
   assert.doesNotMatch(await ap.locator("body").innerText(), /TEST-ART-1|Sync Test/);
