@@ -76,6 +76,7 @@ try {
     await page.locator("#mShip strong").waitFor(); await page.waitForFunction(() => document.querySelector("#sProfiles b"));
     for (const id of ["mShip", "mFollow"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "0");
     assert.equal(await page.locator("#dashEmpty").isVisible(), true);
+    assert.equal(await page.locator("#pAging .ws-warn").isVisible(), false, "no aging warning without alerts");
     await page.screenshot({ path: `${evidence}/${name}-dashboard-new-account.png`, fullPage: true });
     ok(`${name}-W02 registration and confirmation lead straight to the workspace dashboard with zero counts and empty states`);
 

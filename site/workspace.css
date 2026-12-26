@@ -50,7 +50,7 @@ body.ws{margin:0;background:var(--ws-ivory);color:var(--ws-ink);font-family:Aria
 .ws-panel p{margin:4px 0;font-size:13px;color:var(--ws-muted);line-height:1.45}
 .ws-panel dl{display:grid;grid-template-columns:1fr auto;gap:5px 10px;margin:4px 0 0;font-size:14px}.ws-panel dd{margin:0;font-weight:700;text-align:right}
 .ws-side-panels{display:grid;gap:12px}
-.ws-warn{display:flex;gap:8px;align-items:center;background:#ffe9a8;border-radius:8px;padding:7px 9px;font-size:13px;font-weight:650;color:#3d2c00}.ws-warn img{width:16px;height:16px}
+.ws-warn[hidden]{display:none}.ws-warn{display:flex;gap:8px;align-items:center;background:#ffe9a8;border-radius:8px;padding:7px 9px;font-size:13px;font-weight:650;color:#3d2c00}.ws-warn img{width:16px;height:16px}
 .ws-table{overflow-x:auto}
 .ws-table table{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
 .ws-table th{text-align:left;font-size:13px;padding:10px 10px;border-bottom:1px solid var(--ws-line);white-space:nowrap}
