@@ -143,8 +143,10 @@ async function setStatus(r, status) {
 }
 
 // ---------- add one ----------
+const submitBtn = $("#trackForm button[type=submit]"); if (submitBtn) submitBtn.disabled = true; // enabled once we know whether the customer is signed in
 $("#trackForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
+  await ready;
   const form = event.currentTarget; if (!form.reportValidity()) return;
   const raw = Object.fromEntries(new FormData(form).entries()); if (!raw.amount) raw.payment = "none";
   let res = await store().add(raw, false);
@@ -180,6 +182,7 @@ async function previewImport() {
   go.disabled = agg.added + agg.updated === 0;
 }
 $("#importFile")?.addEventListener("change", async (event) => {
+  await ready;
   const file = event.currentTarget.files?.[0]; if (!file) return;
   const box = $("#importPreview"); $("#importMap").hidden = false; box.textContent = "Reading the file…";
   try { parsed = await readTable(file); } catch (e) { box.textContent = e.message; return; }
@@ -207,6 +210,7 @@ $("#importGo")?.addEventListener("click", async () => {
 // ---------- customer-supplied tracking file ----------
 let pendingUpdates = [];
 $("#statusFile")?.addEventListener("change", async (event) => {
+  await ready;
   const file = event.currentTarget.files?.[0]; if (!file) return;
   const box = $("#statusPreview"), go = $("#statusGo"); box.hidden = false; go.hidden = true;
   try {
@@ -266,4 +270,4 @@ async function start() {
   }
   await refresh();
 }
-start();
+const ready = start().catch(() => {}).finally(() => { if (submitBtn) submitBtn.disabled = false; });

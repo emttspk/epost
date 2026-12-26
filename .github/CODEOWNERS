@@ -13,3 +13,11 @@
 /MO\ 51/ @emttspk
 /src/mo-calibration.ts @emttspk
 /docs/MONEY_ORDER_PARITY.json @emttspk
+
+# Release safeguards and tracking rules (EPOST-006)
+/.githooks/ @emttspk
+/scripts/git-guard.mjs @emttspk
+/tests/git-guard.test.ts @emttspk
+/site/ship-core.js @emttspk
+/docs/TRACKING_ARCHITECTURE.md @emttspk
+/worker/admin-usage.ts @emttspk

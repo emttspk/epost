@@ -39,7 +39,7 @@ function trackBox(t, has) {
   box.append(el("h2", { textContent: "Tracking and follow-up" }));
   if (t.alerts) box.append(el("div", { className: "notice" }, el("b", { textContent: `${t.alerts} open shipment(s) need attention. ` }), el("a", { href: "/tracking/", textContent: "Review them", style: "text-decoration:underline" }), " — your own reminder levels, not official delivery times."));
   if (t.followUpsDue) box.append(el("div", { className: "notice" }, el("b", { textContent: `${t.followUpsDue} complaint follow-up(s) due. ` }), el("a", { href: "/complaints/", textContent: "Open complaints", style: "text-decoration:underline" })));
-  const grid = el("div", { className: "dash-grid" });
+  const grid = el("div", { className: "track-grid" });
   const stat = (big, cap) => grid.append(el("div", { className: "stat" }, el("b", { textContent: String(big) }), el("span", { textContent: cap })));
   t.bandNames.forEach((name, i) => stat(t.bands[i], `${name} (open)`));
   stat(t.pendingVerification, "pending verification"); stat(t.delivered, "delivered"); stat(t.returned, "returned");
