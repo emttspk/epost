@@ -1,0 +1,8 @@
+#!/bin/sh
+# Fail-closed pre-push hook (enabled by scripts/epost-git-setup.ps1 via core.hooksPath). Any problem, including a missing guard or node, blocks the push.
+dir="$(cd "$(dirname "$0")" && pwd)"
+guard="$dir/../scripts/git-guard.mjs"
+if [ ! -f "$guard" ]; then echo "[pre-push] guard script missing: push blocked" >&2; exit 1; fi
+if ! command -v node >/dev/null 2>&1; then echo "[pre-push] node not found: push blocked" >&2; exit 1; fi
+node "$guard" "$@" || { echo "[pre-push] blocked" >&2; exit 1; }
+exit 0

@@ -15,3 +15,6 @@ foreach ($key in 'credential.helper', 'credential.https://github.com.helper') {
 }
 git -C $root config --local credential.useHttpPath true
 Write-Host 'Repository-local git access configured.'
+# Fail-closed push guard for every `git push` in this repository (tracked hook; see scripts/git-guard.mjs).
+git -C $root config --local core.hooksPath .githooks
+Write-Host 'Pre-push guard enabled (core.hooksPath=.githooks).'
