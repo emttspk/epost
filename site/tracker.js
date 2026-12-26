@@ -270,4 +270,5 @@ async function start() {
   }
   await refresh();
 }
+refresh(); // browser-only notebook is shown at once (no wait for the sign-in check); signed-in customers get their account list when start() finishes
 const ready = start().catch(() => {}).finally(() => { if (submitBtn) submitBtn.disabled = false; });
