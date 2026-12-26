@@ -241,13 +241,12 @@ $("#trackClear")?.addEventListener("click", () => { if (mode === "remote") retur
 $("#makeComplaint")?.addEventListener("click", async () => {
   const r = await api("complaints", "POST", { kind: "delay", shipmentIds: [...selected], reason: "" });
   if (!r.ok) return say(note, r.data.error ?? "Could not prepare the complaint.", false);
-  location.href = `/complaints/#${r.data.complaint.id}`;
+  location.href = `/workspace/complaints/#${r.data.complaint.id}`;
 });
-$("#mailSummary")?.addEventListener("click", async () => { const r = await api("summary/email", "POST", {}); say(note, r.ok ? r.data.message : (r.data.error ?? "Could not send."), r.ok); });
 $("#bandsForm")?.addEventListener("submit", async (e) => {
   e.preventDefault(); const f = new FormData(e.currentTarget), bands = [0, 1, 2, 3].map((i) => Number(f.get(`b${i}`)));
   if (!core.validBands(bands)) return say(note, "Each level must be a whole number of days larger than the one before (up to 365).", false);
-  const r = await api("data/settings", "PUT", { value: { bands, emailSummary: false } }); say(note, r.ok ? "Aging levels saved." : (r.data.error ?? "Could not save."), r.ok); refresh();
+  const r = await api("data/settings", "PUT", { value: { bands } }); say(note, r.ok ? "Aging levels saved." : (r.data.error ?? "Could not save."), r.ok); refresh();
 });
 
 // ---------- start ----------
@@ -256,7 +255,7 @@ async function start() {
   mode = user ? "remote" : "local";
   $("#modeNote").textContent = user ? "Signed in: your shipment records are stored in your own ePost.pk account." : "Not signed in: records stay in this browser only. Sign in to store them in your account, import large files and manage complaints.";
   if (user) {
-    $("#mailSummary").hidden = false; $("#trackClear").hidden = true; $("#settingsBox").hidden = false;
+    $("#trackClear").hidden = true; $("#settingsBox").hidden = false;
     const s = (await api("data/settings")).data.value; const bands = s?.bands ?? core.DEFAULT_BANDS; [0, 1, 2, 3].forEach((i) => { $("#bandsForm")[`b${i}`].value = bands[i]; });
     const legacy = localLoad();
     if (legacy.length) { // earlier browser notebook: offer to move it into the account (never automatic, never to a different customer)

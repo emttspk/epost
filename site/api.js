@@ -10,5 +10,7 @@ export const $ = (selector, root = document) => root.querySelector(selector);
 export const el = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids); return node; };
 export const money = (n) => `Rs. ${Number(n).toLocaleString("en-PK")}`;
 /** Only same-site paths from this fixed list are accepted as a post-login destination. */
-export const safeNext = (value) => (["/dashboard", "/account", "/admin"].includes((value ?? "").replace(/\/+$/u, "")) ? value : "/dashboard/");
+// EPOST-006A: the workspace is the home of a signed-in customer; only its own fixed module paths (and /admin/) are accepted.
+export const NEXT_PATHS = ["/workspace", "/workspace/labels", "/workspace/money-orders", "/workspace/tracking", "/workspace/complaints", "/workspace/shipments", "/workspace/payments", "/workspace/settings", "/admin"];
+export const safeNext = (value) => (NEXT_PATHS.includes((value ?? "").replace(/\/+$/u, "")) ? `${value.replace(/\/+$/u, "")}/` : "/workspace/");
 export function setStatus(node, message, ok = false) { node.className = `form-status${ok ? " ok" : " err"}`; node.textContent = message; }

@@ -46,7 +46,7 @@ try {
     await page.goto(new URL(link).pathname + new URL(link).search);
     await page.locator("#verifyNext a").click();
     await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW); await page.locator("button[type=submit]").click();
-    await page.waitForURL("**/dashboard/");
+    await page.waitForURL("**/workspace/");
     ok(`${name}-J2 register, confirm by emailed link, sign in`);
     // J3 sender profile created in the real label workspace form
     await page.goto("/app/"); await page.waitForSelector(".topbar");

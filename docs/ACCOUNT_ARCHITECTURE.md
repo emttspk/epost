@@ -13,7 +13,7 @@ One Cloudflare Worker (`worker/`) serves static assets and the API. No new paid 
 | KV `EPOST_FORMS` | early-access sign-ups (`early:<sha256(email)>`), contact messages, form rate counters. |
 | Mail | `worker/mail.ts`: Resend over HTTPS using the Worker secrets `RESEND_API_KEY` and `MAIL_FROM`. Without both, `/api/config` reports `registration:false` and registration is closed. |
 
-Browser: `site/api.js`, `site/auth.js`, `site/dashboard.js`, `site/account.js`, `site/admin.js`; `site/sync.js` mirrors the three label-workspace keys and the shipment notebook to the account (`src/boot.ts` runs it before `src/main.ts`). The label/Money-Order engines are unchanged and still run entirely in the browser.
+Browser: `site/api.js`, `site/auth.js`, `site/workspace.js` (shared workspace shell), `site/dashboard.js`, `site/registers.js` (Shipments/Payments), `site/account.js`, `site/admin.js`; `site/sync.js` mirrors the three label-workspace keys and the shipment notebook to the account (`src/boot.ts` runs it before `src/main.ts`). The label/Money-Order engines are unchanged and still run entirely in the browser.
 
 ## Directory schema
 
@@ -32,7 +32,7 @@ Password: scrypt N=2^15 r=8 p=1, 16-byte salt, parameters stored per hash. Verif
 Public: `GET config`, `POST auth/{register,resend,verify,login,forgot,reset}`, `GET me` (null when signed out), `POST early-access`, `POST contact`.
 Session: `POST auth/logout`, `PATCH me`, `POST me/password`, `POST me/delete`, `GET me/export`, `GET|PUT data/<name>`, `GET dashboard`, `POST activity`.
 Administrator (address in the `ADMIN_EMAILS` Worker secret **and** verified): `GET admin/stats|users|early`, `POST admin/users/<id>/status`. Non-admins get 404.
-Pages `/dashboard/ /account/ /admin/` are withheld (302 to `/login/`) without a valid session; `/admin/` is 404 for customers; all are `no-store` + `noindex`.
+Pages under `/workspace/` (EPOST-006A: dashboard, labels, money-orders, tracking, complaints, shipments, payments, settings) and `/admin/` are withheld (302 to `/login/?next=…`) without a valid session; `/admin/` is 404 for customers; all are `no-store` + `noindex`. Retired bookmarks redirect: `/dashboard/` → `/workspace/`, `/account/` → `/workspace/settings/`, `/app/` → `/workspace/labels/`. A signed-in customer opening `/labels/`, `/money-orders/`, `/tracking/` or `/complaints/` is sent to the module in the workspace. Post-login destinations are limited to the fixed workspace paths and `/admin/` (`safeNext` in `site/api.js`).
 
 ## Security invariants (tests: `tests/account-api.mjs` A01–A26, `tests/account-ui.mjs`, `tests/account-core.test.ts`)
 

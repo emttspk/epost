@@ -31,6 +31,7 @@ if (form) {
     if (kind === "verify" && token) { button.hidden = true; autoSubmit = true; }
   }
   if (kind === "login" && query.get("registered")) setStatus(status, "Check your email to confirm your address, then sign in.", true);
+  if (kind === "login" && query.get("verified")) setStatus(status, "Your email address is confirmed. Sign in to open your workspace.", true);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -53,7 +54,8 @@ if (form) {
     setStatus(status, result.data.message, true);
     if (kind === "register") form.reset();
     if (kind === "reset") setTimeout(() => location.assign("/login/"), 1500);
-    if (kind === "verify") $("#verifyNext").hidden = false;
+    // EPOST-006A: after confirmation the customer signs in once and lands on the workspace dashboard.
+    if (kind === "verify") { $("#verifyNext").hidden = false; $("#verifyNext a").focus(); }
   });
   if (autoSubmit) form.requestSubmit(); // after the handler exists
   $("#resendBtn")?.addEventListener("click", async () => {

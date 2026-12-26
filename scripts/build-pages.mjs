@@ -1,12 +1,71 @@
 // Generates the public HTML pages (committed output). Run: node scripts/build-pages.mjs
 // Copy rules (AGENTS.md): four service names only, no internal form identifiers, no live-integration claims, demonstration data labelled.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const OFFICIAL_TRACK = "https://ep.gov.pk/track.asp";
 const OFFICIAL_COMPLAINTS = "https://ep.gov.pk/complaints.asp";
 const logo = (cls = "", w = 211, h = 70) => `<picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="${w}px"><img ${cls ? `class="${cls}" ` : ""}src="/assets/brand/epost-logo.png" alt="ePost.pk" width="${w}" height="${h}"></picture>`;
 const icon = (name) => `<img src="/assets/icons/${name}.png" alt="" width="48" height="48">`;
+
+// EPOST-006A permanent owner-approved service sequence (protected protocol): Labels, Money Orders, Tracking, Complaints — everywhere.
+export const SERVICE_ORDER = ["labels", "money-orders", "tracking", "complaints"];
+const MO_ENABLED = process.env.VITE_ENABLE_MONEY_ORDERS === "true";
+// Workspace sidebar order (owner-approved): Dashboard, the four services in sequence, then Shipments, Payments, Settings.
+export const WORKSPACE_NAV = [
+  ["dashboard", "/workspace/", "Dashboard", "house"],
+  ["labels", "/workspace/labels/", "Labels", "printer"],
+  ["money-orders", "/workspace/money-orders/", "Money Orders", "file-text"],
+  ["tracking", "/workspace/tracking/", "Tracking", "map-pin"],
+  ["complaints", "/workspace/complaints/", "Complaints", "message-square"],
+  ["shipments", "/workspace/shipments/", "Shipments", "package"],
+  ["payments", "/workspace/payments/", "Payments", "coins"],
+  ["settings", "/workspace/settings/", "Settings", "settings"],
+];
+
+/** The one shell every workspace module shares: dark green sidebar, golden active item, account menu, ivory canvas. */
+export function workspaceShell({ active, heading, body, flush = false }) {
+  const items = WORKSPACE_NAV.map(([id, href, label, ic]) => `<a href="${href}" data-ws="${id}" title="${label}"${id === active ? ' aria-current="page"' : ""}><img class="ws-ic-off" src="/assets/icons/${ic}-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/${ic}-green.png" alt="" width="22" height="22">${label}${id === "money-orders" && !MO_ENABLED ? '<span class="ws-soon">Soon</span>' : ""}</a>`).join("");
+  return `<a class="ws-skip" href="#ws-main">Skip to content</a>
+<aside class="ws-side" id="ws-side" aria-label="Workspace">
+  <a class="ws-brand" href="/workspace/" aria-label="ePost.pk workspace dashboard">${logo("brand-logo", 170, 56)}</a>
+  <nav class="ws-nav" aria-label="Workspace navigation">${items}</nav>
+  <div class="ws-side-foot">Free early access. Independent software, not affiliated with Pakistan Post. <a href="/help/">Help</a></div>
+</aside>
+<button class="ws-scrim" type="button" tabindex="-1" aria-label="Close menu"></button>
+<div class="ws-body">
+  <header class="ws-top">
+    <button class="ws-menu" type="button" aria-expanded="false" aria-controls="ws-side">Menu</button>
+    <h1>${heading}</h1>
+    <div class="ws-account"><button type="button" aria-expanded="false" aria-haspopup="true"><span class="ws-avatar" aria-hidden="true">·</span><span class="ws-name">Account</span></button>
+      <div class="ws-account-menu" hidden><p id="wsEmail"></p><a href="/workspace/settings/">Account settings</a><a href="/admin/" id="wsAdmin" hidden>Administration</a><a href="/">ePost.pk home</a><button type="button" id="wsSignout">Sign out</button></div></div>
+  </header>
+  <main id="ws-main" class="ws-main${flush ? " ws-flush" : ""}">
+${body}
+  </main>
+</div>`;
+}
+
+function workspaceLayout({ path, title, active, heading, body, extraScripts = [], siteCss = true }) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#062e23">
+<link rel="icon" type="image/png" href="/assets/icons/package-green.png">
+${siteCss ? '<link rel="stylesheet" href="/site/site.css">\n' : ""}<link rel="stylesheet" href="/site/workspace.css">
+</head>
+<body class="ws" data-workspace="${active}">
+${workspaceShell({ active, heading, body, flush: !siteCss })}
+<script type="module" src="/site/workspace.js"></script>
+${extraScripts.map((src) => `<script type="module" src="${src}"></script>`).join("\n")}
+</body>
+</html>
+`;
+}
 
 function layout({ path, title, description, body, extraScripts = [], mainClass = "" }) {
   const nav = [["/#services", "Products"], ["/#how", "How it works"], ["/early-access/", "Early access"], ["/help/", "Help"]]
@@ -37,7 +96,7 @@ ${body}
 </main>
 <footer>
   <div>${logo("", 170, 57)}<p>Independent software for businesses that use Pakistan Post. ePost.pk is not affiliated with, endorsed by or connected to Pakistan Post. Postal booking, delivery, complaints and money order issuance remain with the postal operator.</p><small>Figures in the homepage preview are demonstration data. Your own dashboard shows only your records.</small></div>
-  <div class="foot-links"><b>Products</b><a href="/tracking/">Tracking</a><a href="/complaints/">Complaints</a><a href="/labels/">Labels</a><a href="/money-orders/">Money Orders</a></div>
+  <div class="foot-links" data-service-order><b>Products</b><a data-service="labels" href="/labels/">Labels</a><a data-service="money-orders" href="/money-orders/">Money Orders</a><a data-service="tracking" href="/tracking/">Tracking</a><a data-service="complaints" href="/complaints/">Complaints</a></div>
   <div class="foot-links"><b>ePost.pk</b><a href="/register/">Create free account</a><a href="/login/">Sign in</a><a href="/early-access/">Free early access</a><a href="/help/">Help and contact</a><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms of use</a></div>
 </footer>
 <script type="module" src="/site/site.js"></script>
@@ -48,7 +107,7 @@ ${extraScripts.map((src) => `<script type="module" src="${src}"></script>`).join
 }
 
 const badge = (kind, text) => `<span class="badge ${kind}">${text}</span>`;
-const service = (id, cls, href, ic, name, line, status) => `<a class="service ${cls}" id="${id}" href="${href}"><div><div class="service-title">${icon(ic)}<h2>${name}</h2></div>${status}</div><div class="service-bottom"><p>${line}</p><img class="round-arrow" src="/assets/icons/arrow-right-green.png" alt="" width="34" height="34"></div></a>`;
+const service = (id, cls, href, ic, name, line, status) => `<a class="service ${cls}" id="${id}" data-service="${id}" href="${href}"><div><div class="service-title">${icon(ic)}<h2>${name}</h2></div>${status}</div><div class="service-bottom"><p>${line}</p><img class="round-arrow" src="/assets/icons/arrow-right-green.png" alt="" width="34" height="34"></div></a>`;
 const status = (cls, label, kind) => `<span class="status ${cls}">${kind ? `<img src="/assets/icons/${kind}.png" alt="" width="14" height="14">` : ""}${label}</span>`;
 
 const home = `
@@ -56,21 +115,20 @@ const home = `
   <div class="hero-copy">
     <h1 id="hero-title">Labels,<br> Money Orders,<br> Tracking <span>&amp;</span><br> Complaints</h1>
     <p class="hero-label">Built for businesses using Pakistan Post.</p>
-    <p class="hero-description">Track shipments, follow up on delays, manage complaints and reconcile payments. Print your labels and money orders in one workspace.</p>
-    <div class="hero-actions">
-      <a class="button hero-primary" href="/tracking/">Track shipments<img src="/assets/icons/arrow-right-green.png" alt="" width="20" height="20"></a>
-      <a class="button hero-secondary" href="/complaints/">Lodge complaints</a>
+    <p class="hero-description">Print your labels, prepare money orders, track shipments and manage complaints in one workspace. Follow up on delays and reconcile payments.</p>
+    <div class="hero-actions hero-account">
+      <a class="button hero-primary" href="/register/" data-journey="register">Create free account<img src="/assets/icons/arrow-right-green.png" alt="" width="20" height="20"></a>
+      <a class="button hero-secondary hero-signin" href="/login/" data-journey="signin">Sign in</a>
     </div>
-    <p class="hero-account"><a class="button btn-gold" href="/register/">Create free account</a> <a class="hero-signin" href="/login/">Sign in</a></p>
     <p class="independence">Independent software, not affiliated with Pakistan Post.</p>
   </div>
   <div class="hero-image"><picture><source type="image/webp" srcset="/assets/hero/dispatch-workspace-640.webp 640w, /assets/hero/dispatch-workspace-960.webp 960w, /assets/hero/dispatch-workspace-1536.webp 1536w" sizes="(max-width:760px) 100vw, 61vw"><img src="/assets/hero/dispatch-workspace-960.webp" alt="Illustration of a Pakistani dispatch shop with a laptop, a normal A4 laser printer, a thermal barcode printer, parcels and a prepared shipping sheet." width="1536" height="1024" fetchpriority="high"></picture></div>
 </section>
-<section id="services" class="services container" aria-label="Four postal business tools">
+<section id="services" class="services container" aria-label="Four postal business tools" data-service-order>
+  ${service("labels", "entry", "/labels/", "printer-green", "Labels", "Print shipping labels", badge("early", "Early access · single and bulk printing"))}
+  ${service("money-orders", "entry", "/money-orders/", "coins-amber", "Money Orders", "Prepare Money Orders", badge("soon", "Coming soon"))}
   ${service("tracking", "premium", "/tracking/", "map-pin-green", "Tracking", "Track shipments", badge("early", "Early access · your own records"))}
   ${service("complaints", "premium", "/complaints/", "message-square-green", "Complaints", "Lodge complaints", badge("early", "Early access · draft and handoff"))}
-  ${service("labels", "entry", "/labels/", "printer-green", "Labels", "Print shipping labels", badge("early", "Early access · works in your browser"))}
-  ${service("money-orders", "entry", "/money-orders/", "coins-amber", "Money Orders", "Prepare Money Orders", badge("soon", "Coming soon"))}
 </section>
 <section class="container" aria-labelledby="print-title" style="margin-block:10px 40px">
   <div class="card-grid">
@@ -84,7 +142,7 @@ const home = `
   <div class="dashboard-frame">
     <aside class="dash-sidebar" aria-label="Illustrative workspace navigation">
       <div class="dash-brand">${logo("", 155, 52)}</div>
-      <div class="dash-nav"><div class="nav-active"><img src="/assets/icons/house-green.png" alt="" width="22" height="22">Dashboard</div><div><img src="/assets/icons/map-pin-white.png" alt="" width="22" height="22">Tracking</div><div><img src="/assets/icons/message-square-white.png" alt="" width="22" height="22">Complaints</div><div><img src="/assets/icons/package-white.png" alt="" width="22" height="22">Shipments</div><div><img src="/assets/icons/coins-white.png" alt="" width="22" height="22">Payments</div><div><img src="/assets/icons/file-text-white.png" alt="" width="22" height="22">Money Orders</div><div><img src="/assets/icons/printer-white.png" alt="" width="22" height="22">Labels</div><div><img src="/assets/icons/settings-white.png" alt="" width="22" height="22">Settings</div></div>
+      <div class="dash-nav" data-sidebar-order>${WORKSPACE_NAV.map(([id, , label, ic], i) => `<div data-ws="${id}"${i === 0 ? ' class="nav-active"' : ""}><img src="/assets/icons/${ic}-${i === 0 ? "green" : "white"}.png" alt="" width="22" height="22">${label}</div>`).join("")}</div>
     </aside>
     <div class="dashboard-main">
       <p class="sample-note"><b>Demonstration data</b> · not real shipments, payments or customers</p>
@@ -115,17 +173,17 @@ const home = `
   <p class="capability-note">This dashboard is a demonstration. Statuses and payments will come only from records you enter or authorised sources. No live postal integration is shown or implied.</p>
 </section>
 <section id="how" class="container how"><h2>Prepare, print, book and follow up</h2><div class="flow"><div><img src="/assets/icons/file-text-green.png" alt="" width="31" height="31"><b>Import shipments</b><span>Enter or import your own records.</span></div><div><img src="/assets/icons/printer-green.png" alt="" width="31" height="31"><b>Prepare &amp; print</b><span>Prepare shipping labels on your own printer.</span></div><div><img src="/assets/icons/package-green.png" alt="" width="31" height="31"><b>Book at the post office</b><span>Booking stays with the postal operator.</span></div><div><img src="/assets/icons/map-pin-green.png" alt="" width="31" height="31"><b>Follow up</b><span>Review shipment and payment records.</span></div></div></section>
-<section id="early-access" class="container early"><div><h2>Start managing your postal business.</h2><p>Free early access. No payment details are asked for and no subscription is active. <a href="/register/" style="text-decoration:underline;font-weight:700">Create your free account</a> to save sender profiles and shipment records, or just leave your email to hear about new tools.</p><form class="early-form" data-api="/api/early-access" aria-label="Join early access"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><input type="email" name="email" required maxlength="160" autocomplete="email" placeholder="Your email address" aria-label="Email address"><input type="hidden" name="source" value="home"><label class="check"><input type="checkbox" name="consent" required><span>I agree to be contacted about early access (see the <a href="/privacy/">privacy policy</a>).</span></label><button class="button hero-primary" type="submit">Join free early access</button><p class="form-status" role="status" aria-live="polite"></p></form></div><div class="early-note">Free early access. Free accounts are open; the labels tool also works without an account.</div></section>
+<section id="early-access" class="container early"><div><h2>Start managing your postal business.</h2><p>Free early access. No payment details are asked for and no subscription is active. <a href="/register/" style="text-decoration:underline;font-weight:700">Create your free account</a> to save sender profiles and shipment records, or just leave your email to hear about new tools.</p><form class="early-form" data-api="/api/early-access" aria-label="Join early access"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><input type="email" name="email" required maxlength="160" autocomplete="email" placeholder="Your email address" aria-label="Email address"><input type="hidden" name="source" value="home"><label class="check"><input type="checkbox" name="consent" required><span>I agree to be contacted about early access (see the <a href="/privacy/">privacy policy</a>).</span></label><button class="button hero-primary" type="submit">Join free early access</button><p class="form-status" role="status" aria-live="polite"></p></form></div><div class="early-note">Free early access. One free account opens one workspace with Labels, Money Orders, Tracking and Complaints.</div></section>
 `;
 
 const pages = [];
 const add = (path, page) => pages.push([path, layout({ path, ...page })]);
 
-add("/", { title: "ePost.pk | Labels, Money Orders, Tracking & Complaints", description: "Independent software for businesses using Pakistan Post: print shipping labels, follow up shipments, prepare complaints and reconcile payments. Free early access.", body: home });
+add("/", { title: "ePost.pk | Labels, Money Orders, Tracking & Complaints", description: "Independent software for businesses using Pakistan Post: print shipping labels, prepare money orders, follow up shipments and prepare complaints. Free early access.", body: home });
 
 const product = (name, lead, availability, sections, cta) => `<div class="page"><p>${availability}</p><h1>${name}</h1><p class="lede">${lead}</p>${sections}<div class="cta-row">${cta}</div></div>`;
 
-add("/tracking/", { title: "Tracking | ePost.pk", description: "Manage your shipment records in bulk, see aging parcels and payments, and open the official Pakistan Post tracking page for each article.", extraScripts: ["/site/tracker.js"], body: `<div class="page wide"><p>${badge("early", "Early access · your own records")}</p><h1>Tracking</h1><p class="lede">Record your shipments one by one or import a spreadsheet, see which are getting old, follow up payments and prepare complaints.</p>
+const trackingBody = `<div class="page wide"><p>${badge("early", "Early access · your own records")}</p><h1>Tracking</h1><p class="lede">Record your shipments one by one or import a spreadsheet, see which are getting old, follow up payments and prepare complaints.</p>
 <div class="notice info"><b>How statuses work.</b> ePost.pk does not read the postal tracking system. Every status shown here was recorded by you, or came from a tracking file you supplied, and always shows its source and time. Use the official link on each row to check an article, then record what you found. Aging levels are your own internal reminders, not official delivery times.</div>
 <div id="trackNotes" aria-live="polite"></div>
 <div class="dash-grid" id="trackSummary" aria-live="polite"></div>
@@ -146,27 +204,29 @@ add("/tracking/", { title: "Tracking | ePost.pk", description: "Manage your ship
 <div class="table-wrap" tabindex="0" role="region" aria-label="Your shipment records"><table><thead><tr><th scope="col"><input type="checkbox" id="selPage" aria-label="Select all on this page"></th><th scope="col">Article</th><th scope="col">Dispatched</th><th scope="col">Age / level</th><th scope="col">Last recorded status</th><th scope="col">Recipient / destination</th><th scope="col">Amount</th><th scope="col">Actions</th></tr></thead><tbody id="trackRows"></tbody></table></div>
 <p id="trackEmpty" class="notice">No shipments yet. Add your first one above or import a spreadsheet.</p>
 <div class="cta-row"><button class="small-btn" id="prevPage" type="button">Previous</button><span id="pageInfo" role="status"></span><button class="small-btn" id="nextPage" type="button">Next</button></div>
-<div class="cta-row"><button class="button btn-gold" id="makeComplaint" type="button" disabled>Prepare complaint for selected</button><button class="button btn-line" id="trackExport" type="button">Export as CSV</button><button class="button btn-line" id="mailSummary" type="button" hidden>Email me this summary</button><button class="button btn-line" id="trackClear" type="button">Clear this browser</button><a class="button btn-line" href="${OFFICIAL_TRACK}" rel="noopener noreferrer" target="_blank">Open official Pakistan Post tracking</a></div>
+<div class="cta-row"><button class="button btn-gold" id="makeComplaint" type="button" disabled>Prepare complaint for selected</button><button class="button btn-line" id="trackExport" type="button">Export as CSV</button><button class="button btn-line" id="trackClear" type="button">Clear this browser</button><a class="button btn-line" href="${OFFICIAL_TRACK}" rel="noopener noreferrer" target="_blank">Open official Pakistan Post tracking</a></div>
 <p id="actionMsg" class="form-status" role="status"></p>
 <details class="card" id="settingsBox" hidden><summary><b>Aging levels</b></summary><form id="bandsForm" class="form" style="max-width:none;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-items:end"><label>Normal up to (days)<input type="number" name="b0" min="1" max="365" required></label><label>Attention up to<input type="number" name="b1" min="1" max="365" required></label><label>Delayed up to<input type="number" name="b2" min="1" max="365" required></label><label>Urgent up to<input type="number" name="b3" min="1" max="365" required></label><button class="button btn-green" type="submit">Save levels</button></form><p class="hint">Anything older than the last number is Critical. Defaults: 7, 14, 21, 30. Delivered and returned shipments never raise alerts.</p></details>
-<p class="hint" id="modeNote"></p></div>` });
+<p class="hint" id="modeNote"></p></div>`;
+add("/tracking/", { title: "Tracking | ePost.pk", description: "Manage your shipment records in bulk, see aging parcels and payments, and open the official Pakistan Post tracking page for each article.", extraScripts: ["/site/tracker.js"], body: trackingBody });
 
-add("/complaints/", { title: "Complaints | ePost.pk", description: "Prepare complaint drafts for delayed shipments, review and approve them, hand them to the official Pakistan Post channel and keep the reference you receive.", extraScripts: ["/site/complaints.js"], body: `<div class="page wide"><p>${badge("early", "Early access · draft and handoff")}</p><h1>Complaints</h1><p class="lede">Prepare clear complaint drafts, review and approve them, then submit them yourself through the official channel and record the reference you are given.</p>
+const complaintsBody = `<div class="page wide"><p>${badge("early", "Early access · draft and handoff")}</p><h1>Complaints</h1><p class="lede">Prepare clear complaint drafts, review and approve them, then submit them yourself through the official channel and record the reference you are given.</p>
 <div class="notice info"><b>ePost.pk does not submit complaints.</b> It prepares the text. A complaint exists only once the postal operator gives you a reference, so type that reference in here after you submit. ePost.pk never creates or guesses a reference and never marks a complaint as submitted without one.</div>
 <div id="cmpManaged" hidden><h2>Your complaints</h2><div id="cmpDue" aria-live="polite"></div><div id="cmpList"></div>
-<p>To start a new complaint, select shipments on the <a href="/tracking/" style="text-decoration:underline">Tracking page</a> (filter by Delayed or worse) and choose <b>Prepare complaint for selected</b>.</p><div class="cta-row"><button class="button btn-line" id="cmpExport" type="button">Export complaints as CSV</button><a class="button btn-gold" href="${OFFICIAL_COMPLAINTS}" rel="noopener noreferrer" target="_blank">Open official complaint page</a></div><p id="cmpMsg" class="form-status" role="status"></p></div>
+<p>To start a new complaint, select shipments on the <a href="/workspace/tracking/" style="text-decoration:underline">Tracking module</a> (filter by Delayed or worse) and choose <b>Prepare complaint for selected</b>.</p><div class="cta-row"><button class="button btn-line" id="cmpExport" type="button">Export complaints as CSV</button><a class="button btn-gold" href="${OFFICIAL_COMPLAINTS}" rel="noopener noreferrer" target="_blank">Open official complaint page</a></div><p id="cmpMsg" class="form-status" role="status"></p></div>
 <h2 id="quickTitle">Quick draft for one article</h2><p class="hint" id="quickNote">Works without an account. Nothing is stored or sent.</p>
 <form id="complaintForm" class="form"><label>Complaint type<select name="kind"><option value="delay">Delay in delivery</option><option value="nodelivery">Marked delivered but not received</option><option value="payment">Payment or money order not received</option><option value="damaged">Damaged or opened parcel</option><option value="conduct">Staff conduct</option><option value="other">Other</option></select></label><label>Article number<input name="article" required maxlength="40" autocomplete="off"></label><label>Booking date<input type="date" name="booked"></label><label>Booking post office (optional)<input name="office" maxlength="80"></label><label>Earlier complaint reference (optional)<input name="previous" maxlength="60"></label><label>What happened<textarea name="details" rows="5" required maxlength="1500"></textarea></label><button class="button btn-green" type="submit">Prepare draft</button></form>
 <div id="draftResult" hidden><h2>Your draft</h2><label for="draftText" class="sr-only">Complaint draft text</label><textarea id="draftText" rows="10" style="width:100%;font:inherit;padding:12px;border:1.5px solid #9aa89f;border-radius:9px"></textarea><div class="cta-row"><button class="button btn-line" id="copyDraft" type="button">Copy draft</button><a class="button btn-gold" href="${OFFICIAL_COMPLAINTS}" rel="noopener noreferrer" target="_blank">Open official complaint page</a></div><p id="copyStatus" role="status"></p></div>
-<p>The quick draft is created in your browser and is not stored or sent anywhere by ePost.pk.</p></div>` });
+<p>The quick draft is created in your browser and is not stored or sent anywhere by ePost.pk.</p></div>`;
+add("/complaints/", { title: "Complaints | ePost.pk", description: "Prepare complaint drafts for delayed shipments, review and approve them, hand them to the official Pakistan Post channel and keep the reference you receive.", extraScripts: ["/site/complaints.js"], body: complaintsBody });
 
-add("/labels/", { extraScripts: ["/site/calibration.js"], title: "Labels | ePost.pk", description: "Print Code 128 shipping labels on a normal A4 laser printer from your own spreadsheet. Free early access, works in your browser.", body: product("Labels", "Turn a spreadsheet into print-ready shipping labels, 18 to an A4 sheet, with a barcode on every label.", badge("early", "Early access · available now"), `<div class="card-grid"><div class="card"><h3>Your data only</h3><p>Choose columns from any CSV or Excel file. Sender details come from your file or your saved sender profile.</p></div><div class="card"><h3>Normal printers</h3><p>A4 sheets, 65 × 44 mm labels, 18 per sheet, plus a custom stock layout. PDF or browser print.</p></div><div class="card"><h3>Private by design</h3><p>Files are read in your browser and are not uploaded to ePost.pk.</p></div></div><div class="notice"><b>Before printing on pre-cut stock:</b> print one test sheet on plain paper and check it against your labels. Print alignment depends on your printer and driver, and ePost.pk has not verified output on every printer.</div><h2>Calibration sheets</h2><p>Download a sheet, print it on plain paper at 100% and hold it against your labels to check alignment before using real stock. The sheet is generated in your browser from the same layout as the label tool, and it records nothing: only you can judge the physical result.</p><div class="cta-row"><button class="button btn-line" type="button" data-calibration="A4">Calibration sheet: A4 · 65 × 44 mm</button><button class="button btn-line" type="button" data-calibration="CUSTOM">Calibration sheet: custom 190.5 × 254 mm</button></div><h3>How to check your printer</h3><ol class="steps"><li>Print the calibration sheet on plain paper. Choose <b>Actual size / 100%</b> (not "Fit to page") and turn off any "scale to printable area" option.</li><li>Measure the 100 mm × 100 mm scale-check square on page 2 with a ruler. Each side should measure 100 mm within about 1 mm. If not, fix the printer scaling and print again.</li><li>Hold page 1 against a sheet of your label stock up to the light. The boxes should sit inside the labels with an even margin on all four sides.</li><li>If the print is shifted, note the offset in millimetres and adjust the margin or driver setting. Repeat until the boxes sit inside the labels.</li><li>Print one real label and scan its barcode with a phone or scanner before printing a full batch.</li></ol><p class="hint">ePost.pk cannot see your printer. These steps are your own check; the site makes no claim that any particular printer or stock has been tested.</p>`, `<a class="button btn-gold" href="/app/">Open the label workspace</a><a class="button btn-line" href="/help/">Help</a>`) });
+add("/labels/", { extraScripts: ["/site/calibration.js"], title: "Labels | ePost.pk", description: "Print Code 128 shipping labels on a normal A4 laser printer from your own spreadsheet. Free early access, works in your browser.", body: product("Labels", "Turn a spreadsheet into print-ready shipping labels, 18 to an A4 sheet, with a barcode on every label.", badge("early", "Early access · available now"), `<div class="card-grid"><div class="card"><h3>Your data only</h3><p>Choose columns from any CSV or Excel file. Sender details come from your file or your saved sender profile.</p></div><div class="card"><h3>Normal printers</h3><p>A4 sheets, 65 × 44 mm labels, 18 per sheet, plus a custom stock layout. PDF or browser print.</p></div><div class="card"><h3>Private by design</h3><p>Files are read in your browser and are not uploaded to ePost.pk.</p></div></div><div class="notice info"><b>One account, one workspace.</b> Labels open inside your free ePost.pk workspace, next to Money Orders, Tracking and Complaints. Register once, confirm your email, and the workspace opens.</div><div class="notice"><b>Before printing on pre-cut stock:</b> print one test sheet on plain paper and check it against your labels. Print alignment depends on your printer and driver, and ePost.pk has not verified output on every printer.</div><h2>Calibration sheets</h2><p>Download a sheet, print it on plain paper at 100% and hold it against your labels to check alignment before using real stock. The sheet is generated in your browser from the same layout as the label tool, and it records nothing: only you can judge the physical result.</p><div class="cta-row"><button class="button btn-line" type="button" data-calibration="A4">Calibration sheet: A4 · 65 × 44 mm</button><button class="button btn-line" type="button" data-calibration="CUSTOM">Calibration sheet: custom 190.5 × 254 mm</button></div><h3>How to check your printer</h3><ol class="steps"><li>Print the calibration sheet on plain paper. Choose <b>Actual size / 100%</b> (not "Fit to page") and turn off any "scale to printable area" option.</li><li>Measure the 100 mm × 100 mm scale-check square on page 2 with a ruler. Each side should measure 100 mm within about 1 mm. If not, fix the printer scaling and print again.</li><li>Hold page 1 against a sheet of your label stock up to the light. The boxes should sit inside the labels with an even margin on all four sides.</li><li>If the print is shifted, note the offset in millimetres and adjust the margin or driver setting. Repeat until the boxes sit inside the labels.</li><li>Print one real label and scan its barcode with a phone or scanner before printing a full batch.</li></ol><p class="hint">ePost.pk cannot see your printer. These steps are your own check; the site makes no claim that any particular printer or stock has been tested.</p>`, `<a class="button btn-gold" href="/register/" data-journey="register" data-service="labels">Create free account</a><a class="button btn-line" href="/login/?next=/workspace/labels/" data-journey="signin">Sign in to open Labels</a><a class="button btn-line" href="/help/">Help</a>`) });
 
-add("/money-orders/", { title: "Money Orders | ePost.pk", description: "Money order preparation and payment reconciliation are coming soon to ePost.pk.", body: product("Money Orders", "Prepare money order details and reconcile payments against your shipments.", badge("soon", "Coming soon"), `<div class="notice"><b>Not available yet.</b> Preparation is still being validated, and it will open only after the layout and the requirements for the printed forms have been checked. Join early access and we will tell you when it opens.</div><p>ePost.pk does not issue money orders or move money. Money orders are issued by Pakistan Post. The planned tool prepares details for you to print, and helps you compare payments received with your shipment records.</p>`, `<a class="button btn-gold" href="/early-access/">Join free early access</a>`) });
+add("/money-orders/", { title: "Money Orders | ePost.pk", description: "Money order preparation and payment reconciliation are coming soon to ePost.pk.", body: product("Money Orders", "Prepare money order details and reconcile payments against your shipments.", badge("soon", "Coming soon"), `<div class="notice"><b>Not available yet.</b> Preparation is still being validated, and it will open only after the layout and the requirements for the printed forms have been checked. Join early access and we will tell you when it opens.</div><p>ePost.pk does not issue money orders or move money. Money orders are issued by Pakistan Post. The planned tool prepares details for you to print, and helps you compare payments received with your shipment records.</p>`, `<a class="button btn-gold" href="/register/" data-journey="register">Create free account</a><a class="button btn-line" href="/early-access/">Join free early access</a>`) });
 
 add("/early-access/", { title: "Free early access | ePost.pk", description: "Join free early access to ePost.pk. No payment details, no subscription.", body: `<div class="page"><h1>Free early access</h1><p class="lede">ePost.pk is in early access and free to use. There are no subscriptions and we do not ask for payment details.</p>
-<div class="notice ok"><b>What you get now:</b> the label tool works in your browser today, and you can create a free account to keep sender profiles, column mappings and shipment records. Joining this list only tells us which tools you want when they open.</div>
-<form class="form" data-api="/api/early-access" aria-label="Join early access"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><label>Email address<input type="email" name="email" required maxlength="160" autocomplete="email"></label><label>Business name (optional)<input name="business" maxlength="100" autocomplete="organization"></label><label>What do you mainly need?<select name="interest"><option value="">Choose one (optional)</option><option>Tracking</option><option>Complaints</option><option>Labels</option><option>Money Orders</option><option>All of them</option></select></label><input type="hidden" name="source" value="early-access"><label class="check"><input type="checkbox" name="consent" required><span>I agree to be contacted about early access. I have read the <a href="/privacy/" style="text-decoration:underline">privacy policy</a>.</span></label><button class="button btn-green" type="submit">Join the list</button><p class="form-status" role="status" aria-live="polite"></p></form>
+<div class="notice ok"><b>What you get now:</b> create a free account to open your workspace: Labels, Tracking and Complaints today, Money Orders once validated. Sender profiles, column mappings and shipment records stay in your account. Joining this list only tells us which tools you want when they open.</div>
+<form class="form" data-api="/api/early-access" aria-label="Join early access"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><label>Email address<input type="email" name="email" required maxlength="160" autocomplete="email"></label><label>Business name (optional)<input name="business" maxlength="100" autocomplete="organization"></label><label>What do you mainly need?<select name="interest"><option value="">Choose one (optional)</option><option>Labels</option><option>Money Orders</option><option>Tracking</option><option>Complaints</option><option>All of them</option></select></label><input type="hidden" name="source" value="early-access"><label class="check"><input type="checkbox" name="consent" required><span>I agree to be contacted about early access. I have read the <a href="/privacy/" style="text-decoration:underline">privacy policy</a>.</span></label><button class="button btn-green" type="submit">Join the list</button><p class="form-status" role="status" aria-live="polite"></p></form>
 <p>This registers your interest only: no account is created and nothing is charged. To use the free tools with saved profiles, <a href="/register/" style="text-decoration:underline">create a free account</a>. Prices, if any, will be announced separately and are never applied without your agreement.</p></div>` });
 
 add("/help/", { title: "Help and contact | ePost.pk", description: "How ePost.pk works, answers to common questions and how to contact us.", body: `<div class="page"><h1>Help and contact</h1>
@@ -226,7 +286,7 @@ authPage("/login/", "Sign in | ePost.pk", "Sign in to your ePost.pk account.", "
 <button class="button btn-green" type="submit">Sign in</button>${formStatus}
 <div id="resendBox" hidden><button class="small-btn" type="button" id="resendBtn">Send a new confirmation email</button></div></form>
 <p><a href="/forgot/" style="text-decoration:underline">Forgot your password?</a> · <a href="/register/" style="text-decoration:underline">Create a free account</a></p>
-<p class="hint">The label workspace also works without an account; sign in to keep your profiles and mappings in your account.</p>`);
+<p class="hint">Signing in opens your ePost.pk workspace: Labels, Money Orders, Tracking and Complaints.</p>`);
 
 authPage("/forgot/", "Reset your password | ePost.pk", "Request a password-reset email for your ePost.pk account.", "Forgot your password?", "Enter your email address and we will send a reset link that works for one hour.",
   `<form class="form" data-auth="forgot" aria-label="Request password reset"><label>Email address<input type="email" name="email" required maxlength="160" autocomplete="email"></label><button class="button btn-green" type="submit">Send reset link</button>${formStatus}</form>`);
@@ -235,35 +295,74 @@ authPage("/reset/", "Choose a new password | ePost.pk", "Choose a new password f
   `<form class="form" data-auth="reset" aria-label="Choose a new password"><input type="hidden" name="token">${pwField("password", "New password (at least 10 characters)")}<button class="button btn-green" type="submit">Change password</button>${formStatus}</form>`);
 
 authPage("/verify/", "Confirm your email | ePost.pk", "Confirm your email address to finish creating your ePost.pk account.", "Confirming your email", "One moment.",
-  `<form class="form" data-auth="verify" aria-label="Confirm email"><input type="hidden" name="token"><button class="button btn-green" type="submit">Confirm my email address</button>${formStatus}</form><div id="verifyNext" hidden class="cta-row"><a class="button btn-gold" href="/login/">Sign in</a></div>`);
+  `<form class="form" data-auth="verify" aria-label="Confirm email"><input type="hidden" name="token"><button class="button btn-green" type="submit">Confirm my email address</button>${formStatus}</form><div id="verifyNext" hidden class="cta-row"><a class="button btn-gold" href="/login/?next=/workspace/&amp;verified=1">Sign in to open your workspace</a></div>`);
 
-const tile = (cls, href, ic, name, line, badgeHtml) => `<${href ? `a href="${href}"` : "div"} class="service ${cls}"><div><div class="service-title">${icon(ic)}<h2>${name}</h2></div>${badgeHtml}</div><div class="service-bottom"><p>${line}</p></div></${href ? "a" : "div"}>`;
-add("/dashboard/", { title: "Dashboard | ePost.pk", description: "Your ePost.pk dashboard.", extraScripts: ["/site/dashboard.js", "/site/calibration.js"], body: `<div class="page wide"><p id="acctType" class="hint"></p><h1 id="hello">Welcome</h1>
-<p class="lede">Your own records only. A figure appears here when you have recorded something; nothing on this page is sample data.</p>
-<div class="dash-services" aria-label="Services">
-${tile("track", "/tracking/", "package-green", "Tracking", "Keep your shipment notebook and review aging parcels.", badge("early", "Early access"))}
-${tile("complaint", "/complaints/", "package-green", "Complaints", "Prepare a complaint draft for the official channel.", badge("early", "Early access"))}
-${tile("labels", "/app/", "package-green", "Labels", "Print Code 128 labels from your spreadsheet.", badge("early", "Early access · test one sheet first"))}
-${tile("mo", "", "package-green", "Money Orders", "Preparation opens after validation.", badge("soon", "Coming soon"))}
+// ---- Unified customer workspace (EPOST-006A). Every page below is private: the Worker withholds it without a session. ----
+const wsPages = [];
+const ws = (path, page) => wsPages.push([path, workspaceLayout({ path, ...page })]);
+const wsTitle = (name) => `${name} | ePost.pk workspace`;
+const wsServices = `<nav class="ws-services" aria-label="Services" data-service-order>
+<a class="ws-service" data-service="labels" href="/workspace/labels/"><img src="/assets/icons/printer-green.png" alt="" width="28" height="28"><span>Labels<small>Single and bulk printing</small></span></a>
+<a class="ws-service" data-service="money-orders" href="/workspace/money-orders/"><img src="/assets/icons/coins-amber.png" alt="" width="28" height="28"><span>Money Orders<small>${MO_ENABLED ? "Prepare and print details" : "Opens after validation"}</small></span></a>
+<a class="ws-service" data-service="tracking" href="/workspace/tracking/"><img src="/assets/icons/map-pin-green.png" alt="" width="28" height="28"><span>Tracking<small>Bulk shipment follow-up</small></span></a>
+<a class="ws-service" data-service="complaints" href="/workspace/complaints/"><img src="/assets/icons/message-square-green.png" alt="" width="28" height="28"><span>Complaints<small>Prepare and lodge complaints</small></span></a>
+</nav>`;
+const metric = (id, tint, ic, caption) => `<article class="ws-metric ${tint}" id="${id}"><img src="/assets/icons/${ic}.png" alt="" width="40" height="40"><div><span>${caption}</span><strong>0</strong><small></small></div></article>`;
+
+ws("/workspace/", { title: wsTitle("Dashboard"), active: "dashboard", heading: "Dashboard", extraScripts: ["/site/dashboard.js", "/site/calibration.js"], body: `<p class="ws-note"><span id="acctType"></span> · Your own records only. New accounts start at zero; nothing here is sample data.</p>
+<h2 id="hello" style="font:700 24px Georgia,serif;margin:0 0 14px;color:#062e23">Welcome</h2>
+${wsServices}
+<div class="ws-metrics" aria-live="polite">${metric("mShip", "ws-t-green", "package-green", "Shipments")}${metric("mRecv", "ws-t-green", "coins-green", "Payments received")}${metric("mPend", "ws-t-gold", "file-text-green", "Money orders pending")}${metric("mFollow", "ws-t-red", "triangle-alert-red", "Needs follow-up")}</div>
+<div class="ws-lower">
+  <section class="ws-panel" aria-labelledby="recentShip"><h2 id="recentShip"><img src="/assets/icons/package-green.png" alt="" width="22" height="22">Latest shipments</h2>
+    <div class="ws-table" tabindex="0" role="region" aria-label="Latest shipments"><table><thead><tr><th scope="col">Article number</th><th scope="col">Age</th><th scope="col">Shipment status</th><th scope="col">Payment status</th><th scope="col" class="num">Amount (PKR)</th></tr></thead><tbody id="dashRows"></tbody></table></div>
+    <div class="ws-empty" id="dashEmpty" hidden>No shipments yet. Print labels in <a href="/workspace/labels/">Labels</a>, or add and import shipments in <a href="/workspace/tracking/">Tracking</a>.</div>
+    <p><a href="/workspace/shipments/" style="color:#0d4e38;font-weight:700;text-decoration:underline">All shipments</a></p></section>
+  <div class="ws-side-panels">
+    <article class="ws-panel" id="pAging"><h3><img src="/assets/icons/clock-green.png" alt="" width="22" height="22">Shipment aging</h3><strong>No open shipments</strong><div class="ws-warn" hidden><img src="/assets/icons/triangle-alert-amber.png" alt="" width="16" height="16"><span></span></div><p>Your own reminder levels, not official delivery times.</p></article>
+    <article class="ws-panel" id="pCmp"><h3><img src="/assets/icons/message-square-green.png" alt="" width="22" height="22">Complaint management</h3><strong>No complaints yet</strong><p>Prepare a draft, review it, then submit it yourself through the official channel.</p></article>
+    <article class="ws-panel" id="pRecon"><h3><img src="/assets/icons/coins-green.png" alt="" width="22" height="22">Money order reconciliation</h3><dl><dt>Received</dt><dd id="rRecv">Rs. 0</dd><dt>Outstanding</dt><dd id="rOut">Rs. 0</dd><dt>Returned shipments</dt><dd id="rRet">0</dd></dl><p><a href="/workspace/payments/" style="color:#0d4e38;font-weight:700;text-decoration:underline">Open payments</a></p></article>
+  </div>
 </div>
-<h2>Your numbers</h2>
-<label class="inline">Treat a shipment as aging after <input id="agingDays" type="number" min="1" max="365" value="15"> days</label>
-<div class="dash-grid" aria-live="polite"><div class="stat" id="sTotal"></div><div class="stat" id="sTransit"></div><div class="stat" id="sAging"></div><div class="stat" id="sPending"></div><div class="stat" id="sLabels"></div><div class="stat" id="sProfiles"></div></div>
 <div id="trackDash" aria-live="polite"></div>
+<h2>Labels and profiles</h2>
+<div class="dash-grid" aria-live="polite"><div class="stat" id="sLabels"></div><div class="stat" id="sProfiles"></div><div class="stat" id="sTotal"></div></div>
 <h2>Calibration sheets</h2><p>Print one on plain paper at 100% and check it against your labels before using real stock.</p><div class="cta-row"><button class="small-btn" type="button" data-calibration="A4">A4 · 65 × 44 mm sheet</button><button class="small-btn" type="button" data-calibration="CUSTOM">Custom 190.5 × 254 mm sheet</button></div>
-<h2>Recent activity</h2><ul id="recent" class="activity"></ul>
-<div class="cta-row"><a class="button btn-green" href="/account/">Account and business profile</a><a class="button btn-line" href="/app/">Edit sender profiles in the label workspace</a><button class="small-btn" type="button" id="signout">Sign out</button></div></div>` });
+<h2>Recent activity</h2><ul id="recent" class="activity"></ul>` });
 
-add("/account/", { title: "Account settings | ePost.pk", description: "Your ePost.pk account settings.", extraScripts: ["/site/account.js"], body: `<div class="page"><h1>Account settings</h1><p class="lede">Signed in as <b id="acctEmail"></b>.</p>
+ws("/workspace/labels/", { title: wsTitle("Labels"), active: "labels", heading: "Labels", siteCss: false, extraScripts: ["/src/boot.ts"], body: `<div id="app"></div>` });
+
+ws("/workspace/money-orders/", { title: wsTitle("Money Orders"), active: "money-orders", heading: "Money Orders", body: `<div class="page wide" style="padding:0">${MO_ENABLED
+  ? `<p>${badge("early", "Early access")}</p><p class="lede">Money Orders are prepared from the same file you import in Labels, with the same sender profiles.</p><div class="ws-actions"><a class="ws-btn primary" href="/workspace/labels/">Import a file in Labels</a></div><p class="hint">After the import, open the <b>Money Orders</b> tab inside Labels to preview and print.</p>`
+  : `<p>${badge("soon", "Coming soon")}</p><div class="ws-empty" id="moGated"><b>Money Orders are not open yet.</b><br>Preparation opens in this workspace only after the printed-form layout and the form-use requirements have been checked. Nothing is printed or sent from here until then.</div>`}
+<h2>Money order reconciliation</h2><p>Payments you expect from value-payable shipments (VPL/VPP) are followed in <a href="/workspace/payments/" style="text-decoration:underline">Payments</a>. ePost.pk does not issue money orders or move money.</p></div>` });
+
+ws("/workspace/tracking/", { title: wsTitle("Tracking"), active: "tracking", heading: "Tracking", extraScripts: ["/site/tracker.js"], body: trackingBody.replace("<h1>Tracking</h1>", "").replace('<div class="page wide">', '<div class="page wide" style="padding:0">') });
+
+ws("/workspace/complaints/", { title: wsTitle("Complaints"), active: "complaints", heading: "Complaints", extraScripts: ["/site/complaints.js"], body: complaintsBody.replace("<h1>Complaints</h1>", "").replace('<div class="page wide">', '<div class="page wide" style="padding:0">') });
+
+const shipFilters = (id, payment = true) => `<form id="${id}" class="ws-filters"><label>Search<input type="search" name="q" placeholder="Article, name, city" maxlength="60"></label><label>Status<select name="status"><option value="">All</option><option value="unverified">Pending verification</option><option value="transit">In transit</option><option value="delivered">Delivered</option><option value="returned">Returned</option></select></label>${payment ? `<label>Payment<select name="payment"><option value="">All</option><option value="pending">Pending</option><option value="received">Received</option><option value="none">No amount</option></select></label>` : ""}<label>Dispatched from<input type="date" name="from"></label><label>to<input type="date" name="to"></label></form>`;
+const shipTable = (id, label) => `<div class="ws-panel"><div class="ws-table" tabindex="0" role="region" aria-label="${label}"><table><thead><tr><th scope="col">Article number</th><th scope="col">Dispatched</th><th scope="col">Age / level</th><th scope="col">Shipment status</th><th scope="col">Payment status</th><th scope="col">Recipient / destination</th><th scope="col" class="num">Amount (PKR)</th><th scope="col">Official tracking</th></tr></thead><tbody id="${id}"></tbody></table></div><div class="ws-empty" id="${id}Empty" hidden></div><div class="ws-pager"><button class="small-btn" type="button" data-pager="prev">Previous</button><span role="status" data-pager="info"></span><button class="small-btn" type="button" data-pager="next">Next</button></div></div>`;
+
+ws("/workspace/shipments/", { title: wsTitle("Shipments"), active: "shipments", heading: "Shipments", extraScripts: ["/site/registers.js"], body: `<p class="ws-note">Every shipment you recorded or imported, with the status you recorded and its age. Add, import and update shipments in <a href="/workspace/tracking/" style="text-decoration:underline">Tracking</a>.</p>
+<div class="ws-metrics" id="shipStats">${metric("kTotal", "ws-t-green", "package-green", "Shipments")}${metric("kTransit", "ws-t-blue", "truck-blue", "Awaiting delivery")}${metric("kDelivered", "ws-t-green", "check-green", "Delivered")}${metric("kReturned", "ws-t-red", "undo-red", "Returned")}</div>
+${shipFilters("shipFilters")}${shipTable("shipRows", "Your shipments")}
+<div class="ws-actions"><a class="ws-btn" id="shipExport" href="/api/shipments/export">Export as CSV</a></div>` });
+
+ws("/workspace/payments/", { title: wsTitle("Payments"), active: "payments", heading: "Payments", extraScripts: ["/site/registers.js"], body: `<p class="ws-note">Amounts you expect from value-payable shipments, as you recorded them. Payment status is independent of the shipment status. ePost.pk does not move money.</p>
+<div class="ws-metrics" id="payStats">${metric("kRecv", "ws-t-green", "coins-green", "Payments received")}${metric("kOut", "ws-t-gold", "file-text-green", "Outstanding")}${metric("kOutRet", "ws-t-red", "undo-red", "Outstanding on returned")}${metric("kNoAmt", "ws-t-blue", "package-green", "Shipments without amount")}</div>
+${shipFilters("payFilters").replace('<option value="">All</option><option value="pending">Pending</option>', '<option value="">All with an amount</option><option value="pending" selected>Pending</option>').replace('<option value="none">No amount</option>', "")}${shipTable("payRows", "Payments by shipment")}
+<p class="hint">Mark a payment as received in <a href="/workspace/tracking/" style="text-decoration:underline">Tracking</a> (row actions).</p>` });
+
+ws("/workspace/settings/", { title: wsTitle("Settings"), active: "settings", heading: "Settings", extraScripts: ["/site/account.js"], body: `<div class="page" style="padding:0"><p class="lede">Signed in as <b id="acctEmail"></b>.</p>
 <h2>Profile and business details</h2>
 <form class="form" id="profileForm" aria-label="Profile"><label>Your name<input name="name" maxlength="80" required></label><label>Account type<select name="type"><option value="individual">Individual</option><option value="business">Business</option></select></label>
 <label>Business name<input name="businessName" maxlength="120"></label><label>Contact person<input name="contactName" maxlength="80"></label><label>Phone<input name="phone" maxlength="30" autocomplete="tel"></label><label>City<input name="city" maxlength="60"></label><label>Province<input name="province" maxlength="60"></label><label>Website<input name="website" maxlength="120"></label>
-<p class="hint">Do not enter a national ID number (CNIC) here. Sender profiles for labels are edited in the <a href="/app/" style="text-decoration:underline">label workspace</a>.</p><button class="button btn-green" type="submit">Save profile</button><p class="form-status" role="status"></p></form>
+<p class="hint">Do not enter a national ID number (CNIC) here. Sender profiles for labels are edited in the <a href="/workspace/labels/" style="text-decoration:underline">Labels module</a>.</p><button class="button btn-green" type="submit">Save profile</button><p class="form-status" role="status"></p></form>
 <h2>Change password</h2>
 <form class="form" id="pwForm" aria-label="Change password"><label>Current password<input type="password" name="current" required autocomplete="current-password"></label><label>New password<input type="password" name="next" required minlength="10" maxlength="128" autocomplete="new-password"></label><label>Repeat the new password<input type="password" name="again" required minlength="10" maxlength="128" autocomplete="new-password"></label><button class="button btn-green" type="submit">Change password</button><p class="form-status" role="status"></p></form>
 <h2>Your data</h2><p>Download everything stored in your account, or delete the account and all of its data.</p><div class="cta-row"><button class="button btn-line" type="button" id="exportBtn">Download my data</button></div>
 <form class="form" id="deleteForm" aria-label="Delete account"><label>Password<input type="password" name="password" required autocomplete="current-password"></label><label class="check"><input type="checkbox" name="sure"><span>Delete my account and all its data permanently.</span></label><button class="button" style="background:#a52e2d;color:#fff" type="submit">Delete my account</button><p class="form-status" role="status"></p></form></div>` });
-
 add("/admin/", { title: "Administration | ePost.pk", description: "ePost.pk administration.", extraScripts: ["/site/admin.js"], body: `<div class="page wide"><h1>Administration</h1><p class="lede">Customer accounts and usage counts only. Shipment records, complaint text, profiles and mappings are never shown here. Every view and action on this page is recorded in the administrator log. Billing is not enabled.</p>
 <h2>Platform overview</h2><div class="card-grid" id="adminStats"></div>
 <h2>Usage across customers</h2><div class="card-grid" id="adminUsage"></div>
@@ -274,11 +373,22 @@ add("/admin/", { title: "Administration | ePost.pk", description: "ePost.pk admi
 
 const notFound = layout({ path: "/404", title: "Page not found | ePost.pk", description: "Page not found.", body: `<div class="page"><h1>Page not found</h1><p class="lede">That page does not exist.</p><div class="cta-row"><a class="button btn-gold" href="/">Go to the homepage</a></div></div>` });
 
-for (const [path, html] of pages) {
-  const file = path === "/" ? "index.html" : join(path.slice(1), "index.html");
-  mkdirSync(dirname(file) || ".", { recursive: true });
-  writeFileSync(file, html);
+// Retired pages (EPOST-006A): the Worker redirects these bookmarks into the workspace; their old HTML must not linger in the build.
+export const LEGACY_REDIRECTS = { "/dashboard": "/workspace/", "/account": "/workspace/settings/", "/app": "/workspace/labels/" };
+const labelsHtml = wsPages.find(([p]) => p === "/workspace/labels/")[1];
+// /app/ stays a build entry with the identical label-engine page: the browser/PDF suites drive the engine there through Vite; the Worker redirects it in production.
+const outputs = [...pages, ...wsPages, ["/app/", labelsHtml]];
+const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/").split("/").pop());
+if (isMain) {
+  for (const [path, html] of outputs) {
+    const file = path === "/" ? "index.html" : join(path.slice(1), "index.html");
+    mkdirSync(dirname(file) || ".", { recursive: true });
+    writeFileSync(file, html);
+  }
+  for (const dir of ["dashboard", "account"]) rmSync(dir, { recursive: true, force: true });
+  writeFileSync("404.html", notFound);
+  console.log(`wrote ${outputs.length + 1} pages`);
 }
-writeFileSync("404.html", notFound);
-console.log(`wrote ${pages.length + 1} pages`);
 export const PAGES = [...pages.map(([p]) => p), "/404"];
+export const WORKSPACE_PAGES = wsPages.map(([p]) => p);
+export const HTML = Object.fromEntries([...outputs, ["/404", notFound]]);

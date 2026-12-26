@@ -34,7 +34,7 @@ async function account(email, name) {
 }
 async function signIn(page, email) {
   await page.goto("/login/"); await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW); await page.locator("button[type=submit]").click();
-  await page.waitForURL(/\/dashboard\//);
+  await page.waitForURL(/\/workspace\//);
 }
 function xlsx(files) { // minimal real .xlsx container (deflate), enough for the reader
   const parts = [], central = []; let offset = 0;

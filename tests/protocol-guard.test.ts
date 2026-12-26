@@ -98,3 +98,16 @@ describe("repository hygiene", () => {
     for (const entry of [".env", ".dev.vars", ".auth/"]) expect(ignore).toContain(entry);
   });
 });
+
+describe("unified workspace protocols (EPOST-006A)", () => {
+  it("records the permanent service order, the workspace and the summary-e-mail decision in AGENTS.md and rules.md", () => {
+    const rules = read("AGENTS.md"), pointer = read("rules.md");
+    for (const phrase of ["Labels, Money Orders, Tracking, Complaints", "Dashboard, Labels, Money Orders, Tracking, Complaints, Shipments, Payments, Settings", "Shipment summary e-mails OFF (permanent)", "owner-approved scope decision"]) expect(rules).toContain(phrase);
+    expect(pointer).toContain("Labels, Money Orders, Tracking, Complaints");
+    expect(pointer).toContain("summary e-mails are permanently off");
+  });
+  it("keeps the workspace guards owner-reviewed", () => {
+    const owners = read(".github/CODEOWNERS");
+    for (const path of ["/tests/workspace.test.ts", "/site/workspace.css", "/site/workspace.js"]) expect(owners).toContain(path);
+  });
+});

@@ -2,7 +2,7 @@
 import { $, api, setStatus } from "./api.js";
 
 const me = await api("me");
-if (!me.ok || !me.data.user) location.replace("/login/?next=/account/");
+if (!me.ok || !me.data.user) location.replace("/login/?next=/workspace/settings/");
 else {
   const user = me.data.user;
   const profileForm = $("#profileForm"), business = (await api("data/business")).data.value ?? {};

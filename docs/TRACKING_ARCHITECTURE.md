@@ -23,7 +23,7 @@ restrictions. Change them only with the owner. The shared rules live in ONE file
 
 ## Aging (internal business alerts, not official delivery commitments)
 Defaults 0–7 Normal, 8–14 Attention, 15–21 Delayed, 22–30 Urgent, >30 Critical; thresholds are customer settings (`settings` document: four increasing whole numbers ≤ 365). Age = whole days from dispatch date to today (PKT).
-Open shipments at Attention or worse raise a dashboard alert; delivered/returned shipments never alert. E-mail summary: `POST /api/summary/email` sends counts only to the signed-in customer's own address (3 per day).
+Open shipments at Attention or worse raise a dashboard alert; delivered/returned shipments never alert. Shipment summary e-mails are OFF by permanent owner decision (EPOST-006A): no on-demand or scheduled summaries; every `/api/summary*` request answers 410; there is no scheduled job and the `emailSummary` setting is always stored as `false`. Aging notifications appear on the workspace dashboard only. Verification, welcome and password-recovery mail are unaffected.
 Scheduled (automatic) e-mail digests are **not** enabled: they need a Worker cron trigger and a new owner decision.
 
 ## Complaints (table `complaints`)

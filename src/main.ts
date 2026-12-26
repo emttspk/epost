@@ -179,7 +179,8 @@ function currentPaperPreset() {
 }
 
 function nav() {
-  return `<header class="topbar"><a class="home-link" href="/" style="font-size:11px;white-space:nowrap">← ePost.pk home</a><a class="brand" href="#upload" data-view="upload"><span><img class="brand-logo" src="/assets/brand/epost-logo-640.webp" alt="ePost.pk"><small>LABELS · MONEY ORDERS</small></span></a>${adminUrl ? `<a class="admin-return" id="backToAdmin" href="${esc(adminUrl)}" rel="noopener noreferrer">← Back to Admin</a>` : ""}<nav aria-label="Main navigation">${[
+  // EPOST-006A: the label engine runs inside the unified workspace shell (sidebar, logo and account menu come from the shell), so this bar only carries the module steps.
+  return `<header class="topbar module-steps">${adminUrl ? `<a class="admin-return" id="backToAdmin" href="${esc(adminUrl)}" rel="noopener noreferrer">← Back to Admin</a>` : ""}<nav aria-label="Labels steps">${[
     ["upload", "Import"],
     ["review", "Review"],
     ["preview", "Sheet preview"],
@@ -194,7 +195,7 @@ function nav() {
     )
     .join(
       "",
-    )}</nav><span class="connection"><i></i>${monitoringUrl ? "Audit service configured" : "Local-only mode"}</span></header>`;
+    )}</nav>${monitoringUrl ? '<span class="connection"><i></i>Audit service configured</span>' : ""}</header>`;
 }
 
 function renderUpload() {
@@ -1597,7 +1598,7 @@ function render() {
                 : view === "profiles"
                   ? renderProfiles()
                   : renderAdmin();
-  app.innerHTML = `${nav()}<main class="main">${body}</main><footer class="app-footer"><span>EPOST.PK · LABELS &amp; MONEY ORDERS <i>·</i> TEMPLATE ${TEMPLATE_VERSION}</span><span>INDEPENDENT TOOL / NO ORDER SYSTEM CONNECTION</span></footer>`;
+  app.innerHTML = `${nav()}<main class="main">${body}</main><p class="module-foot">Files are read in your browser and are not uploaded · Template ${TEMPLATE_VERSION}</p>`;
   if (view === "print" && countLimit === 0) {
     const countInput = document.querySelector<HTMLInputElement>("#countLimit");
     if (countInput) countInput.value = "0";

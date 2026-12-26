@@ -7,7 +7,6 @@ import { existsMail, mailReady, mayRegister, registrationMode, resetMail, sendMa
 import { EMAIL, SESSION_COOKIE, clean, cookie, json, sameOrigin, sessionCookie, sha256 } from "./util";
 import * as core from "../site/ship-core.js";
 import { usageFor } from "./admin-usage";
-import { summaryMail } from "./summary";
 import { BLOB_NAMES, MAX_BLOB_BYTES, ValidationError, validateBlob, type BlobName } from "./validate";
 
 export interface ApiEnv extends MailEnv {
@@ -24,6 +23,8 @@ const isAdminEmail = (env: ApiEnv, email: string) => (env.ADMIN_EMAILS ?? "").to
 const roleOf = (env: ApiEnv, user: { email: string; verified: boolean }): "customer" | "admin" => (user.verified && isAdminEmail(env, user.email) ? "admin" : "customer");
 const publicUser = (user: Principal) => ({ id: user.id, email: user.email, name: user.name, type: user.type, role: user.role, verified: user.verified, createdAt: user.created_at });
 const GENERIC_REGISTER = "If this address can be registered, we have sent a confirmation email. Open the link in it to finish. Check your spam folder too.";
+
+export const SUMMARY_EMAILS_OFF = "Shipment summary emails are switched off. Your dashboard shows aging notifications instead.";
 
 export async function principal(request: Request, env: ApiEnv): Promise<{ user: Principal; token: string } | null> {
   const token = cookie(request, SESSION_COOKIE);
@@ -51,6 +52,8 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (!sameOrigin(request)) return json({ error: "Request not allowed." }, 403);
   }
 
+  // EPOST-006A owner decision (permanent protocol): shipment summary e-mails are OFF — no on-demand or scheduled summaries, for anyone.
+  if (path === "summary" || path.startsWith("summary/")) return json({ error: SUMMARY_EMAILS_OFF }, 410);
   if (path === "config" && method === "GET") return json({ registration: mailReady(env) && registrationMode(env) !== "closed", billing: false });
 
   // ---------- public authentication endpoints ----------
@@ -218,14 +221,6 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
       const r = action === "approve" ? await account.complaintApprove(id) : action === "record" ? await account.complaintRecord(id, b) : await account.complaintClose(id, clean(b.note, 300));
       return r.ok ? json({ complaint: r.complaint }) : failure(r);
     }
-  }
-  if (path === "summary/email" && method === "POST") {
-    if (!mailReady(env)) return json({ error: "Email is not available right now." }, 503);
-    if (!(await dir.allow(`sum:${user.id}`, 3, 86400))) return json({ error: "You can email yourself a summary three times a day." }, 429);
-    const d = await account.dashboard(15);
-    await sendMail(env, { to: user.email, ...summaryMail(origin(env, url), user.name, d.tracking, core.todayPK()) });
-    await account.addActivity("summary_emailed", 1);
-    return json({ message: "Summary sent to your registered address." });
   }
   if (path === "dashboard" && method === "GET") return json({ dashboard: await account.dashboard(Math.min(365, Math.max(1, Number(url.searchParams.get("aging")) || 15))) });
   if (path === "activity" && method === "POST") {

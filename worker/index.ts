@@ -18,8 +18,17 @@ export interface Env extends Omit<ApiEnv, "DIRECTORY" | "ACCOUNT"> {
   STAGING_KEY?: string;
 }
 const STAGE_COOKIE = "__Host-epost_stage";
-/** Pages that exist only for a signed-in customer (or administrator). The HTML shell is withheld from everybody else. */
-const PRIVATE_PAGES = new Map<string, "customer" | "admin">([["/dashboard", "customer"], ["/account", "customer"], ["/admin", "admin"]]);
+/** Pages that exist only for a signed-in customer (or administrator). The HTML shell is withheld from everybody else.
+ *  EPOST-006A: the whole unified workspace (/workspace and every module below it) is customer-only. */
+const PRIVATE_PAGES = new Map<string, "customer" | "admin">([["/admin", "admin"]]);
+export const WORKSPACE_MODULES = ["labels", "money-orders", "tracking", "complaints", "shipments", "payments", "settings"];
+const privateKind = (path: string): "customer" | "admin" | undefined =>
+  path === "/workspace" || path.startsWith("/workspace/") ? "customer" : PRIVATE_PAGES.get(path);
+/** Old bookmarks (EPOST-006A): retired pages move into the workspace; a signed-out visitor then meets the sign-in page. */
+export const LEGACY_REDIRECTS: Record<string, string> = { "/dashboard": "/workspace/", "/account": "/workspace/settings/", "/app": "/workspace/labels/" };
+/** Public service pages stay for visitors; a signed-in customer is taken straight to the module in the workspace. */
+const SERVICE_PAGES: Record<string, string> = { "/labels": "/workspace/labels/", "/money-orders": "/workspace/money-orders/", "/tracking": "/workspace/tracking/", "/complaints": "/workspace/complaints/" };
+const redirect = (location: string) => new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
 
 async function stagingGate(request: Request, env: Env, url: URL): Promise<Response | undefined> {
   const key = env.STAGING_KEY;
@@ -50,10 +59,15 @@ export default {
       if (!env.DIRECTORY || !env.ACCOUNT) return json({ error: "Not found." }, 404);
       return handleApi(request, env as ApiEnv, url);
     }
-    const privatePage = PRIVATE_PAGES.get(url.pathname.replace(/\/+$/u, ""));
+    const bare = url.pathname.replace(/\/+$/u, "").replace(/\/index\.html$/u, "") || "/";
+    const legacy = LEGACY_REDIRECTS[bare];
+    if (legacy) return redirect(legacy + url.search);
+    const hasSession = /(?:^|;\s*)__Host-epost_session=/u.test(request.headers.get("cookie") ?? "");
+    if (SERVICE_PAGES[bare] && hasSession && env.DIRECTORY && env.ACCOUNT && (await principal(request, env as ApiEnv))) return redirect(SERVICE_PAGES[bare]);
+    const privatePage = privateKind(bare);
     if (privatePage) {
       const who = env.DIRECTORY && env.ACCOUNT ? await principal(request, env as ApiEnv) : null;
-      if (!who) return new Response(null, { status: 302, headers: { location: `/login/?next=${encodeURIComponent(url.pathname)}`, "cache-control": "no-store" } });
+      if (!who) return redirect(`/login/?next=${encodeURIComponent(bare === "/workspace" || bare.startsWith("/workspace/") ? `${bare}/` : url.pathname)}`);
       if (privatePage === "admin" && who.user.role !== "admin") return env.ASSETS.fetch(new Request(new URL("/404.html", url), request)).then((r) => new Response(r.body, { status: 404, headers: r.headers }));
     }
     const response = await env.ASSETS.fetch(request);
@@ -62,7 +76,8 @@ export default {
     // HTML: never transformed at the edge (keeps Cloudflare from injecting analytics) and account pages are neither cached nor indexed.
     const headers = new Headers(response.headers);
     const existing = headers.get("cache-control");
-    headers.set("cache-control", privatePage ? "no-store" : `${existing ?? "public, max-age=0, must-revalidate"}, no-transform`);
+    // Private pages are never cached and, like every HTML page, never transformed at the edge (no injected analytics beacon in the workspace).
+    headers.set("cache-control", privatePage ? "no-store, no-transform" : `${existing ?? "public, max-age=0, must-revalidate"}, no-transform`);
     if (privatePage || ["/login", "/register", "/verify", "/forgot", "/reset"].includes(url.pathname.replace(/\/+$/u, ""))) headers.set("x-robots-tag", "noindex, nofollow");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },

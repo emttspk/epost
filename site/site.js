@@ -44,9 +44,13 @@ for (const form of document.querySelectorAll("form[data-api]")) {
     const { user } = await response.json();
     const link = document.querySelector(".header-actions .sign");
     if (!user || !link) return;
-    link.textContent = "Dashboard";
-    link.setAttribute("href", "/dashboard/");
+    link.textContent = "Workspace";
+    link.setAttribute("href", "/workspace/");
     const cta = document.querySelector(".header-cta");
-    if (cta) { cta.textContent = "Labels"; cta.setAttribute("href", "/app/"); }
+    if (cta) { cta.textContent = "Open workspace"; cta.setAttribute("href", "/workspace/"); }
+    // EPOST-006A: for a signed-in customer every service button opens its module inside the workspace directly.
+    for (const a of document.querySelectorAll("a[data-service]")) { a.setAttribute("href", `/workspace/${a.dataset.service}/`); if (a.dataset.journey === "register") a.textContent = "Open in your workspace"; }
+    for (const a of document.querySelectorAll('a[data-journey="register"]:not([data-service])')) { a.firstChild.textContent = "Open your workspace"; a.setAttribute("href", "/workspace/"); }
+    for (const a of document.querySelectorAll('a[data-journey="signin"]')) a.hidden = true;
   } catch { /* guest */ }
 })();

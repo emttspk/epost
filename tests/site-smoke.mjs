@@ -93,13 +93,18 @@ try {
   assert.match(await status("Labels"), /early access/); assert.match(await status("Money Orders"), /coming soon/);
   assert.equal(await page.locator("a.service#money-orders").getAttribute("href"), "/money-orders/");
   assert.ok(await page.locator('a[href="/tracking/"]').first().isVisible());
-  pass("S05 homepage headline, four services, availability badges, demonstration labelling");
+  // EPOST-006A permanent order: Labels, Money Orders, Tracking, Complaints (cards and footer)
+  assert.deepEqual(await page.locator("#services a.service").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
+  assert.deepEqual(await page.locator("footer [data-service-order] a").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
+  assert.equal(new URL(await page.locator(".hero-actions a.hero-primary").getAttribute("href"), base).pathname, "/register/");
+  pass("S05 homepage headline, four services in the approved order, availability badges, demonstration labelling");
 
   // 4. header/CTA destinations
   const dest = { "Start free": "/register/", "Sign in": "/login/" };
   for (const [label, want] of Object.entries(dest)) assert.equal(new URL(await page.locator(".site-header a", { hasText: label }).first().getAttribute("href"), base).pathname, want);
   await page.goto(base + "/labels/");
-  assert.equal(new URL(await page.locator("a", { hasText: "Open the label workspace" }).first().getAttribute("href"), base).pathname, "/app/");
+  assert.equal(new URL(await page.locator("a", { hasText: "Create free account" }).first().getAttribute("href"), base).pathname, "/register/");
+  assert.equal(await page.locator('a[href="/app/"]').count(), 0, "no detour through the legacy label application");
   pass("S06 navigation and CTA destinations");
 
   // 5. registration (early access) flow with mocked endpoint

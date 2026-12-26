@@ -114,14 +114,17 @@ try {
   const exp = (await ac.req("/api/me/export")).data; assert.equal(exp.data.shipments.length, 3); assert.doesNotMatch(JSON.stringify(exp), /bob@/);
 
   // ---- private pages
-  const pageAnon = await anon.req("/dashboard/", { raw: true });
+  const pageAnon = await anon.req("/workspace/", { raw: true });
   assert.equal(pageAnon.status, 302); assert.match(pageAnon.headers.get("location"), /^\/login\/\?next=/);
-  assert.equal((await anon.req("/admin/", { raw: true })).status, 302); assert.equal((await anon.req("/account/", { raw: true })).status, 302);
-  const pageAlice = await ac.req("/dashboard/", { raw: true });
-  assert.equal(pageAlice.status, 200); assert.equal(pageAlice.headers.get("cache-control"), "no-store"); assert.match(pageAlice.headers.get("x-robots-tag"), /noindex/);
+  for (const m of ["labels", "money-orders", "tracking", "complaints", "shipments", "payments", "settings"]) assert.match((await anon.req(`/workspace/${m}/`, { raw: true })).headers.get("location") ?? "", /^\/login\/\?next=%2Fworkspace%2F/);
+  assert.equal((await anon.req("/admin/", { raw: true })).status, 302);
+  assert.equal((await anon.req("/account/", { raw: true })).headers.get("location"), "/workspace/settings/"); assert.equal((await anon.req("/dashboard/", { raw: true })).headers.get("location"), "/workspace/");
+  const pageAlice = await ac.req("/workspace/", { raw: true });
+  assert.equal(pageAlice.status, 200); assert.equal(pageAlice.headers.get("cache-control"), "no-store, no-transform"); assert.match(pageAlice.headers.get("x-robots-tag"), /noindex/);
   assert.equal((await bob.req("/admin/", { raw: true })).status, 404); ok("A16 private pages redirect when signed out, are no-store/noindex, and /admin/ is hidden from customers");
-  const appHtml = await (await anon.req("/app/", { raw: true })).text();
-  assert.doesNotMatch(appHtml, /alice|bob|@example/i); const loginHtml = await (await anon.req("/login/", { raw: true })).text(); assert.match((await anon.req("/login/", { raw: true })).headers.get("cache-control"), /no-transform/); void loginHtml; ok("A17 public /app/ and /login/ carry no customer data; HTML is no-transform");
+  assert.equal((await anon.req("/app/", { raw: true })).headers.get("location"), "/workspace/labels/");
+  const appHtml = await (await anon.req("/labels/", { raw: true })).text();
+  assert.doesNotMatch(appHtml, /alice|bob|@example/i); const loginHtml = await (await anon.req("/login/", { raw: true })).text(); assert.match((await anon.req("/login/", { raw: true })).headers.get("cache-control"), /no-transform/); void loginHtml; ok("A17 public /labels/ and /login/ carry no customer data; /app/ moved into the workspace; HTML is no-transform");
 
   // ---- password change, reset, sessions
   assert.equal((await bob.req("/api/me/password", { method: "POST", body: { current: "nope-nope-nope", next: "Another-pass-77" } })).status, 403);
@@ -222,7 +225,7 @@ try {
   await pend.req("/api/auth/resend", { method: "POST", body: { email: "pending@example.com" } });
   const fresh2 = tokenFrom((await mail(pend, "pending@example.com"))[0]);
   assert.equal((await pend.req("/api/auth/verify", { method: "POST", body: { token: fresh2 } })).status, 200); ok("A28 expired verification, reset and session are refused; resend issues a working link");
-  const welcome = (await mail(pend, "pending@example.com"))[0]; assert.match(welcome.subject, /Welcome to ePost\.pk/); assert.match(welcome.body, /\/dashboard\//); assert.match(welcome.body, /Not affiliated with Pakistan Post/);
+  const welcome = (await mail(pend, "pending@example.com"))[0]; assert.match(welcome.subject, /Welcome to ePost\.pk/); assert.match(welcome.body, /\/workspace\//); assert.doesNotMatch(welcome.body, /\/dashboard\/|\/app\//); assert.match(welcome.body, /Not affiliated with Pakistan Post/);
   const verifyMsg = (await mail(pend, "pending@example.com")).find((x) => /Confirm/.test(x.subject)); assert.match(verifyMsg.body, /token=[\w-]+/); ok("A29 welcome email is sent once after confirmation and carries the disclaimer");
   const dupMail = await anon.req("/api/auth/register", { method: "POST", body: { email: "pending@example.com", password: PW, type: "individual", name: "T", terms: true } });
   assert.equal(dupMail.status, 200); assert.match((await mail(pend, "pending@example.com"))[0].subject, /already have an ePost\.pk account/); ok("A30 duplicate registration sends an 'account exists' notice instead of a second account");

@@ -135,13 +135,13 @@ try {
   const cl2 = (await carol.req("/api/shipments")).data.rows; assert.deepEqual(cl2.map((x) => x.article), ["NEW-RICH-1"], "the earlier document only replaces records that came from it");
   ok("T10 the earlier shipments document still works and never deletes records created by the new tracker");
 
-  // T11 summary e-mail (customer's own address only, rate limited)
-  assert.equal((await alice.req("/api/summary/email", { method: "POST", body: {} })).status, 200);
+  // T11 summary e-mails are OFF (owner decision EPOST-006A): the endpoint is gone for signed-in customers too, and nothing is sent.
+  const before = (await alice.req(`/api/_test/outbox?to=${encodeURIComponent(`alice-${RUN}@example.com`)}`)).data.messages.length;
+  for (let i = 0; i < 4; i++) assert.equal((await alice.req("/api/summary/email", { method: "POST", body: {} })).status, 410);
   const box = (await alice.req(`/api/_test/outbox?to=${encodeURIComponent(`alice-${RUN}@example.com`)}`)).data.messages;
-  assert.ok(box.some((m) => /shipment summary/.test(m.subject) && /Aging of open shipments/.test(m.body) && /not connected to Pakistan Post/.test(m.body)));
-  await alice.req("/api/summary/email", { method: "POST", body: {} }); await alice.req("/api/summary/email", { method: "POST", body: {} });
-  assert.equal((await alice.req("/api/summary/email", { method: "POST", body: {} })).status, 429);
-  ok("T11 e-mail summary goes only to the signed-in customer's address, counts only, limited to three a day");
+  assert.equal(box.length, before); assert.ok(!box.some((m) => /shipment summary/i.test(m.subject)));
+  assert.equal((await alice.req("/api/data/settings")).data.value.emailSummary, false);
+  ok("T11 shipment summary e-mails are switched off: 410 for every request, no message sent, the setting is stored as off");
 
   // T12 administration
   const admin = await login("admin@example.com", "Site Admin");

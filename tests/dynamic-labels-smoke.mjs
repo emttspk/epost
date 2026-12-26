@@ -57,7 +57,7 @@ try {
 
   // L25 branding; L06 no sender anywhere blocks output.
   assert.doesNotMatch(await page.locator("body").innerText(), LEGACY);
-  assert.equal(await page.title(), "ePost.pk | Labels and Money Orders");
+  assert.equal(await page.title(), "Labels | ePost.pk workspace"); // EPOST-006A: the engine page is the workspace Labels module
   assert.equal(await page.locator('img.brand-logo[alt="ePost.pk"]').evaluate((img) => img.complete && img.naturalWidth > 0), true);
   await upload([HEAD, rec(1)]);
   await preview();
