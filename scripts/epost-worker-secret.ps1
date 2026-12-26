@@ -7,7 +7,7 @@ param(
     [ValidateSet('staging', 'production')][string]$Environment = 'staging',
     [switch]$Generate,
     [switch]$Delete, # removes a non-secret setting (REGISTRATION_MODE / REGISTRATION_ALLOWLIST) from the Worker
-    [string]$Value   # non-secret settings only (REGISTRATION_MODE: closed|allowlist|open, REGISTRATION_ALLOWLIST); never use for keys
+    [string]$Value   # non-secret settings only (REGISTRATION_MODE: closed|allowlist|open, REGISTRATION_ALLOWLIST, MAIL_FROM, ADMIN_EMAILS); never use for keys
 )
 Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
 $identity = Get-EPostIdentity
@@ -20,7 +20,8 @@ if ($Delete) {
     if ($Name -notin 'REGISTRATION_MODE', 'REGISTRATION_ALLOWLIST') { Write-Host '[STOP] -Delete is only for the registration settings.'; exit 1 }
     $value = $null
 } elseif ($Value) {
-    if ($Name -notin 'REGISTRATION_MODE', 'REGISTRATION_ALLOWLIST', 'MAIL_FROM') { Write-Host '[STOP] -Value is only for non-secret settings.'; exit 1 }
+    if ($Name -notin 'REGISTRATION_MODE', 'REGISTRATION_ALLOWLIST', 'MAIL_FROM', 'ADMIN_EMAILS') { Write-Host '[STOP] -Value is only for non-secret settings.'; exit 1 }
+    if ($Name -eq 'ADMIN_EMAILS' -and @($Value -split ',' | Where-Object { $_.Trim() -notmatch '^[^\s@,]+@[^\s@,]+\.[A-Za-z]{2,}$' }).Count -gt 0) { Write-Host '[STOP] ADMIN_EMAILS must be a comma-separated list of e-mail addresses.'; exit 1 }
     if ($Name -eq 'REGISTRATION_MODE' -and $Value -notin 'closed', 'allowlist', 'open') { Write-Host '[STOP] REGISTRATION_MODE must be closed, allowlist or open.'; exit 1 }
     $value = $Value.Trim()
 } elseif ($Generate) {
