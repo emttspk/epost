@@ -7,7 +7,7 @@ if (form) {
   const status = $(".form-status", form);
   const button = $("button[type=submit]", form);
   const query = new URLSearchParams(location.search);
-  let autoSubmit = false;
+  let autoSubmit = false, incomplete = false;
 
   if (kind === "register") {
     // Not awaited: the submit handler below must be attached immediately, before the page can be used.
@@ -27,7 +27,7 @@ if (form) {
   if (kind === "reset" || kind === "verify") {
     const token = query.get("token") ?? "";
     form.elements.token.value = token;
-    if (!token) { setStatus(status, "This link is incomplete. Open the link from your email again."); button.disabled = true; }
+    if (!token) { setStatus(status, "This link is incomplete. Open the link from your email again."); incomplete = true; }
     if (kind === "verify" && token) { button.hidden = true; autoSubmit = true; }
   }
   if (kind === "login" && query.get("registered")) setStatus(status, "Check your email to confirm your address, then sign in.", true);
@@ -57,6 +57,7 @@ if (form) {
     // EPOST-006A: after confirmation the customer signs in once and lands on the workspace dashboard.
     if (kind === "verify") { $("#verifyNext").hidden = false; $("#verifyNext a").focus(); }
   });
+  if (!incomplete) button.disabled = false; // the page is served with the button disabled until this handler exists (no native submit with a password)
   if (autoSubmit) form.requestSubmit(); // after the handler exists
   $("#resendBtn")?.addEventListener("click", async () => {
     const email = form.elements.email.value.trim();

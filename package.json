@@ -21,7 +21,10 @@
     "preview": "vite preview --host 127.0.0.1",
     "test:dynamic-labels": "node tests/dynamic-labels-smoke.mjs",
     "test:site": "node tests/site-smoke.mjs",
-    "test:tracking-api": "node tests/tracking-api.mjs"
+    "test:tracking-api": "node tests/tracking-api.mjs",
+    "test:isolation": "node tests/isolation-network.mjs",
+    "test:admin-transfer": "node tests/admin-transfer.mjs",
+    "test:mo-parity": "node tests/mo-reference-parity.mjs"
   },
   "dependencies": {
     "@fontsource/noto-naskh-arabic": "^5.3.0",

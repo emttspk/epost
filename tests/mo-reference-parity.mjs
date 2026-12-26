@@ -1,42 +1,27 @@
-// EPOST-005A-CLOSE Money Order parity: the SAME fictional records, mapping, layout and CNIC go through
-//   (A) the owner-approved reference build (read-only static copy served from MO_REFERENCE_DIST) and
-//   (B) this project's Money Orders workspace (vite dev server, Money Orders enabled),
-// then the two PDFs are compared page by page (size, count, pixels) and a comparison PDF is written.
-// Strictly read-only toward the reference: files are only READ and served from memory over 127.0.0.1; the browser profile is temporary and
-// outside both projects. Skipped unless MO_REFERENCE_DIST is set. Fictional data only. Not a claim of physical printing.
+// Money Order parity (EPOST-005A-CLOSE, made self-contained in EPOST-006B): the SAME fictional records, mapping, layout and CNIC go through
+// this project's Money Orders workspace (vite dev server, Money Orders enabled), and the resulting PDFs are compared page by page (size,
+// count, pixels) with the approved reference output stored IN THIS REPOSITORY (tests/fixtures/mo-reference/*.pdf). Those fixtures are the
+// owner-approved reference PDFs recorded on 2026-12-26 (12 of 12 pages identical at the time; metadata sanitized, pixels untouched).
+// No other project, folder, server or network address is read or contacted: every request outside the local dev server is aborted and
+// counted. Re-baselining the fixtures is a printing-protocol change (owner approval). Fictional data only. Not a claim of physical printing.
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createServer } from "node:http";
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { extname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCanvas, DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 import { chromium } from "playwright-core";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
-const refDist = process.env.MO_REFERENCE_DIST;
-if (!refDist) { console.log("SKIP MO reference parity (set MO_REFERENCE_DIST to the approved reference build folder)"); process.exit(0); }
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const out = resolve(process.env.MO_PARITY_OUT ?? evidenceFor("mo-parity"));
-const RECORDS = Number(process.env.MO_PARITY_RECORDS ?? 12);
-const REF_PORT = 4311, APP_PORT = 4312;
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf" };
-
-// ---- read-only static server for the reference build
-const files = new Map();
-(function load(dir, rel = "") { for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); if (e.isDirectory()) load(p, `${rel}/${e.name}`); else files.set(`${rel}/${e.name}`, readFileSync(p)); } })(refDist);
-const refServer = createServer((req, res) => {
-  const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
-  const body = files.get(path === "/" ? "/index.html" : path) ?? (path.startsWith("/api/") ? undefined : files.get("/index.html"));
-  if (!body) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { "content-type": MIME[extname(path)] ?? "text/html", "cache-control": "no-store" }); res.end(body);
-}).listen(REF_PORT, "127.0.0.1");
-const refJs = [...files].filter(([k]) => k.endsWith(".js")).map(([, v]) => v.toString("utf8")).join("\n");
-const refKey = /"([a-z0-9-]+-layout-v1)"/u.exec(refJs)?.[1];
-assert.ok(refKey, "reference layout storage key found in its build");
+const RECORDS = 6; // fixed: the stored reference fixtures hold 6 records (6 pages) per scenario
+const APP_PORT = 4312;
+const FIXTURES = join(project, "tests", "fixtures", "mo-reference");
+const blocked = [];
 
 const app = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", String(APP_PORT), "--strictPort"], { cwd: project, stdio: "ignore", env: { ...process.env, VITE_MONITOR_URL: "" }, windowsHide: true });
 
@@ -60,7 +45,7 @@ const mapping = [["orderId", "Order ID"], ["name", "Name"], ["phone", "Cell #"],
 async function generate(browser, { base, path, storageKey, label, layout, cnic }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true });
   await context.addInitScript(() => { window.print = () => {}; });
-  await context.route("**/*", (route) => { const u = route.request().url(); return u.startsWith(`${base}/`) || u.startsWith("data:") || u.startsWith("blob:") ? route.continue() : route.abort(); });
+  await context.route("**/*", (route) => { const u = route.request().url(); if (u.startsWith(`${base}/`) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue(); blocked.push(u); return route.abort(); });
   const page = await context.newPage();
   const errors = []; page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
@@ -104,7 +89,7 @@ async function rasterize(bytes, scale) {
 
 let browser;
 async function scenario(name, layout, cnic) {
-    const ref = await generate(browser, { base: `http://127.0.0.1:${REF_PORT}`, path: "/", storageKey: refKey, label: "reference", layout, cnic });
+    const ref = { bytes: readFileSync(join(FIXTURES, `${name}.pdf`)), status: "approved reference fixture (2026-12-26)" };
     const mine = await generate(browser, { base: `http://127.0.0.1:${APP_PORT}`, path: "/app/", storageKey: "epost-money-orders-layout-v1", label: "ePost", layout, cnic });
     await writeFile(join(out, `${name}-reference-money-orders.pdf`), ref.bytes); await writeFile(join(out, `${name}-epost-money-orders.pdf`), mine.bytes);
     const a = await PDFDocument.load(ref.bytes), b = await PDFDocument.load(mine.bytes);
@@ -125,7 +110,7 @@ async function scenario(name, layout, cnic) {
       report.push({ page: i + 1, meanNormalizedDifference: Number(mean.toFixed(6)), differingPixelShare: Number(share.toFixed(6)) });
       const page = cmp.addPage([841.89, 595.28]); const pw = 270, ph = (pw * h) / w;
       for (const [k, canvas] of [ra[i], rb[i], diffCanvas].entries()) { const img = await cmp.embedPng(canvas.toBuffer("image/png")); page.drawImage(img, { x: 12 + k * (pw + 6), y: 595.28 - 60 - ph, width: pw, height: ph }); }
-      page.drawText(`Page ${i + 1} | approved reference | ePost Money Orders | difference (white = identical) | mean diff ${mean.toFixed(6)}`, { x: 12, y: 595.28 - 30, size: 9, font, color: rgb(0.1, 0.1, 0.1) });
+      page.drawText(`Page ${i + 1} | approved reference fixture | ePost Money Orders | difference (white = identical) | mean diff ${mean.toFixed(6)}`, { x: 12, y: 595.28 - 30, size: 9, font, color: rgb(0.1, 0.1, 0.1) });
       page.drawText("Generated from fictional records. Screen/PDF comparison only: this is NOT evidence of physical printing.", { x: 12, y: 18, size: 8, font, color: rgb(0.4, 0.1, 0.1) });
     }
     await writeFile(join(out, `${name}-money-orders-comparison.pdf`), await cmp.save());
@@ -142,6 +127,7 @@ try {
   const worst = [];
   worst.push(await scenario("full-layout", layoutFor(() => true), undefined));            // the saved 14-field production layout, CNIC left blank
   worst.push(await scenario("with-cnic", layoutFor((s) => !["senderName", "senderAddress", "senderCnic"].includes(s)), "35202-1234567-1")); // fictional CNIC printed at its fixed position
-  console.log(`MO PARITY: PDF output matches the approved reference in ${worst.length} scenarios (worst differing-pixel share ${Math.max(...worst)})`);
+  console.log(`MO PARITY: PDF output matches the stored approved reference in ${worst.length} scenarios (worst differing-pixel share ${Math.max(...worst)})`);
 } catch (error) { console.error(error); process.exitCode = 1; }
-finally { await browser?.close(); app.kill(); refServer.close(); }
+finally { await browser?.close(); app.kill(); }
+if (blocked.length) { console.error(`MO PARITY: ${blocked.length} request(s) outside the local workspace were blocked: ${[...new Set(blocked)].slice(0, 5).join(", ")}`); process.exitCode = 1; }

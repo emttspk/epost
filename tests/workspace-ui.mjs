@@ -102,6 +102,7 @@ try {
     assert.equal(await page.locator(".ws-side .ws-brand img.brand-logo").count(), 1);
     assert.doesNotMatch(await page.locator("body").innerText(), /← ePost\.pk home|INDEPENDENT TOOL|Local-only mode|Garden Shop|Free Seeds/i);
     assert.ok((await page.locator('#app [data-view="upload"]').count()) >= 1, "engine steps present");
+    { const note = await page.locator("#app .note-card").innerText(); assert.match(note, /sender profiles and saved column mappings are stored in your ePost\.pk account/); assert.doesNotMatch(note, /this device only|this browser only/i); } // EPOST-006B: signed-in wording matches the account sync
     await page.goto("/workspace/money-orders/");
     assert.equal(await page.locator("#moGated").isVisible(), true);
     assert.match(await page.locator('.ws-nav a[data-ws="money-orders"]').innerText(), /Soon/);

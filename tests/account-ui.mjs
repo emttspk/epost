@@ -76,7 +76,7 @@ async function journey(name, viewport, email) {
   ok(`${name}-U3 dashboard: four services in order, honest zero states, Money Orders gated`);
   // add shipments in Tracking (synced into the account)
   await page.goto("/tracking/"); await page.waitForURL("**/workspace/tracking/"); // a signed-in customer goes straight to the module
-  const old = new Date(Date.now() - 25 * 864e5).toISOString().slice(0, 10);
+  const old = new Date(Date.now() + 5 * 36e5 - 25 * 864e5).toISOString().slice(0, 10); // Pakistan date, as the app counts (site/ship-core.js todayPK)
   await page.locator('input[name="article"]').fill("TEST-ART-1"); await page.locator('input[name="booked"]').fill(old); await page.locator('input[name="amount"]').fill("3200");
   await page.locator("#trackForm button[type=submit]").click();
   await page.locator("#trackRows tr", { hasText: "TEST-ART-1" }).waitFor();
