@@ -148,7 +148,13 @@ try {
   void carol;
   const admin = await fullLogin("admin@example.com", "individual", "Admin");
   assert.equal((await admin.req("/api/me")).data.user.role, "admin");
-  const earlyList = (await admin.req("/api/admin/early")).data.entries;
+  // Workers KV is eventually consistent across the edge (up to ~60 s): on the real runtime wait for the updated record instead of reading a stale copy.
+  let earlyList = [];
+  for (let attempt = 0; attempt < (REMOTE ? 12 : 1); attempt++) {
+    earlyList = (await admin.req("/api/admin/early")).data.entries;
+    if (earlyList.find((e) => e.email === "carol@example.com")?.business === "Carol Shop 2" || !REMOTE) break;
+    await new Promise((r) => setTimeout(r, 10000));
+  }
   const carols = earlyList.filter((e) => e.email === "carol@example.com");
   assert.equal(carols.length, 1); assert.equal(carols[0].registered, true); assert.equal(carols[0].business, "Carol Shop 2");
   const users = (await admin.req("/api/admin/users")).data;

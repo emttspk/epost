@@ -36,9 +36,14 @@ try {
     Pop-Location
     $env:CLOUDFLARE_API_TOKEN = $null; $env:CLOUDFLARE_ACCOUNT_ID = $null; $env:XDG_CONFIG_HOME = $null
 }
-Start-Sleep -Seconds 8
+# Edge propagation can take a while: poll (up to ~2 minutes) until the test outbox is refused.
 $probe = $null
-try { $probe = Invoke-WebRequest -UseBasicParsing -Uri 'https://staging.epost.pk/api/_test/outbox?to=x@example.com' -Headers @{ 'x-epost-staging-key' = $key } } catch { }
+for ($i = 0; $i -lt 12; $i++) {
+    Start-Sleep -Seconds 10
+    $probe = $null
+    try { $probe = Invoke-WebRequest -UseBasicParsing -Uri 'https://staging.epost.pk/api/_test/outbox?to=x@example.com' -Headers @{ 'x-epost-staging-key' = $key } } catch { }
+    if (-not $probe) { break }
+}
 Write-Host "[CHECK] test outbox after restore: $(if ($probe) { "OPEN ($($probe.StatusCode)) - PROBLEM" } else { 'closed (good)' })"
 if ($restore -ne 0 -or $probe) { Write-Host '[WARNING] normal-mode redeploy problem: redeploy staging NOW with epost-deploy.ps1'; exit 1 }
 exit $code
