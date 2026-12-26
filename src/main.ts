@@ -30,7 +30,7 @@ import "../public/label.css";
 import { chromeBaselinePx, FIELD_HEADING_BOX_MM, FIELD_HEADING_FONT_PX, FIELD_VALUE_TOP_MM, FOOTER_FROM_PADDING_MM, PROVINCE_PILL_PADDING_X_MM, PROVINCE_PILL_PADDING_Y_MM, PROVINCE_PILL_RADIUS_MM, TEXT_FIT, TO_TAG_PADDING_MM, TRACKING_PADDING_MM, vplContentBoxes, resolveLabelGeometry, layoutUnit, CODE128_LAYOUT, CONTACT_ICON, CONTACT_TEXT_PADDING_MM, destinationBoxes, fitCommissionExpression, fitTextMm, fitTextPx, HP_P2055_PRINT_ALLOWANCE_MM, HP_P2055_SAFE_EDGE_MM, labelBoxes, labelContentTransform, labelFontFamily, recipientBoxes, transformLabelContentBox, usesArabicScript, usesComplexScript } from "./layout";
 import { normalizeTrackingReference, trackingLabelDisplay } from "./tracking-rules";
 import { restoreZeroFormattedCells } from "./xlsx";
-import { logActivity } from "../site/sync.js";
+import { isAccountSynced, logActivity } from "../site/sync.js";
 import { DEFAULT_CAPTIONS, LAST_MAPPING_STORAGE_KEY, defaultBinding, emptyProfile, loadTemplates, localProfileStore, mergeTemplate, profileContainsCnic, resolveSender, saveTemplate, type LabelCaptions, type ProfileState, type SenderBinding, type SenderProfile } from "./sender";
 import { renderMappingView, renderProfilesView } from "./sender-views";
 import "./mo/view.css";
@@ -198,10 +198,17 @@ function nav() {
     )}</nav>${monitoringUrl ? '<span class="connection"><i></i>Audit service configured</span>' : ""}</header>`;
 }
 
+/** EPOST-006B: accurate storage wording. Spreadsheet rows never leave the browser; sender profiles and saved mappings follow the account when signed in. */
+function profileStorageNote(synced = isAccountSynced()): string {
+  return synced
+    ? "Spreadsheet rows are read in this browser and are not uploaded. Your sender profiles and saved column mappings are stored in your ePost.pk account, so they are available when you sign in on another device. In Settings you can download your data or delete your account with everything in it."
+    : "Spreadsheet rows are read in this browser and are not uploaded. Without an account, sender profiles and saved column mappings stay in this browser only; sign in to keep them in your account.";
+}
+
 function renderUpload() {
   return `<section class="intro"><div><p class="kicker">SHIPPING OPERATIONS / ${new Date().toLocaleDateString()}</p><h1>Labels that land<br><em>exactly where they should.</em></h1><p class="lede">Import a dispatch workbook, verify every detail, then print calibrated A4 sheets.</p></div><div class="intro-stamp">A4<br><b>18</b><br>PER SHEET</div></section>
     <section class="upload-grid"><article class="upload-card"><div class="card-number">01 / IMPORT</div><h2>Choose a workbook</h2><p>Excel or CSV. Your file is read locally in this browser.</p><label class="dropzone" for="workbook"><span class="upload-icon">↑</span><strong>Drop a file or browse</strong><small>.xlsx · .csv · up to 10 MB</small><input id="workbook" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label><div class="button-row"><button class="button secondary" id="template">Download template</button><button class="button ghost" id="sample">Load sample records</button></div></article>
-    <article class="note-card"><div class="card-number">02 / PRIVATE BY DESIGN</div><h2>Your dispatch data stays yours.</h2><p>Names, phone numbers and addresses remain in this browser. Sender profiles are saved on this device only.</p><div class="privacy-rule"><span>LOCAL</span><div></div><span>NO CUSTOMER DATA</span></div>${monitoringUrl ? '<p class="micro">Print request and staff-confirmed print completion are recorded separately. Neither is proof of a physical print.</p>' : ""}</article></section>
+    <article class="note-card"><div class="card-number">02 / PRIVATE BY DESIGN</div><h2>Your dispatch data stays yours.</h2><p>${profileStorageNote()}</p><div class="privacy-rule"><span>FILES LOCAL</span><div></div><span>${isAccountSynced() ? "PROFILES IN YOUR ACCOUNT" : "PROFILES IN THIS BROWSER"}</span></div>${monitoringUrl ? '<p class="micro">Print request and staff-confirmed print completion are recorded separately. Neither is proof of a physical print.</p>' : ""}</article></section>
     <p class="status-line" role="status">${esc(statusMessage)}</p>`;
 }
 
@@ -331,7 +338,7 @@ function bindSenderScreens() {
     profileState = { activeId: next.id, profiles: exists ? profileState.profiles.map((item) => (item.id === next.id ? next : item)) : [...profileState.profiles, next] };
     profileStore.save(profileState);
     discardBuiltRows();
-    statusMessage = "Sender profile saved on this device.";
+    statusMessage = isAccountSynced() ? "Sender profile saved to your account." : "Sender profile saved in this browser.";
     render();
   });
 }

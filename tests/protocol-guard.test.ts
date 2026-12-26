@@ -89,7 +89,7 @@ describe("repository hygiene", () => {
     const owners = read(".github/CODEOWNERS"), rules = read("AGENTS.md");
     for (const path of ["/src/mo/", "/src/mo-calibration.ts", "/docs/MONEY_ORDER_PARITY.json"]) expect(owners).toContain(path);
     expect(rules).toContain("Money Orders reference");
-    expect(rules).toMatch(/READ, strictly read-only/);
+    expect(rules).toMatch(/read-only exception for the Money Order reference \(EPOST-005A-CLOSE\) is closed \(EPOST-006B\)/); // EPOST-006B: nothing reads the original project any more
     expect(rules).toMatch(/never state that Money Orders were physically printed/i);
     expect(rules).toMatch(/never bypass its Cloudflare Access login/);
   });
@@ -109,5 +109,21 @@ describe("unified workspace protocols (EPOST-006A)", () => {
   it("keeps the workspace guards owner-reviewed", () => {
     const owners = read(".github/CODEOWNERS");
     for (const path of ["/tests/workspace.test.ts", "/site/workspace.css", "/site/workspace.js"]) expect(owners).toContain(path);
+  });
+});
+
+describe("project isolation and ownership protocols (EPOST-006B)", () => {
+  it("records independence, the boundary documents and the pre-deployment ownership check in AGENTS.md and rules.md", () => {
+    const rules = read("AGENTS.md"), pointer = read("rules.md");
+    for (const phrase of ["ePost.pk is a completely independent project", "docs/PROJECT_ISOLATION.md", "scripts/epost-isolation-audit.ps1", "Exactly one administrator", "garden-shop-label-printer-staging.pages.dev", "No legacy runtime dependency"]) expect(rules).toContain(phrase);
+    expect(pointer).toContain("docs/PROJECT_ISOLATION.md");
+    expect(pointer).toContain("epost-isolation-audit.ps1");
+    const doc = read("docs/PROJECT_ISOLATION.md");
+    for (const phrase of ["dd397cd2f671b5ece7e36218146efc98", "emttspk/epost", "Administrator transfer procedure", "Staging and production never share a data store"]) expect(doc).toContain(phrase);
+    expect(doc).not.toMatch(/@gmail\.com/i);
+  });
+  it("keeps the isolation guards owner-reviewed", () => {
+    const owners = read(".github/CODEOWNERS");
+    for (const path of ["/docs/PROJECT_ISOLATION.md", "/docs/PROJECT_ISOLATION.json", "/scripts/epost-isolation-audit.ps1", "/tests/isolation.test.ts", "/tests/isolation-network.mjs", "/tests/admin-transfer.mjs", "/tests/fixtures/mo-reference/", "/worker/api.ts"]) expect(owners).toContain(path);
   });
 });

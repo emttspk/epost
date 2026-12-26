@@ -20,14 +20,14 @@
   <div class="header-actions"><a class="sign" href="/login/">Sign in</a><a class="button header-cta" href="/register/">Start free</a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button></div>
 </header>
 <main id="main">
-<div class="page"><h1>Create your free account</h1><p class="lede">Free during early access. No payment details are asked for and nothing is charged.</p><div id="regClosed" class="notice" hidden><b>Registration is temporarily closed.</b> New accounts cannot be created right now. <a href="/early-access/" style="text-decoration:underline">Join early access</a> and we will tell you when it opens.</div><form class="form" data-auth="register" aria-label="Create account"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+<div class="page"><h1>Create your free account</h1><p class="lede">Free during early access. No payment details are asked for and nothing is charged.</p><div id="regClosed" class="notice" hidden><b>Registration is temporarily closed.</b> New accounts cannot be created right now. <a href="/early-access/" style="text-decoration:underline">Join early access</a> and we will tell you when it opens.</div><form method="post" class="form" data-auth="register" aria-label="Create account"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
 <label>Account type<select name="type"><option value="individual">Individual</option><option value="business">Business</option></select></label>
 <label id="nameLabel">Your name<input name="name" required maxlength="80" autocomplete="name"></label>
 <label>Email address<input type="email" name="email" required maxlength="160" autocomplete="email"></label>
 <label>Password (at least 10 characters)<input type="password" name="password" required minlength="10" maxlength="128" autocomplete="new-password"></label><p id="pwHint" class="hint" aria-live="polite"></p>
 <label>Repeat the password<input type="password" name="confirm" required minlength="10" maxlength="128" autocomplete="new-password"></label>
 <label class="check"><input type="checkbox" name="terms" required><span>I have read the <a href="/terms/" style="text-decoration:underline">terms</a> and <a href="/privacy/" style="text-decoration:underline">privacy policy</a>.</span></label>
-<button class="button btn-green" type="submit">Create free account</button><p class="form-status" role="status" aria-live="polite"></p></form>
+<button class="button btn-green" type="submit" disabled>Create free account</button><p class="form-status" role="status" aria-live="polite"></p></form>
 <p>Already registered? <a href="/login/" style="text-decoration:underline">Sign in</a>. We will email a link to confirm your address before you can sign in.</p></div>
 </main>
 <footer>

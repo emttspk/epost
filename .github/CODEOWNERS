@@ -26,3 +26,14 @@
 /tests/workspace.test.ts @emttspk
 /site/workspace.css @emttspk
 /site/workspace.js @emttspk
+
+# Project isolation and ownership (EPOST-006B)
+/docs/PROJECT_ISOLATION.md @emttspk
+/docs/PROJECT_ISOLATION.json @emttspk
+/scripts/epost-isolation-audit.ps1 @emttspk
+/tests/isolation.test.ts @emttspk
+/tests/isolation-network.mjs @emttspk
+/tests/admin-transfer.mjs @emttspk
+/tests/mo-reference-parity.mjs @emttspk
+/tests/fixtures/mo-reference/ @emttspk
+/worker/api.ts @emttspk

@@ -44,5 +44,7 @@ export async function startSync(names) {
   Storage.prototype.removeItem = function (key) { remove.call(this, key); if (this === localStorage && byKey.has(key) && EMPTY_ON_REMOVE.has(byKey.get(key))) push(byKey.get(key), []); };
   return user;
 }
+/** True once startSync has linked this browser to a signed-in account (profiles and mappings are then stored in the account too). */
+export function isAccountSynced() { return signedIn; }
 /** Records a customer action (label batch, PDF, ...) for the dashboard. Signed-out visitors are not tracked. */
 export async function logActivity(type, count = 0) { if (signedIn) try { await call("activity", "POST", { type, count }); } catch { /* optional */ } }

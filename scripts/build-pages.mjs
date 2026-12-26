@@ -177,6 +177,10 @@ const home = `
 `;
 
 const pages = [];
+/** Forms are sent by script. If a visitor submits before the script has loaded, a form without a method would put its fields (even a password)
+ *  into the address bar: every form is therefore method="post", and forms that hold a password or token start with a disabled button that the script enables. */
+export const safeForms = (html) => html.replace(/<form(?![^>]*\bmethod=)/gu, '<form method="post"').replace(/<form[^>]*>[\s\S]*?<\/form>/gu, (form) =>
+  /type="password"|name="token"|data-auth=/u.test(form) ? form.replace(/type="submit"(?! disabled)/gu, 'type="submit" disabled') : form);
 const add = (path, page) => pages.push([path, layout({ path, ...page })]);
 
 add("/", { title: "ePost.pk | Labels, Money Orders, Tracking & Complaints", description: "Independent software for businesses using Pakistan Post: print shipping labels, prepare money orders, follow up shipments and prepare complaints. Free early access.", body: home });
@@ -377,7 +381,7 @@ const notFound = layout({ path: "/404", title: "Page not found | ePost.pk", desc
 export const LEGACY_REDIRECTS = { "/dashboard": "/workspace/", "/account": "/workspace/settings/", "/app": "/workspace/labels/" };
 const labelsHtml = wsPages.find(([p]) => p === "/workspace/labels/")[1];
 // /app/ stays a build entry with the identical label-engine page: the browser/PDF suites drive the engine there through Vite; the Worker redirects it in production.
-const outputs = [...pages, ...wsPages, ["/app/", labelsHtml]];
+const outputs = [...pages, ...wsPages, ["/app/", labelsHtml]].map(([path, html]) => [path, safeForms(html)]);
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/").split("/").pop());
 if (isMain) {
   for (const [path, html] of outputs) {

@@ -1,0 +1,67 @@
+{
+  "_comment": "EPOST-006B approved resource boundaries. Identifiers only (no secret values). Checked by tests/isolation.test.ts and scripts/epost-isolation-audit.ps1. Change only with the owner.",
+  "github_repository": "emttspk/epost",
+  "cloudflare_account_id": "dd397cd2f671b5ece7e36218146efc98",
+  "cloudflare_member_count": 1,
+  "zone": "epost.pk",
+  "workers": [
+    "epost",
+    "epost-staging"
+  ],
+  "kv": {
+    "epost": "5c583633ed9947e8841f5b246a67226c",
+    "epost-staging": "d5a4a16a60a14398b389c1d6cfacc199"
+  },
+  "durable_object_classes": [
+    "Account",
+    "Directory"
+  ],
+  "custom_domains": {
+    "epost.pk": "epost",
+    "www.epost.pk": "epost",
+    "staging.epost.pk": "epost-staging"
+  },
+  "allowed_binding_types": [
+    "assets",
+    "kv_namespace",
+    "durable_object_namespace",
+    "plain_text",
+    "secret_text"
+  ],
+  "secret_names": [
+    "STAGING_KEY",
+    "ADMIN_EMAILS",
+    "RESEND_API_KEY",
+    "MAIL_FROM",
+    "REGISTRATION_MODE",
+    "REGISTRATION_ALLOWLIST"
+  ],
+  "mail_sending_domain": "mail.epost.pk",
+  "allowed_runtime_hosts": [
+    "epost.pk",
+    "www.epost.pk",
+    "staging.epost.pk",
+    "api.resend.com",
+    "ep.gov.pk"
+  ],
+  "forbidden_hosts": [
+    "garden-shop-label-printer-staging.pages.dev",
+    "pages.dev",
+    "workers.dev"
+  ],
+  "forbidden_project_names": [
+    "Garden Shop",
+    "gardenshop",
+    "Free Seeds",
+    "freeseeds",
+    "SeedExpress",
+    "Hoja",
+    "GISUPP"
+  ],
+  "unbound_pending_owner": {
+    "_comment": "In the ePost account but bound to no ePost Worker; created 2026-05-18, before ePost. Not inspected, not changed. Owner decides: keep, delete, or confirm it is ePost-owned.",
+    "r2_buckets": [
+      "my-bucket"
+    ]
+  }
+}

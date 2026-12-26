@@ -9,6 +9,7 @@ $root = $identity.AppRoot
 $shell = (Get-Process -Id $PID).Path
 & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-cloudflare-preflight.ps1') -Environment staging -Purpose deploy
 if ($LASTEXITCODE -ne 0) { Write-Host '[STOP] preflight failed'; exit 1 }
+foreach ($purpose in 'read', 'deploy') { & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-isolation-audit.ps1') -Purpose $purpose; if ($LASTEXITCODE -ne 0) { Write-Host '[STOP] isolation audit failed (EPOST-006B); nothing was deployed'; exit 1 } }
 Initialize-EPostNative
 $key = [EPost.CredStore]::Read('ePost/worker-STAGING_KEY-staging')
 if (-not $key) { Write-Host '[STOP] no staging key stored'; exit 1 }

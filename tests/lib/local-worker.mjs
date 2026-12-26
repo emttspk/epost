@@ -7,9 +7,10 @@ import { fileURLToPath } from "node:url";
 import { TMP_DIR } from "./workspace.mjs";
 
 const project = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-export async function startWorker({ port, vars = {}, name = "w" }) {
+export async function startWorker({ port, vars = {}, name = "w", keep = false }) {
   const persist = join(TMP_DIR, `local-worker-${name}-${port}`);
-  rmSync(persist, { recursive: true, force: true }); mkdirSync(persist, { recursive: true });
+  if (!keep) rmSync(persist, { recursive: true, force: true }); // keep: restart on the same Durable Object/KV state (configuration changes)
+  mkdirSync(persist, { recursive: true });
   const args = [join(project, "node_modules/wrangler/bin/wrangler.js"), "dev", "--local", "--ip", "127.0.0.1", "--port", String(port), "--persist-to", persist];
   for (const [k, v] of Object.entries(vars)) args.push("--var", `${k}:${v}`);
   const env = { ...process.env, XDG_CONFIG_HOME: join(TMP_DIR, `wrangler-config-${name}`), WRANGLER_HIDE_BANNER: "true", WRANGLER_SEND_METRICS: "false", CI: "1" };

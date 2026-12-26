@@ -25,6 +25,7 @@ else {
     setStatus(status, r.ok ? r.data.message : r.data.error, r.ok);
     if (r.ok) pwForm.reset();
   });
+  $("button[type=submit]", pwForm).disabled = false; // served disabled until the handler exists
   $("#exportBtn").addEventListener("click", async () => {
     const r = await api("me/export");
     if (!r.ok) return;
@@ -42,4 +43,5 @@ else {
     for (const k of ["epost-sync-owner", "epost-sender-profiles-v1", "epost-label-templates-v1", "epost-label-mapping-v2", "epost-shipment-notebook-v1"]) localStorage.removeItem(k);
     location.assign("/?deleted=1");
   });
+  $("button[type=submit]", delForm).disabled = false;
 }

@@ -26,6 +26,8 @@ test-evidence/*
 *.xls
 *.csv
 *.pdf
+# EPOST-006B: the approved Money Orders reference output (fictional records only) is a protected regression fixture
+!tests/fixtures/mo-reference/*.pdf
 
 # OS / editor
 .DS_Store

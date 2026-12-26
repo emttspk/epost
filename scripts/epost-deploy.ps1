@@ -18,6 +18,12 @@ Step 'preflight (identity, account, zone, token)'
 if ($LASTEXITCODE -ne 0) { Fail 'Cloudflare preflight failed.' }
 if ($Environment -eq 'production' -and -not $StagingUrl) { Fail 'Production needs -StagingUrl of a staging deployment that passed the site tests.' }
 
+Step 'isolation audit (live resource ownership and bindings, both ePost credentials; EPOST-006B)'
+foreach ($purpose in 'read', 'deploy') {
+    & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-isolation-audit.ps1') -Purpose $purpose
+    if ($LASTEXITCODE -ne 0) { Fail "Isolation audit failed ($purpose credential); nothing was deployed. See docs/PROJECT_ISOLATION.md." }
+}
+
 Push-Location $root
 try {
     if (-not $SkipTests) {

@@ -14,13 +14,32 @@ $inherited = @('CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL', 'CF_API_KEY', 'CF_API_T
 Add-EPostCheck $report 'no inherited Cloudflare variables' (-not $inherited) (@($inherited) -join ', ')
 
 $config = Join-Path $root 'wrangler.jsonc'
-$configOk = (Test-Path $config) -and ((Get-Content $config -Raw) -match ('"account_id"\s*:\s*"' + $identity.CfAccountId + '"'))
-Add-EPostCheck $report 'wrangler.jsonc account ID' $configOk
+$raw = if (Test-Path $config) { Get-Content $config -Raw } else { '' }
+# EPOST-006B: EVERY account_id (staging and production) must be the ePost account; one wrong value anywhere fails the preflight.
+$accountIds = @([regex]::Matches($raw, '"account_id"\s*:\s*"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
+$configOk = $accountIds.Count -ge 2 -and @($accountIds | Where-Object { $_ -ne $identity.CfAccountId }).Count -eq 0
+Add-EPostCheck $report 'wrangler.jsonc account ID' $configOk "$($accountIds.Count) account_id value(s)"
+$manifestPath = Join-Path $root 'docs\PROJECT_ISOLATION.json'
+$manifestOk = Test-Path $manifestPath
+Add-EPostCheck $report 'isolation manifest present' $manifestOk
+if ($manifestOk) {
+    $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+    Add-EPostCheck $report 'manifest names the ePost account' ($manifest.cloudflare_account_id -eq $identity.CfAccountId)
+    $names = @([regex]::Matches($raw, '"name"\s*:\s*"(epost[^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    Add-EPostCheck $report 'Worker names match the manifest' (($names -join ',') -eq ((@($manifest.workers) | Sort-Object) -join ',')) ($names -join ', ')
+    $kvIds = @([regex]::Matches($raw, '"binding"\s*:\s*"EPOST_FORMS"\s*,\s*"id"\s*:\s*"([0-9a-f]+)"') | ForEach-Object { $_.Groups[1].Value })
+    $kvOk = $kvIds.Count -eq 2 -and $kvIds[0] -eq $manifest.kv.'epost-staging' -and $kvIds[1] -eq $manifest.kv.epost -and $kvIds[0] -ne $kvIds[1]
+    Add-EPostCheck $report 'KV namespaces match the manifest; staging and production data stores differ' $kvOk
+    $extra = @('d1_databases', 'r2_buckets', 'queues', 'services', 'triggers', 'hyperdrive', 'analytics_engine_datasets', 'dispatch_namespaces', 'mtls_certificates') | Where-Object { $raw -match ('"' + $_ + '"') }
+    Add-EPostCheck $report 'no unapproved bindings or triggers in wrangler.jsonc' (-not $extra) (@($extra) -join ', ')
+}
 $wrangler = Join-Path $root 'node_modules\wrangler\package.json'
 $version = if (Test-Path $wrangler) { (Get-Content $wrangler -Raw | ConvertFrom-Json).version } else { '' }
 $pinned = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).devDependencies.wrangler
 Add-EPostCheck $report 'Wrangler version' ($version -and $version -eq $pinned) $version
 
+# Fail fast: a local failure stops here, before any credential is read or any network request is made.
+if (-not (Test-EPostReport $report)) { Write-Host 'CLOUDFLARE PREFLIGHT: FAIL - no resource-changing command may run. There is no fallback account.'; exit 1 }
 $name = if ($Purpose -eq 'deploy') { 'cf-deploy' } else { 'cf-read' }
 $token = Get-EPostSecret $name
 Add-EPostCheck $report 'credential available' ([bool]$token) (Get-EPostCredentialTarget $name)
