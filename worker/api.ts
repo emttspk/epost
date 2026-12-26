@@ -5,6 +5,9 @@ import type { Directory, UserRow } from "./directory";
 import { earlyKey } from "./forms";
 import { existsMail, mailReady, mayRegister, registrationMode, resetMail, sendMail, verifyMail, welcomeMail, type MailEnv } from "./mail";
 import { EMAIL, SESSION_COOKIE, clean, cookie, json, sameOrigin, sessionCookie, sha256 } from "./util";
+import * as core from "../site/ship-core.js";
+import { usageFor } from "./admin-usage";
+import { summaryMail } from "./summary";
 import { BLOB_NAMES, MAX_BLOB_BYTES, ValidationError, validateBlob, type BlobName } from "./validate";
 
 export interface ApiEnv extends MailEnv {
@@ -17,7 +20,8 @@ export interface ApiEnv extends MailEnv {
 export type Principal = UserRow & { role: "customer" | "admin" };
 const directory = (env: ApiEnv) => env.DIRECTORY.get(env.DIRECTORY.idFromName("main"));
 const accountOf = (env: ApiEnv, user: UserRow) => env.ACCOUNT.get(env.ACCOUNT.idFromName(user.id));
-const isAdmin = (env: ApiEnv, email: string) => (env.ADMIN_EMAILS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean).includes(email.toLowerCase());
+const isAdminEmail = (env: ApiEnv, email: string) => (env.ADMIN_EMAILS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean).includes(email.toLowerCase());
+const roleOf = (env: ApiEnv, user: { email: string; verified: boolean }): "customer" | "admin" => (user.verified && isAdminEmail(env, user.email) ? "admin" : "customer");
 const publicUser = (user: Principal) => ({ id: user.id, email: user.email, name: user.name, type: user.type, role: user.role, verified: user.verified, createdAt: user.created_at });
 const GENERIC_REGISTER = "If this address can be registered, we have sent a confirmation email. Open the link in it to finish. Check your spam folder too.";
 
@@ -26,7 +30,7 @@ export async function principal(request: Request, env: ApiEnv): Promise<{ user: 
   if (!token || token.length < 20 || token.length > 100) return null;
   const user = await directory(env).session(token);
   if (!user) return null;
-  return { user: { ...user, role: isAdmin(env, user.email) ? "admin" : "customer" }, token };
+  return { user: { ...user, role: roleOf(env, user) }, token };
 }
 const origin = (env: ApiEnv, url: URL) => ((env.MAIL_MODE === "outbox" || env.MAIL_MODE === "outbox+send") ? url.origin : (env.PUBLIC_ORIGIN ?? url.origin));
 async function body(request: Request, max = 8000): Promise<Record<string, unknown> | Response> {
@@ -90,7 +94,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const result = await dir.login(email, typeof b.password === "string" ? b.password.slice(0, 200) : "");
     if (!result.ok) return json({ error: result.error }, result.status ?? 401);
     await accountOf(env, result.user).addActivity("login");
-    const user: Principal = { ...result.user, role: isAdmin(env, result.user.email) ? "admin" : "customer" };
+    const user: Principal = { ...result.user, role: roleOf(env, result.user) };
     return json({ user: publicUser(user) }, 200, { "set-cookie": sessionCookie(result.token, 14 * 86400) });
   }
   if (path === "auth/forgot" && method === "POST") {
@@ -164,6 +168,65 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     }
     return json({ error: "Method not allowed." }, 405);
   }
+  // ---------- shipments, tracking records, complaints (this customer's own Account object only) ----------
+  const failure = (r: { error: string; code?: string; duplicate?: unknown; reforward?: unknown }) => json({ error: r.error, code: r.code, duplicate: r.duplicate, reforward: r.reforward }, r.code === "notfound" ? 404 : r.code ? 409 : 422);
+  const query = () => Object.fromEntries([...url.searchParams.entries()].map(([k, v]) => [k, v.slice(0, 80)]));
+  if (path === "shipments" && method === "GET") return json(await account.shipList({ ...query(), reforwarded: url.searchParams.get("reforwarded") === "1" }));
+  if (path === "shipments/export" && method === "GET") {
+    if (!(await dir.allow(`exp:${user.id}`, 30, 3600))) return json({ error: "Too many exports. Please try again later." }, 429);
+    const csv = core.toCsv(core.SHIPMENT_HEADER, await account.shipExport({ ...query(), reforwarded: url.searchParams.get("reforwarded") === "1" }) as unknown[][]);
+    return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="epost-shipments.csv"', "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  }
+  if (path === "shipments" && method === "POST") {
+    const b = await body(request, 4000); if (isResponse(b)) return b;
+    if (!(await dir.allow(`ship:${user.id}`, 600, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
+    const r = await account.shipAdd(b, b.reforward === true);
+    return r.ok ? json({ record: r.record }, 201) : failure(r);
+  }
+  if (path === "shipments/import" && method === "POST") {
+    const b = await body(request, 600_000); if (isResponse(b)) return b;
+    if (!Array.isArray(b.rows) || b.rows.length === 0 || b.rows.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
+    if (!(await dir.allow(`imp:${user.id}`, 400, 3600))) return json({ error: "Too many imports. Please try again later." }, 429);
+    return json({ result: await account.shipImport(b.rows, { onDuplicate: String(b.onDuplicate ?? "skip"), onReforward: String(b.onReforward ?? "skip"), dryRun: b.dryRun === true }) });
+  }
+  if (path === "shipments/status-import" && method === "POST") {
+    const b = await body(request, 300_000); if (isResponse(b)) return b;
+    if (!Array.isArray(b.updates) || b.updates.length === 0 || b.updates.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
+    const updates = (b.updates as Record<string, unknown>[]).map((u) => ({ article: clean(u.article, 40), status: clean(u.status, 20), asOf: clean(u.asOf, 10), booked: clean(u.booked, 10) })).filter((u) => u.article && core.STATUSES.includes(u.status));
+    return json({ result: await account.shipStatusImport(updates, b.dryRun === true) });
+  }
+  const ship = /^shipments\/([A-Za-z0-9_-]{8,64})$/u.exec(path);
+  if (ship && method === "PATCH") {
+    const b = await body(request, 4000); if (isResponse(b)) return b;
+    const r = await account.shipUpdate(ship[1], b);
+    return r.ok ? json({ record: r.record }) : failure(r);
+  }
+  if (ship && method === "DELETE") return (await account.shipRemove(ship[1])) ? json({ ok: true }) : json({ error: "Not found." }, 404);
+  if (path === "complaints" && method === "GET") return json(await account.complaintList());
+  if (path === "complaints" && method === "POST") {
+    const b = await body(request, 8000); if (isResponse(b)) return b;
+    const r = await account.complaintCreate({ kind: clean(b.kind, 20), shipmentIds: Array.isArray(b.shipmentIds) ? b.shipmentIds.filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{8,64}$/u.test(x)) : [], reason: typeof b.reason === "string" ? b.reason : "" });
+    return r.ok ? json({ complaint: r.complaint }, 201) : failure(r);
+  }
+  const cmp = /^complaints\/([A-Za-z0-9_-]{8,64})(?:\/(approve|record|close))?$/u.exec(path);
+  if (cmp) {
+    const [, id, action] = cmp;
+    if (!action && method === "DELETE") return (await account.complaintDelete(id)) ? json({ ok: true }) : json({ error: "Only a draft can be deleted." }, 409);
+    if (method === "PATCH" && !action) { const b = await body(request, 8000); if (isResponse(b)) return b; const r = await account.complaintEdit(id, b); return r.ok ? json({ complaint: r.complaint }) : failure(r); }
+    if (method === "POST" && action) {
+      const b = await body(request, 2000); if (isResponse(b)) return b;
+      const r = action === "approve" ? await account.complaintApprove(id) : action === "record" ? await account.complaintRecord(id, b) : await account.complaintClose(id, clean(b.note, 300));
+      return r.ok ? json({ complaint: r.complaint }) : failure(r);
+    }
+  }
+  if (path === "summary/email" && method === "POST") {
+    if (!mailReady(env)) return json({ error: "Email is not available right now." }, 503);
+    if (!(await dir.allow(`sum:${user.id}`, 3, 86400))) return json({ error: "You can email yourself a summary three times a day." }, 429);
+    const d = await account.dashboard(15);
+    await sendMail(env, { to: user.email, ...summaryMail(origin(env, url), user.name, d.tracking, core.todayPK()) });
+    await account.addActivity("summary_emailed", 1);
+    return json({ message: "Summary sent to your registered address." });
+  }
   if (path === "dashboard" && method === "GET") return json({ dashboard: await account.dashboard(Math.min(365, Math.max(1, Number(url.searchParams.get("aging")) || 15))) });
   if (path === "activity" && method === "POST") {
     const b = await body(request, 500); if (isResponse(b)) return b;
@@ -172,21 +235,49 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     return json({ ok: true });
   }
 
-  // ---------- administration (verified administrator addresses only) ----------
+  // ---------- administration (verified administrator addresses only; every request is rate-limited and logged) ----------
   if (path.startsWith("admin/")) {
-    if (user.role !== "admin") return json({ error: "Not found." }, 404);
+    if (user.role !== "admin" || !user.verified) return json({ error: "Not found." }, 404);
+    if (!(await dir.allow(`admin:${user.id}`, 600, 3600))) return json({ error: "Too many requests." }, 429);
+    const usageOf = (id: string) => usageFor(env.ACCOUNT, id);
     if (path === "admin/stats" && method === "GET") return json({ stats: await dir.stats() });
-    if (path === "admin/users" && method === "GET") {
-      const { users, total } = await dir.listUsers(clean(url.searchParams.get("q"), 80), Number(url.searchParams.get("limit")) || 25, Number(url.searchParams.get("offset")) || 0);
-      return json({ total, users: users.map((u) => ({ id: u.id, email: u.email, name: u.name, type: u.type, status: u.status, verified: u.verified, createdAt: u.created_at, lastLoginAt: u.last_login_at, earlyAccess: u.early_access })) });
+    if (path === "admin/overview" && method === "GET") {
+      await dir.adminLog(user.id, "view_overview");
+      const ids = await dir.userIds(500), total = { customers: ids.length, withShipments: 0, active30d: 0, shipments: 0, labelsPrepared: 0, moneyOrdersPrepared: 0, complaintsPrepared: 0, complaintsSubmitted: 0 };
+      for (let i = 0; i < ids.length; i += 25) for (const u of await Promise.all(ids.slice(i, i + 25).map(usageOf))) {
+        total.shipments += u.shipments; total.labelsPrepared += u.labelsPrepared; total.moneyOrdersPrepared += u.moneyOrdersPrepared; total.complaintsPrepared += u.complaintsPrepared; total.complaintsSubmitted += u.complaints.submitted ?? 0;
+        if (u.shipments > 0) total.withShipments++; if (u.lastActivityAt && u.lastActivityAt > Date.now() / 1000 - 30 * 86400) total.active30d++;
+      }
+      return json({ stats: await dir.stats(), usage: total, billing: false, limited: ids.length >= 500 });
     }
-    const status = /^admin\/users\/([A-Za-z0-9_-]{1,40})\/status$/u.exec(path);
-    if (status && method === "POST") {
-      const b = await body(request); if (isResponse(b)) return b;
-      if (status[1] === user.id) return json({ error: "You cannot change your own status." }, 400);
-      if (b.status !== "active" && b.status !== "suspended") return json({ error: "Invalid status." }, 400);
-      const updated = await dir.setStatus(status[1], b.status);
-      return updated ? json({ ok: true, status: updated.status }) : json({ error: "Not found." }, 404);
+    if (path === "admin/users" && method === "GET") {
+      await dir.adminLog(user.id, "view_users");
+      const { users, total } = await dir.listUsers(clean(url.searchParams.get("q"), 80), Number(url.searchParams.get("limit")) || 25, Number(url.searchParams.get("offset")) || 0);
+      const usage = await Promise.all(users.map((u) => usageOf(u.id)));
+      return json({ total, users: users.map((u, i) => ({ id: u.id, email: u.email, name: u.name, type: u.type, status: u.status, verified: u.verified, createdAt: u.created_at, lastLoginAt: u.last_login_at, earlyAccess: u.early_access, admin: isAdminEmail(env, u.email), usage: { shipments: usage[i].shipments, labels: usage[i].labelsPrepared, moneyOrders: usage[i].moneyOrdersPrepared, complaints: usage[i].complaintsPrepared } })) });
+    }
+    if (path === "admin/audit" && method === "GET") { await dir.adminLog(user.id, "view_audit"); return json({ entries: await dir.adminLogList(100) }); }
+    const target = /^admin\/users\/([A-Za-z0-9_-]{1,40})\/(status|resend|signout)$/u.exec(path);
+    if (target && method === "POST") {
+      const [, id, action] = target;
+      const subject = await dir.userById2(id);
+      if (!subject) return json({ error: "Not found." }, 404);
+      if (id === user.id) return json({ error: "You cannot change your own account here." }, 400);
+      if (isAdminEmail(env, subject.email)) return json({ error: "Administrator accounts cannot be changed from the console." }, 403);
+      if (action === "status") {
+        const b = await body(request); if (isResponse(b)) return b;
+        if (b.status !== "active" && b.status !== "suspended") return json({ error: "Invalid status." }, 400);
+        const updated = await dir.setStatus(id, b.status);
+        await dir.adminLog(user.id, b.status === "suspended" ? "suspend_user" : "restore_user", id);
+        return updated ? json({ ok: true, status: updated.status }) : json({ error: "Not found." }, 404);
+      }
+      if (action === "signout") { const n = await dir.signOutEverywhere(id); await dir.adminLog(user.id, "signout_user", id); return json({ ok: true, sessionsEnded: n }); }
+      if (!mailReady(env)) return json({ error: "Email is not available right now." }, 503);
+      if (subject.verified) return json({ error: "This address is already confirmed." }, 409);
+      if (!(await dir.allow(`resend-to:${await sha256(subject.email)}`, 3, 3600))) return json({ error: "Too many attempts for this address." }, 429);
+      const r = await dir.resend(subject.email); if (r) await sendMail(env, { to: subject.email, ...verifyMail(origin(env, url), r.token) });
+      await dir.adminLog(user.id, "resend_verification", id);
+      return json({ ok: true });
     }
     if (path === "admin/early" && method === "GET") {
       if (!env.EPOST_FORMS) return json({ entries: [] });

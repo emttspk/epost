@@ -82,6 +82,9 @@ describe("account architecture invariants", () => {
     const api = read("worker/api.ts");
     expect(api).toContain("idFromName(user.id)");
     expect(api.match(/ACCOUNT\.idFromName\(/g)).toHaveLength(1);
+    // The only other cross-account access is the administrator aggregate, which can call usage() (counts only) and nothing else.
+    const adminUsage = read("worker/admin-usage.ts");
+    expect(adminUsage.match(/idFromName\(/g)).toHaveLength(1); expect(adminUsage).toMatch(/\.usage\(\)/); expect(adminUsage).not.toMatch(/getBlob|exportAll|wipe|shipList|complaintList/);
     expect(api).not.toMatch(/searchParams\.get\("(user|account|id)/);
   });
   it("hard-codes no personal address, secret or mail switch in the Worker source", () => {

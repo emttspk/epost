@@ -26,6 +26,7 @@ export class Directory extends DurableObject {
         CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
         CREATE TABLE IF NOT EXISTS rate(key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, user_id TEXT, event TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS admin_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, admin_id TEXT, action TEXT NOT NULL, target TEXT);
         CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, to_email TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL);
       `);
       try { this.sql.exec("ALTER TABLE outbox ADD COLUMN provider_id TEXT"); } catch { /* column already exists */ }
@@ -152,6 +153,8 @@ export class Directory extends DurableObject {
     for (const table of ["sessions", "tokens"]) this.sql.exec(`DELETE FROM ${table} WHERE user_id=?`, userId);
     this.sql.exec("DELETE FROM users WHERE id=?", userId);
     this.sql.exec("UPDATE audit SET user_id=NULL WHERE user_id=?", userId);
+    this.sql.exec("UPDATE admin_audit SET admin_id=NULL WHERE admin_id=?", userId);
+    this.sql.exec("UPDATE admin_audit SET target=NULL WHERE target=?", userId);
     this.audit("account_deleted", null);
     return { ok: true, email: String(r.email) };
   }
@@ -168,6 +171,18 @@ export class Directory extends DurableObject {
     this.audit(`admin_${status}`, userId);
     return this.userById(userId) ?? null;
   }
+  /** Administrator access log: who looked at or changed what. Holds ids and action names only, never customer content. Newest 1000 kept. */
+  async adminLog(adminId: string, action: string, target: string | null = null): Promise<void> {
+    this.sql.exec("INSERT INTO admin_audit(at,admin_id,action,target) VALUES(?,?,?,?)", now(), adminId, action.slice(0, 40), target);
+    this.sql.exec("DELETE FROM admin_audit WHERE id < (SELECT MAX(id) FROM admin_audit) - 1000");
+  }
+  async adminLogList(limit: number): Promise<{ at: number; admin: string | null; action: string; target: string | null }[]> {
+    return this.sql.exec("SELECT a.at, u.email AS admin, a.action, t.email AS target FROM admin_audit a LEFT JOIN users u ON u.id=a.admin_id LEFT JOIN users t ON t.id=a.target ORDER BY a.id DESC LIMIT ?", Math.min(200, Math.max(1, limit)))
+      .toArray().map((r) => ({ at: Number(r.at), admin: r.admin === null ? null : String(r.admin), action: String(r.action), target: r.target === null ? null : String(r.target) }));
+  }
+  async userById2(userId: string): Promise<UserRow | null> { return this.userById(userId) ?? null; }
+  async signOutEverywhere(userId: string): Promise<number> { const n = Number(this.sql.exec("SELECT COUNT(*) n FROM sessions WHERE user_id=?", userId).one().n); this.sql.exec("DELETE FROM sessions WHERE user_id=?", userId); this.audit("admin_signout", userId); return n; }
+  async userIds(limit: number): Promise<string[]> { return this.sql.exec("SELECT id FROM users ORDER BY created_at DESC LIMIT ?", Math.min(500, limit)).toArray().map((r) => String(r.id)); }
   async userExists(userId: string): Promise<boolean> { return !!this.userById(userId); }
   async stats(): Promise<{ users: number; verified: number; suspended: number; earlyLinked: number; sessions: number }> {
     const n = (q: string) => Number(this.sql.exec(q).one().n);
@@ -179,6 +194,6 @@ export class Directory extends DurableObject {
   async outboxList(to: string): Promise<{ subject: string; body: string; providerId: string | null }[]> { return this.sql.exec("SELECT subject, body, provider_id FROM outbox WHERE to_email=? ORDER BY id DESC LIMIT 5", to.toLowerCase()).toArray().map((r) => ({ subject: String(r.subject), body: String(r.body), providerId: r.provider_id === null ? null : String(r.provider_id) })); }
   /** Test mode only: make every one-time link and session expired, to test expiry handling. */
   /** Test modes only: forget every fictional account so a remote test run starts clean. */
-  async testReset(): Promise<void> { for (const t of ["users", "tokens", "sessions", "rate", "audit", "outbox"]) this.sql.exec(`DELETE FROM ${t}`); }
+  async testReset(): Promise<void> { for (const t of ["users", "tokens", "sessions", "rate", "audit", "admin_audit", "outbox"]) this.sql.exec(`DELETE FROM ${t}`); }
   async testExpire(): Promise<void> { this.sql.exec("UPDATE tokens SET expires_at=1"); this.sql.exec("UPDATE sessions SET expires_at=1"); }
 }
