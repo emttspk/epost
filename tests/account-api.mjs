@@ -120,7 +120,7 @@ try {
   assert.equal((await anon.req("/admin/", { raw: true })).status, 302);
   assert.equal((await anon.req("/account/", { raw: true })).headers.get("location"), "/workspace/settings/"); assert.equal((await anon.req("/dashboard/", { raw: true })).headers.get("location"), "/workspace/");
   const pageAlice = await ac.req("/workspace/", { raw: true });
-  assert.equal(pageAlice.status, 200); assert.equal(pageAlice.headers.get("cache-control"), "no-store"); assert.match(pageAlice.headers.get("x-robots-tag"), /noindex/);
+  assert.equal(pageAlice.status, 200); assert.equal(pageAlice.headers.get("cache-control"), "no-store, no-transform"); assert.match(pageAlice.headers.get("x-robots-tag"), /noindex/);
   assert.equal((await bob.req("/admin/", { raw: true })).status, 404); ok("A16 private pages redirect when signed out, are no-store/noindex, and /admin/ is hidden from customers");
   assert.equal((await anon.req("/app/", { raw: true })).headers.get("location"), "/workspace/labels/");
   const appHtml = await (await anon.req("/labels/", { raw: true })).text();

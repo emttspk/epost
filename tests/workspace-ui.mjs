@@ -9,8 +9,11 @@ import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const PORT = 8797;
-const w = await startWorker({ port: PORT, name: "ws", vars: { MAIL_MODE: "outbox", PUBLIC_ORIGIN: `http://127.0.0.1:${PORT}` } });
-const evidence = evidenceFor("workspace-ui");
+// TARGET_URL + STAGING_KEY run the same checks against private staging (scripts/epost-staging-e2e.ps1 switches it to the test outbox first).
+const REMOTE = process.env.TARGET_URL?.replace(/\/$/u, "");
+const stage = process.env.STAGING_KEY ? { "x-epost-staging-key": process.env.STAGING_KEY } : {};
+const w = REMOTE ? { base: REMOTE, stop() {}, log: () => "" } : await startWorker({ port: PORT, name: "ws", vars: { MAIL_MODE: "outbox", PUBLIC_ORIGIN: `http://127.0.0.1:${PORT}` } });
+const evidence = evidenceFor(REMOTE ? "workspace-staging" : "workspace-ui");
 const axe = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
 const browser = await chromium.launch({ executablePath: chromeExecutable(), headless: true });
 const PW = "Correct-horse-9";
@@ -18,8 +21,11 @@ const SIDEBAR = ["dashboard", "labels", "money-orders", "tracking", "complaints"
 const MODULES = SIDEBAR.map((id) => (id === "dashboard" ? "/workspace/" : `/workspace/${id}/`));
 const SERVICES = ["labels", "money-orders", "tracking", "complaints"];
 let n = 0;
+// Same tolerance as tests/site-smoke.mjs: only the Cloudflare beacon that our CSP blocks (no data leaves the page).
+const KNOWN_BLOCKED_BEACON = /static\.cloudflareinsights\.com\/beacon\.min\.js.*Content Security Policy/su;
 const ok = (id) => console.log(`PASS ${id}`) || n++;
-const mail = new Client(w.base);
+const mail = new Client(w.base, stage);
+if (REMOTE && (await mail.req("/api/_test/reset", { method: "POST", body: {} })).status !== 200) throw new Error("staging test reset failed");
 const outbox = async (email) => (await mail.req(`/api/_test/outbox?to=${encodeURIComponent(email)}`)).data.messages;
 const audit = async (page, label) => {
   await page.evaluate(axe);
@@ -37,7 +43,7 @@ async function signIn(page, email) {
 
 try {
   // W01 unauthorised access: every workspace page and every legacy bookmark ends on sign-in; nothing private is served.
-  const anon = await (await browser.newContext({ baseURL: w.base })).newPage();
+  const anon = await (await browser.newContext({ baseURL: w.base, extraHTTPHeaders: stage })).newPage();
   for (const p of [...MODULES, "/app/", "/dashboard/", "/account/"]) {
     await anon.goto(p);
     assert.equal(path(anon), "/login/", `${p} -> sign in`);
@@ -50,9 +56,10 @@ try {
 
   for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["mobile", { width: 390, height: 844 }]]) {
     const email = `ws-${name}@example.com`;
-    const ctx = await browser.newContext({ viewport, baseURL: w.base, acceptDownloads: true });
+    // Remote test mode only: a distinct client address per browser context keeps the per-address rate limits from mixing the two runs.
+    const ctx = await browser.newContext({ viewport, baseURL: w.base, acceptDownloads: true, extraHTTPHeaders: REMOTE ? { ...stage, "x-test-client-ip": Client.randomIp() } : stage });
     const page = await ctx.newPage();
-    const errors = []; page.on("pageerror", (e) => errors.push(`${e} @ ${page.url()}`)); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource.*(401|403|410)/.test(m.text())) errors.push(`${m.text()} @ ${page.url()}`); });
+    const errors = []; page.on("pageerror", (e) => errors.push(`${e} @ ${page.url()}`)); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource.*(401|403|410)/.test(m.text()) && !KNOWN_BLOCKED_BEACON.test(m.text())) errors.push(`${m.text()} @ ${page.url()}`); });
 
     // W02 registration -> verification -> one sign-in -> the main dashboard
     await page.goto("/");
@@ -62,9 +69,10 @@ try {
     await page.locator("button[type=submit]").click(); await page.locator(".form-status.ok").waitFor();
     const link = /https?:\/\/\S+/.exec((await outbox(email)).find((m) => /Confirm/.test(m.subject)).body)[0];
     await page.goto(new URL(link).pathname + new URL(link).search);
+    await page.locator(".form-status.ok").waitFor(); // the confirmation request must finish before leaving the page
     await page.locator("#verifyNext a").click(); await page.waitForURL("**/login/**");
     assert.match(await page.locator(".form-status").innerText(), /confirmed/i);
-    await signIn(page, email); await page.waitForURL("**/workspace/");
+    await signIn(page, email); await page.waitForURL("**/workspace/", { timeout: 30000 }).catch(async (e) => { throw new Error(`sign-in did not open the workspace: ${await page.locator(".form-status").innerText().catch(() => "")} @ ${page.url()}`, { cause: e }); });
     await page.locator("#mShip strong").waitFor(); await page.waitForFunction(() => document.querySelector("#sProfiles b"));
     for (const id of ["mShip", "mFollow"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "0");
     assert.equal(await page.locator("#dashEmpty").isVisible(), true);
@@ -160,6 +168,6 @@ try {
   assert.ok(scripts("dist/workspace/labels/index.html").some((s) => /\/assets\/boot-/.test(s)));
   ok("W10 printing parity: the workspace Labels page and the audited /app/ entry load byte-identical engine bundles");
 
-  console.log(`WORKSPACE UI: ${n} checks passed`);
+  console.log(`WORKSPACE UI: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } catch (error) { console.error(error); console.error(w.log().slice(-800)); process.exitCode = 1; }
 finally { await browser.close(); w.stop(); }

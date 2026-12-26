@@ -1,6 +1,8 @@
 # Runs the account API suite (tests/account-api.mjs) and the tracking/complaints/admin suite (tests/tracking-api.mjs) against the PRIVATE staging Worker on the real Cloudflare runtime.
 # The Worker is switched to test mode (MAIL_MODE=outbox, fictional admin address) for the run only and is ALWAYS redeployed in normal mode afterwards.
 # Uses the deploy credential and the stored staging key. Prints no secrets. Fictional data only.
+# -Suites all (default) | workspace (EPOST-006A workspace UI only, e.g. when the account suite's per-address limits are still cooling down).
+param([ValidateSet('all', 'workspace')][string]$Suites = 'all')
 Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
 $identity = Get-EPostIdentity
 $root = $identity.AppRoot
@@ -23,9 +25,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'deploy (test mode) failed' }
     Start-Sleep -Seconds 20
     $env:TARGET_URL = 'https://staging.epost.pk'; $env:STAGING_KEY = $key
-    & node tests/account-api.mjs
-    $code = $LASTEXITCODE
-    if ($code -eq 0) { & node tests/tracking-api.mjs; $code = $LASTEXITCODE }
+    $code = 0
+    if ($Suites -eq 'all') { & node tests/account-api.mjs; $code = $LASTEXITCODE }
+    if ($code -eq 0 -and $Suites -eq 'all') { & node tests/tracking-api.mjs; $code = $LASTEXITCODE }
+    if ($code -eq 0) { & node tests/workspace-ui.mjs; $code = $LASTEXITCODE }   # EPOST-006A unified workspace (desktop + mobile, screenshots)
 } finally {
     Write-Host '[STEP] staging -> normal mode'
     $env:TARGET_URL = $null; $env:STAGING_KEY = $null

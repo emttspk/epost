@@ -76,7 +76,8 @@ export default {
     // HTML: never transformed at the edge (keeps Cloudflare from injecting analytics) and account pages are neither cached nor indexed.
     const headers = new Headers(response.headers);
     const existing = headers.get("cache-control");
-    headers.set("cache-control", privatePage ? "no-store" : `${existing ?? "public, max-age=0, must-revalidate"}, no-transform`);
+    // Private pages are never cached and, like every HTML page, never transformed at the edge (no injected analytics beacon in the workspace).
+    headers.set("cache-control", privatePage ? "no-store, no-transform" : `${existing ?? "public, max-age=0, must-revalidate"}, no-transform`);
     if (privatePage || ["/login", "/register", "/verify", "/forgot", "/reset"].includes(url.pathname.replace(/\/+$/u, ""))) headers.set("x-robots-tag", "noindex, nofollow");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
