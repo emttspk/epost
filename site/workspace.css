@@ -85,21 +85,6 @@ body.ws{margin:0;background:var(--ws-ivory);color:var(--ws-ink);font-family:Aria
 @media (max-width:480px){.ws-metrics,.ws-services{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.ws-side{transition:none}}
 @media print{.ws-side,.ws-top,.ws-scrim{display:none!important}.ws-body{margin:0}.ws-main{padding:0}body.ws{background:#fff}}
-/* label engine inside the shell: its step bar sits under the workspace top bar */
-body.ws .topbar.module-steps{top:62px;height:52px;justify-content:flex-start;padding:0 clamp(14px,3vw,32px);background:#fffdf8;overflow-x:auto}
-body.ws .topbar.module-steps nav{gap:2px}
-body.ws .module-foot{margin:0;padding:12px clamp(14px,3vw,32px);font-size:11px;color:var(--ws-muted);border-top:1px solid var(--ws-line)}
-@media print{body.ws .module-foot{display:none!important}}
-/* Labels module: between tablet and wide desktop the sidebar becomes a compact icon rail so the A4 sheet preview keeps its full,
-   centred width (the label preview then renders pixel-identically to the approved baseline, test-evidence/approved-label-layout.png). */
-@media (min-width:861px) and (max-width:1499px){
-  body[data-workspace="labels"]{--ws-side:76px}
-  body[data-workspace="labels"] .ws-side{padding:16px 10px}
-  body[data-workspace="labels"] .ws-brand{padding:0 0 14px;overflow:hidden}
-  body[data-workspace="labels"] .ws-brand img{width:52px;height:44px;object-fit:cover;object-position:left center}
-  body[data-workspace="labels"] .ws-nav a{font-size:0;gap:0;justify-content:center;padding:12px 0}
-  body[data-workspace="labels"] .ws-nav .ws-soon,body[data-workspace="labels"] .ws-side-foot{display:none}
-}
 /* Wide engine screens (e.g. the 1123 px Money Order layout editor) scroll inside the module column, never the whole page,
    so the fixed sidebar can never cover module controls. */
 .ws-main{overflow-x:auto}
@@ -109,3 +94,57 @@ body.ws .module-foot{margin:0;padding:12px clamp(14px,3vw,32px);font-size:11px;c
 @media (min-width:861px){
   body.ws .mo-layout-editor,body.ws .mo-clean-preview{width:min(1800px,calc(100vw - var(--ws-side) - 48px))}
 }
+
+/* EPOST-006C: shared batch, single import and the native module screens */
+.ws-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ws-note{overflow-wrap:anywhere}
+.ws-import{margin:0 0 18px;padding:18px}
+.ws-drop{border:2px dashed #9aa89f;border-radius:14px;background:#fff;padding:26px 18px;text-align:center;display:grid;gap:10px;justify-items:center;position:relative}
+.ws-drop.ws-over{border-color:var(--ws-green);background:#eef5ef}
+.ws-drop .ws-note{margin:0}
+.ws-upload{font-size:17px;padding:14px 26px}
+.ws-drop:focus-within .ws-upload{outline:3px solid var(--ws-green);outline-offset:2px}
+.ws-import-more{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:space-between;margin:12px 0 4px;font-size:14px}
+.ws-import-more a{color:var(--ws-green);font-weight:700;text-decoration:underline}
+.ws-import-more label,.ws-batchbar label{display:flex;align-items:center;gap:8px;font-weight:650;min-width:0}
+.ws-import-more select,.ws-batchbar select{font:inherit;padding:8px;border:1.5px solid #9aa89f;border-radius:8px;background:#fff;max-width:min(420px,60vw);min-width:0}
+.ws-import .ws-services{margin:16px 0 0}
+.ws-batch-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0;font-size:15px}.ws-batch-head b{overflow-wrap:anywhere}.ws-batch-head .small-btn{margin-left:auto}
+.ws-batch-body{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+.ws-first-label{border:1px solid var(--ws-line);border-radius:12px;background:#dedbd1;padding:12px}.ws-first-label .ws-note{margin:8px 0 0;max-width:65mm}
+.ws-batchbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 14px;font-size:14px}.ws-batchbar .ws-note{margin:0}.ws-batchbar .ws-empty{flex:1}
+.ws-batchbar .small-btn{margin-left:auto;text-decoration:none}
+.ws-check{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:12px 0}.ws-check input{width:22px;height:22px;flex:none;margin:0}.ws-check[hidden]{display:none}.ws-check small{display:block;color:var(--ws-muted)}
+.ws-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 12px;margin:10px 0}
+.ws-fields.ws-one{grid-template-columns:1fr}
+.ws-fields label{display:grid;gap:4px;font-size:13px;font-weight:650;min-width:0;align-content:start}.ws-fields label[hidden]{display:none}
+.ws-fields input,.ws-fields select,.ws-fields textarea{font:inherit;font-weight:400;padding:9px;border:1.5px solid #9aa89f;border-radius:8px;background:#fff;color:var(--ws-ink);width:100%;min-width:0;box-sizing:border-box}
+.ws-wide{grid-column:1/-1}
+.ws-quiet{opacity:.9}.ws-main details>summary{cursor:pointer;font-weight:700;font-size:14px;padding:6px 0}
+.ws-main .form-status{margin:8px 0}.ws-main .form-status:empty{display:none}
+.ws-labels{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start;margin:0 0 14px}
+.ws-controls{margin:0 0 14px}.ws-labels .ws-controls{margin:0}
+.ws-sender{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ws-sender label{display:grid;gap:4px;font-size:13px;font-weight:650;flex:1 1 200px;min-width:0}.ws-sender select{font:inherit;font-weight:400;padding:9px;border:1.5px solid #9aa89f;border-radius:8px;background:#fff;width:100%}
+.ws-count{font-weight:700;font-size:15px;color:var(--ws-ink)!important;margin:10px 0}
+.ws-ask{background:#fff1d2;border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}.ws-ask[hidden]{display:none}.ws-ask .small-btn{margin:4px 4px 0 0}
+.ws-sheet{overflow:auto;background:#dedbd1;border-radius:10px;padding:12px}
+.ws-sheet .sheet{display:grid;background:#fff;margin:auto;box-shadow:0 3px 15px #0002}
+.ws-sheet .empty-label{border:1px dashed #c7c7c7}
+.ws-pill.ws-wrap{white-space:normal;text-align:left}
+.ws-pill.cancelled{background:#eceee8;color:#48534c}
+.ws-small .ws-metric{padding:12px 16px}.ws-small .ws-metric strong{font-size:22px}
+.ws-dialog{border:0;border-radius:16px;padding:0;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 24px);box-shadow:0 20px 60px #0006;color:var(--ws-ink)}.ws-dialog::backdrop{background:#06231a80}
+.ws-dialog-form{padding:18px 20px}.ws-dialog-form h2{margin:0 0 6px;font:700 20px Georgia,serif;color:var(--ws-green)}
+.ws-mo-faces{display:grid;gap:12px}.ws-mo-face{margin:0;overflow:hidden}.ws-mo-face>div{overflow:hidden}.ws-mo-face iframe{width:1123px;height:794px;border:1px solid var(--ws-line);transform-origin:top left;background:#fff}
+@media (max-width:1100px){.ws-labels,.ws-batch-body{grid-template-columns:minmax(0,1fr)}.ws-first-label{justify-self:start;max-width:100%;overflow-x:auto;box-sizing:border-box}}
+@media (max-width:480px){.ws-import .ws-services{grid-template-columns:1fr 1fr}.ws-first-label{padding:8px}}
+.ws-main [hidden]{display:none!important}
+.ws-main .small-btn,.ws-main a.small-btn{display:inline-flex;align-items:center;text-decoration:none}
+.ws-main select.small-btn{display:inline-block}
+.ws-batch-body .ws-table td,.ws-batch-body .ws-table th{padding:8px 7px}.ws-batch-body .ws-table{font-size:13px}
+.ws-table .ws-wrap{display:inline-block;min-width:170px}
+.ws-empty{margin-top:12px}
+.ws-main .table-wrap .row-actions{flex-wrap:nowrap}.ws-main .table-wrap .row-actions .small-btn{white-space:nowrap}
+.ws-main .table-wrap td{white-space:nowrap}.ws-main .table-wrap td .hint{white-space:normal;min-width:170px}
+.ws-filters label,.ws-filters input,.ws-filters select{min-width:0;width:100%;box-sizing:border-box}
+.ws-import .ws-batch-body{margin-top:16px}

@@ -28,6 +28,16 @@ const privateKind = (path: string): "customer" | "admin" | undefined =>
 export const LEGACY_REDIRECTS: Record<string, string> = { "/dashboard": "/workspace/", "/account": "/workspace/settings/", "/app": "/workspace/labels/" };
 /** Public service pages stay for visitors; a signed-in customer is taken straight to the module in the workspace. */
 const SERVICE_PAGES: Record<string, string> = { "/labels": "/workspace/labels/", "/money-orders": "/workspace/money-orders/", "/tracking": "/workspace/tracking/", "/complaints": "/workspace/complaints/" };
+/** Defence in depth (EPOST-006C): no page of ours reads these from the address, so a page address that carries one is replaced by its clean form
+ *  before anything is served. Verification and reset links use `token`, which stays (single use, short-lived, and never sent as a referrer). */
+export const CREDENTIAL_PARAMS = ["password", "confirm", "current", "next_password", "again", "passwd", "pwd", "pass"];
+function withoutCredentials(url: URL): string | undefined {
+  const names = [...new Set(url.searchParams.keys())].filter((name) => CREDENTIAL_PARAMS.includes(name.toLowerCase()));
+  if (!names.length) return undefined;
+  // A leaked sign-in submission also carries the e-mail address (and any other field of that form): keep only the destination.
+  const next = url.searchParams.get("next");
+  return url.pathname + (next && /^\/(workspace|admin)(\/[a-z-]*)*$/u.test(next) ? `?next=${encodeURIComponent(next)}` : "");
+}
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
 
 async function stagingGate(request: Request, env: Env, url: URL): Promise<Response | undefined> {
@@ -53,6 +63,7 @@ export default {
     if (url.protocol === "http:" && url.hostname === apex) { url.protocol = "https:"; return Response.redirect(url.toString(), 301); }
     const gate = await stagingGate(request, env, url);
     if (gate) return gate;
+    if (!url.pathname.startsWith("/api/")) { const cleanUrl = withoutCredentials(url); if (cleanUrl) return redirect(cleanUrl); }
     if (url.pathname === "/api/early-access") return handleForm(request, env, "early-access");
     if (url.pathname === "/api/contact") return handleForm(request, env, "contact");
     if (url.pathname.startsWith("/api/")) {

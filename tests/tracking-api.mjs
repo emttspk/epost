@@ -109,9 +109,10 @@ try {
   assert.ok(c.data.complaint.history.length >= 3);
   const cl = (await alice.req("/api/complaints")).data; assert.equal(cl.due, 1); assert.equal((await alice.req("/api/dashboard")).data.dashboard.tracking.followUpsDue, 1);
   assert.equal((await alice.req(`/api/complaints/${cid}`, { method: "DELETE" })).status, 409, "submitted complaints are kept");
+  const again = await alice.req("/api/complaints", { method: "POST", body: { kind: "nodelivery", shipmentIds: ids } }); assert.equal(again.status, 409, "no second active complaint for the same dispatch (EPOST-006C)"); assert.equal(again.data.code, "ineligible");
+  assert.equal((await alice.req(`/api/complaints/${cid}/close`, { method: "POST", body: { note: "Resolved" } })).data.complaint.status, "closed");
   const draft2 = (await alice.req("/api/complaints", { method: "POST", body: { kind: "nodelivery", shipmentIds: ids } })).data.complaint.id;
   assert.equal((await alice.req(`/api/complaints/${draft2}`, { method: "DELETE" })).status, 200);
-  assert.equal((await alice.req(`/api/complaints/${cid}/close`, { method: "POST", body: { note: "Resolved" } })).data.complaint.status, "closed");
   ok("T08 complaints: drafts from selected shipments, approval, a real reference + date required to record a submission, follow-up reminders, history, closing");
 
   // T09 isolation

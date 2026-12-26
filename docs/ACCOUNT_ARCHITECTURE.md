@@ -64,3 +64,7 @@ Pages under `/workspace/` (EPOST-006A: dashboard, labels, money-orders, tracking
 ## Rollback
 
 Worker versions: `wrangler rollback` (deploy credential) or redeploy the previous commit (`08bd62e` is the static-site-only release). Durable Object data is additive (new classes); rolling back code leaves the data intact. DNS backups: `D:\ePost\planning\EPOST-003\backups\` and `EPOST-004-005\backups\`.
+
+## Saved batches and credential safety (EPOST-006C)
+- Batches a customer chose to save live in that customer's `Account` object (`batches`, `batch_chunks`). Schema, limits and requests: [SHARED_BATCH_ARCHITECTURE.md](SHARED_BATCH_ARCHITECTURE.md). They are part of the export and of account deletion.
+- Sign-in forms use POST and stay disabled until their script runs; pages send `Referrer-Policy: no-referrer`. If an address still carries a password parameter, the Worker answers with a redirect to the clean address (`withoutCredentials`, `worker/index.ts`).

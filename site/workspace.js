@@ -23,10 +23,12 @@ document.addEventListener("keydown", (event) => {
   if (body.classList.contains("ws-open")) { setOpen(false); menuBtn?.focus(); }
 });
 
-const LOCAL_KEYS = ["epost-sender-profiles-v1", "epost-label-templates-v1", "epost-label-mapping-v2", "epost-shipment-notebook-v1", "epost-sync-owner"];
+const LOCAL_KEYS = ["epost-sender-profiles-v1", "epost-label-templates-v1", "epost-label-mapping-v2", "epost-shipment-notebook-v1", "epost-sync-owner", "epost-sync-pending", "epost-current-batch", "epost-sender-choice"];
 document.querySelector("#wsSignout")?.addEventListener("click", async () => {
   try { await fetch("/api/auth/logout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", credentials: "same-origin" }); } catch { /* offline: still clear local copies */ }
   for (const key of LOCAL_KEYS) localStorage.removeItem(key);
+  // Imported batches hold customers' names and addresses: they leave this browser with the session.
+  await new Promise((resolve) => { const r = indexedDB.deleteDatabase("epost-workspace"); r.onsuccess = r.onerror = r.onblocked = () => resolve(); });
   location.assign("/");
 });
 

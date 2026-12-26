@@ -4,7 +4,8 @@ import type { Account } from "./account";
 import type { Directory, UserRow } from "./directory";
 import { earlyKey } from "./forms";
 import { existsMail, mailReady, mayRegister, registrationMode, resetMail, sendMail, verifyMail, welcomeMail, type MailEnv } from "./mail";
-import { EMAIL, SESSION_COOKIE, clean, cookie, json, sameOrigin, sessionCookie, sha256 } from "./util";
+import { EMAIL, SECURITY_HEADERS, SESSION_COOKIE, clean, cookie, json, sameOrigin, sessionCookie, sha256 } from "./util";
+import { BATCH_ID } from "../site/batch-schema.js";
 import * as core from "../site/ship-core.js";
 import { usageFor } from "./admin-usage";
 import { BLOB_NAMES, MAX_BLOB_BYTES, ValidationError, validateBlob, type BlobName } from "./validate";
@@ -190,13 +191,38 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const b = await body(request, 600_000); if (isResponse(b)) return b;
     if (!Array.isArray(b.rows) || b.rows.length === 0 || b.rows.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
     if (!(await dir.allow(`imp:${user.id}`, 400, 3600))) return json({ error: "Too many imports. Please try again later." }, 429);
-    return json({ result: await account.shipImport(b.rows, { onDuplicate: String(b.onDuplicate ?? "skip"), onReforward: String(b.onReforward ?? "skip"), dryRun: b.dryRun === true }) });
+    return json({ result: await account.shipImport(b.rows, { onDuplicate: String(b.onDuplicate ?? "skip"), onReforward: String(b.onReforward ?? "skip"), dryRun: b.dryRun === true, batch: typeof b.batch === "string" && BATCH_ID.test(b.batch) ? b.batch : undefined }) });
   }
   if (path === "shipments/status-import" && method === "POST") {
     const b = await body(request, 300_000); if (isResponse(b)) return b;
     if (!Array.isArray(b.updates) || b.updates.length === 0 || b.updates.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
     const updates = (b.updates as Record<string, unknown>[]).map((u) => ({ article: clean(u.article, 40), status: clean(u.status, 20), asOf: clean(u.asOf, 10), booked: clean(u.booked, 10) })).filter((u) => u.article && core.STATUSES.includes(u.status));
     return json({ result: await account.shipStatusImport(updates, b.dryRun === true) });
+  }
+  // ---------- saved import batches (this customer's own Account object only) ----------
+  if (path === "batches" && method === "GET") return json({ batches: await account.batchList() });
+  const batch = /^batches\/([A-Za-z0-9-]{8,64})(?:\/(chunks|state)(?:\/(\d{1,3}))?)?$/u.exec(path);
+  if (batch) {
+    const [, id, part, seq] = batch;
+    if (!part && method === "PUT") {
+      const b = await body(request, 1000); if (isResponse(b)) return b;
+      if (!(await dir.allow(`batch:${user.id}`, 200, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
+      const r = await account.batchPut(id, b);
+      return r.ok ? json({ batch: r.batch }) : json({ error: r.error, code: r.code }, r.code ? 409 : 422);
+    }
+    if (!part && method === "DELETE") return (await account.batchRemove(id)) ? json({ ok: true }) : json({ error: "Not found." }, 404);
+    if (part === "state" && !seq && method === "GET") return json({ rows: await account.batchState(id) });
+    if (part === "chunks" && seq && method === "PUT") {
+      const b = await body(request, 700_000); if (isResponse(b)) return b;
+      if (!(await dir.allow(`chunk:${user.id}`, 2000, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
+      const r = await account.batchPutChunk(id, Number(seq), b.rows);
+      return r.ok ? json({ ok: true }) : json({ error: r.error, code: r.code }, r.code === "notfound" ? 404 : 422);
+    }
+    if (part === "chunks" && !seq && method === "GET") {
+      const r = await account.batchRead(id, Math.max(0, Math.floor(Number(url.searchParams.get("from")) || 0)));
+      return r ? new Response(`{"chunks":[${r.chunks.join(",")}],"next":${r.next}}`, { headers: { "content-type": "application/json; charset=utf-8", ...SECURITY_HEADERS } }) : json({ error: "Not found." }, 404);
+    }
+    return json({ error: "Method not allowed." }, 405);
   }
   const ship = /^shipments\/([A-Za-z0-9_-]{8,64})$/u.exec(path);
   if (ship && method === "PATCH") {
@@ -205,6 +231,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     return r.ok ? json({ record: r.record }) : failure(r);
   }
   if (ship && method === "DELETE") return (await account.shipRemove(ship[1])) ? json({ ok: true }) : json({ error: "Not found." }, 404);
+  if (path === "complaints/eligible" && method === "GET") return json(await account.complaintEligible(query()));
   if (path === "complaints" && method === "GET") return json(await account.complaintList());
   if (path === "complaints" && method === "POST") {
     const b = await body(request, 8000); if (isResponse(b)) return b;

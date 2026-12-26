@@ -24,7 +24,11 @@
     "test:tracking-api": "node tests/tracking-api.mjs",
     "test:isolation": "node tests/isolation-network.mjs",
     "test:admin-transfer": "node tests/admin-transfer.mjs",
-    "test:mo-parity": "node tests/mo-reference-parity.mjs"
+    "test:mo-parity": "node tests/mo-reference-parity.mjs",
+    "test:batches-api": "node tests/batches-api.mjs",
+    "test:workspace-flow": "node tests/workspace-flow.mjs",
+    "test:workspace-parity": "node tests/workspace-parity.mjs",
+    "test:workspace-benchmark": "node tests/workspace-benchmark.mjs"
   },
   "dependencies": {
     "@fontsource/noto-naskh-arabic": "^5.3.0",

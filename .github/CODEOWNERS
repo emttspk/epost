@@ -37,3 +37,13 @@
 /tests/mo-reference-parity.mjs @emttspk
 /tests/fixtures/mo-reference/ @emttspk
 /worker/api.ts @emttspk
+
+# Shared batch and printing output (EPOST-006C)
+/docs/SHARED_BATCH_ARCHITECTURE.md @emttspk
+/site/batch-schema.js @emttspk
+/src/label-output.ts @emttspk
+/worker/batches.ts @emttspk
+/tests/shared-batch.test.ts @emttspk
+/tests/batches-api.mjs @emttspk
+/tests/workspace-flow.mjs @emttspk
+/tests/workspace-parity.mjs @emttspk

@@ -40,7 +40,8 @@ if (me.ok && me.data.user) {
   const when = (t) => new Date(t * 1000).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" });
   const LABEL = { draft: "Draft — not reviewed", approved: "Approved — not yet submitted", submitted: "Submitted (reference recorded)", closed: "Closed" };
   async function load() { const r = await api("complaints"); if (!r.ok) return; list = r.data.complaints; render(r.data.due); }
-  async function call(c, path, method, body, done) { const r = await api(`complaints/${c.id}${path}`, method, body); if (r.ok) { if (done) msg(done); await load(); } else msg(r.data.error ?? "Not allowed.", false); }
+  document.addEventListener("epost:complaints", load);
+  async function call(c, path, method, body, done) { const r = await api(`complaints/${c.id}${path}`, method, body); if (r.ok) { if (done) msg(done); await load(); document.dispatchEvent(new CustomEvent("epost:complaints-changed")); } else msg(r.data.error ?? "Not allowed.", false); }
   function render(due) {
     const dueBox = $("#cmpDue"); dueBox.replaceChildren();
     const today = core.todayPK(), overdue = core.complaintsDue(list, today);

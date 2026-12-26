@@ -227,8 +227,8 @@ export function normalizeRows(headers: string[], rows: unknown[][], mapping: Imp
   orders.forEach((order, index) => {
     const phone = normalizePakistaniPhone(order.phone) ?? order.phone.replace(/\D/g, "");
     const tracking = normalizeTrackingReference(order.tracking);
-    if (phone) phones.set(phone, [...(phones.get(phone) ?? []), index]);
-    if (tracking) tracks.set(tracking, [...(tracks.get(tracking) ?? []), index]);
+    if (phone) { const group = phones.get(phone); if (group) group.push(index); else phones.set(phone, [index]); }
+    if (tracking) { const group = tracks.get(tracking); if (group) group.push(index); else tracks.set(tracking, [index]); }
   });
   for (const group of phones.values()) if (group.length > 1) group.forEach((index) => orders[index].warnings.push("Duplicate contact number."));
   for (const group of tracks.values()) if (group.length > 1) group.forEach((index) => orders[index].warnings.push("Duplicate tracking number."));

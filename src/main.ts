@@ -9,27 +9,19 @@ import {
   PAPER_PRESETS,
   type PaperPresetId,
   getPaperPreset,
-  pagePoints,
-  addA4Page,
   detectMapping,
-  labelBox,
   findAmbiguousMappings,
-  dedupeHeaders,
-  MM_TO_POINTS,
   normalizeRows,
-  normalizeAddressText,
-  normalizePakistaniPhone,
   pagesForCount,
-  parseCsv,
-  safeContactRemoval,
   safeCsvCell,
   TEMPLATE_VERSION,
 } from "./engine";
 import "./style.css";
 import "../public/label.css";
-import { chromeBaselinePx, FIELD_HEADING_BOX_MM, FIELD_HEADING_FONT_PX, FIELD_VALUE_TOP_MM, FOOTER_FROM_PADDING_MM, PROVINCE_PILL_PADDING_X_MM, PROVINCE_PILL_PADDING_Y_MM, PROVINCE_PILL_RADIUS_MM, TEXT_FIT, TO_TAG_PADDING_MM, TRACKING_PADDING_MM, vplContentBoxes, resolveLabelGeometry, layoutUnit, CODE128_LAYOUT, CONTACT_ICON, CONTACT_TEXT_PADDING_MM, destinationBoxes, fitCommissionExpression, fitTextMm, fitTextPx, HP_P2055_PRINT_ALLOWANCE_MM, HP_P2055_SAFE_EDGE_MM, labelBoxes, labelContentTransform, labelFontFamily, recipientBoxes, transformLabelContentBox, usesArabicScript, usesComplexScript } from "./layout";
-import { normalizeTrackingReference, trackingLabelDisplay } from "./tracking-rules";
-import { restoreZeroFormattedCells } from "./xlsx";
+import { HP_P2055_PRINT_ALLOWANCE_MM, HP_P2055_SAFE_EDGE_MM } from "./layout";
+import { createLabelOutput, esc } from "./label-output";
+import { parseWorkbook, type SheetReader } from "./import-file";
+import { reviseOrder } from "./order-edit";
 import { isAccountSynced, logActivity } from "../site/sync.js";
 import { DEFAULT_CAPTIONS, LAST_MAPPING_STORAGE_KEY, defaultBinding, emptyProfile, loadTemplates, localProfileStore, mergeTemplate, profileContainsCnic, resolveSender, saveTemplate, type LabelCaptions, type ProfileState, type SenderBinding, type SenderProfile } from "./sender";
 import { renderMappingView, renderProfilesView } from "./sender-views";
@@ -124,14 +116,6 @@ let moLastSourceDragAt = 0;
 let moPrintWindow: Window | null = null;
 const MO_PRINT_BLOB_URL_FALLBACK_MS = 30 * 60 * 1000;
 
-const esc = (value: unknown) =>
-  String(value ?? "").replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        char
-      ]!,
-  );
 async function logEvent(
   eventType: AuditEvent["eventType"],
   counts: AuditEvent["counts"] = {},
@@ -207,7 +191,7 @@ function profileStorageNote(synced = isAccountSynced()): string {
 
 function renderUpload() {
   return `<section class="intro"><div><p class="kicker">SHIPPING OPERATIONS / ${new Date().toLocaleDateString()}</p><h1>Labels that land<br><em>exactly where they should.</em></h1><p class="lede">Import a dispatch workbook, verify every detail, then print calibrated A4 sheets.</p></div><div class="intro-stamp">A4<br><b>18</b><br>PER SHEET</div></section>
-    <section class="upload-grid"><article class="upload-card"><div class="card-number">01 / IMPORT</div><h2>Choose a workbook</h2><p>Excel or CSV. Your file is read locally in this browser.</p><label class="dropzone" for="workbook"><span class="upload-icon">↑</span><strong>Drop a file or browse</strong><small>.xlsx · .csv · up to 10 MB</small><input id="workbook" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label><div class="button-row"><button class="button secondary" id="template">Download template</button><button class="button ghost" id="sample">Load sample records</button></div></article>
+    <section class="upload-grid"><article class="upload-card"><div class="card-number">01 / IMPORT</div><h2>Choose a workbook</h2><p>Excel or CSV. Your file is read locally in this browser.</p><label class="dropzone" for="workbook"><span class="upload-icon">↑</span><strong>Drop a file or browse</strong><small>.xlsx · .csv · up to 25 MB</small><input id="workbook" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label><div class="button-row"><button class="button secondary" id="template">Download template</button><button class="button ghost" id="sample">Load sample records</button></div></article>
     <article class="note-card"><div class="card-number">02 / PRIVATE BY DESIGN</div><h2>Your dispatch data stays yours.</h2><p>${profileStorageNote()}</p><div class="privacy-rule"><span>FILES LOCAL</span><div></div><span>${isAccountSynced() ? "PROFILES IN YOUR ACCOUNT" : "PROFILES IN THIS BROWSER"}</span></div>${monitoringUrl ? '<p class="micro">Print request and staff-confirmed print completion are recorded separately. Neither is proof of a physical print.</p>' : ""}</article></section>
     <p class="status-line" role="status">${esc(statusMessage)}</p>`;
 }
@@ -362,127 +346,24 @@ function renderReview() {
   return `<section class="section-heading"><div><p class="kicker">DISPATCH / DATA REVIEW</p><h1>Review every parcel.</h1><p>${rows.length} imported · ${rows.filter((row) => row.warnings.length).length} flagged · ${rows.length - selected.size} available to select</p></div><button class="button secondary" id="newBatch">Start another batch</button></section><div class="toolbar"><label class="search">⌕ <input id="rowSearch" type="search" placeholder="Search name, city, product…" value="${esc(q)}"></label><button class="button ghost" id="selectAll">${selected.size === rows.length ? "Clear selection" : "Select all"}</button><span class="selection-count">${selected.size} selected</span></div><div class="table-wrap"><table><thead><tr><th></th><th>ORDER / NAME</th><th>CITY</th><th>TRACKING</th><th>PRODUCT</th><th>DECLARED VALUE</th><th>VALIDATION</th></tr></thead><tbody>${filtered.map(({ row, index }) => `<tr><td><input type="checkbox" data-select="${index}" ${selected.has(index) ? "checked" : ""} aria-label="Select row ${index + 1}"></td><td><button class="row-edit" data-edit="${index}"><b>${esc(row.orderId || "No Order ID")}</b><span>${esc(row.name || "Unnamed receiver")}</span></button></td><td>${esc([row.city, row.province].filter(Boolean).join(", ") || "—")}</td><td>${esc(row.tracking || "—")}</td><td>${esc(row.product || "—")}</td><td>${esc(row.cod || "—")}</td><td>${row.warnings.length ? `<span class="warning-badge" title="${esc(row.warnings.join("; "))}">${row.warnings.length} check${row.warnings.length > 1 ? "s" : ""}</span>` : '<span class="ok-badge">Ready</span>'}</td></tr>`).join("") || '<tr><td colspan="7" class="empty-row">No matching orders.</td></tr>'}</tbody></table></div><div class="button-row end"><button class="button primary" data-view="preview">Open A4 preview <span>→</span></button></div><p class="status-line" role="status">${esc(statusMessage)}</p>`;
 }
 
+const { labelMarkup, printBlocker, renderBarcode, sizeBarcode, measureLabels, flagLabel, openPrintPopup, makePdf, verifyBarcode } = createLabelOutput({
+  get rows() { return rows; },
+  get captions() { return captions; },
+  get zoom() { return zoom; },
+  get colorAccent() { return colorAccent; },
+  paper: currentPaperPreset,
+  async onPrintRequested(counts) {
+    await logEvent("LABELS_GENERATED", counts);
+    await logEvent(printRequested ? "REPRINT_REQUESTED" : "PRINT_REQUESTED", counts);
+    printRequested = true;
+  },
+  onPrintBlocked(message) { statusMessage = message; render(); },
+});
+
 /** Sheet slot (0-17) a label occupies, so the single-label preview shows the exact geometry that prints. */
 function individualPreviewSlot(index: number): number {
   const position = currentOrders().findIndex((entry) => entry.index === index);
   return position < 0 ? 0 : (position + startPosition - 1) % 18;
-}
-
-function boxStyle(box: { x: number; y: number; width: number; height: number }) {
-  return `style="--box-x:${box.x}mm;--box-y:${box.y}mm;--box-width:${box.width}mm;--box-height:${box.height}mm"`;
-}
-
-function labelMarkup(row: Order, index: number, slot = 0) {
-  const preset = currentPaperPreset();
-  const geometry = resolveLabelGeometry(preset, slot);
-  const boxes = geometry.boxes;
-  const phone = normalizePakistaniPhone(row.phone);
-  const display = trackingLabelDisplay(row.tracking, row.cod);
-  const destination = { container: geometry.map(destinationBoxes(document.createElement("canvas").getContext("2d")!, row.city, row.province, preset, display.expandDestination).container) };
-  const blockedReason = printBlocker(row);
-  const prefixClass = display.prefix === "UNKNOWN" ? "prefix-unknown" : `prefix-${display.prefix.toLowerCase()}`;
-  const trackingBox = display.showAmountBox
-    ? `<div class="vpl-box layout-box ${display.error ? "invalid-amount" : ""}" ${boxStyle(boxes.vpl)} aria-label="${esc(display.error ?? `${display.prefix} ${display.declaredAmount}+${display.commission}`)}"><strong class="vpl-prefix layout-box">${display.prefix}</strong><div class="vpl-amount layout-box"><span class="vpl-declared">${display.declaredAmount ?? "FIX AMOUNT"}</span>${display.commission === undefined ? "" : `<span class="vpl-commission">+${display.commission}</span>`}</div></div>`
-    : display.prefix === "UNKNOWN"
-      ? `<div class="prefix-warning layout-box" ${boxStyle(boxes.vpl)}>CHECK PREFIX</div>`
-      : "";
-  return `<article class="label ${prefixClass} ${colorAccent ? "color-accent" : ""} ${blockedReason ? "layout-overflow" : ""}" data-label-index="${index}" data-slot="${slot}" data-paper-preset="${preset.id}" data-tracking-prefix="${display.prefix}" style="--label-width:${preset.labelWidthMm}mm;--label-height:${preset.labelHeightMm}mm;--sx:${geometry.unitX};--sy:${geometry.unitY};--fs:${geometry.fontScale}"><div class="label-content">
-    <span class="tracking-value layout-box" ${boxStyle(boxes.trackingText)}->${esc(row.tracking)}</span>
-    <canvas class="barcode-canvas layout-box" ${boxStyle(boxes.barcode)} data-barcode="${index}" data-source="${esc(row.tracking)}" aria-label="Code 128 barcode"></canvas>
-    <span class="tracking-divider layout-box" ${boxStyle(boxes.trackingDivider)} aria-hidden="true"></span>
-    ${trackingBox}
-    <div class="destination layout-box ${display.expandDestination ? "expanded-destination" : ""}" ${boxStyle(destination.container)}><strong class="city-text layout-box">${esc(row.city)}</strong><span class="province-text layout-box">${esc(row.province)}</span></div>
-    <div class="order-product-frame layout-box" ${boxStyle(boxes.orderProduct)} aria-hidden="true"></div>
-    <div class="order-id layout-box" ${boxStyle(boxes.orderId)}><span class="field-heading">${row.orderId ? esc(captions.order) : ""}</span><strong class="printed-reference">${esc(row.orderId)}</strong></div>
-    <span class="contact-divider layout-box" ${boxStyle(boxes.contactDivider)} aria-hidden="true"></span>
-    <svg class="contact-icon layout-box" ${boxStyle(boxes.contactIcon)} viewBox="0 0 ${CONTACT_ICON.viewWidth} ${CONTACT_ICON.viewHeight}" preserveAspectRatio="none" role="img" aria-label="Mobile"><rect width="${CONTACT_ICON.viewWidth}" height="${CONTACT_ICON.viewHeight}" rx="${CONTACT_ICON.radius}" fill="#000"/><rect x="${CONTACT_ICON.screen.x}" y="${CONTACT_ICON.screen.y}" width="${CONTACT_ICON.screen.width}" height="${CONTACT_ICON.screen.height}" fill="#fff"/><circle cx="${CONTACT_ICON.dot.cx}" cy="${CONTACT_ICON.dot.cy}" r="${CONTACT_ICON.dot.r}" fill="#fff"/></svg>
-    <div class="contact layout-box" ${boxStyle(boxes.contact)}><strong class="contact-number">${phone ? esc(phone) : ""}</strong></div>
-    <div class="to-border layout-box" ${boxStyle(boxes.to)} aria-hidden="true"></div>
-    <b class="to-heading layout-box" ${boxStyle(boxes.toTag)}>To:</b>
-    <strong class="receiver-name layout-box" ${boxStyle(boxes.name)}>${esc(row.name)}</strong>
-    <div class="address-text layout-box" ${boxStyle(boxes.address)}>${esc(row.address)}</div>
-    <strong class="nearby-label layout-box" ${boxStyle(boxes.nearbyLabel)}>${row.landmark ? esc(captions.nearby) : ""}</strong>
-    <div class="landmark layout-box" ${boxStyle(boxes.landmark)}>${esc(row.landmark)}</div>
-    <div class="product-row-frame layout-box" ${boxStyle(boxes.product)} aria-hidden="true"></div>
-    <b class="product-label layout-box" ${boxStyle(boxes.productLabel)}>${row.product ? esc(captions.product) : ""}</b>
-    <strong class="product-value layout-box" ${boxStyle(boxes.productValue)}>${esc(row.product)}</strong>
-    <div class="footer-rule layout-box" ${boxStyle(boxes.footer)} aria-hidden="true"></div>
-    <strong class="footer-from layout-box" ${boxStyle(boxes.footerFrom)}>From:</strong>
-    <b class="footer-sender layout-box" ${boxStyle(boxes.footerSender)}>${esc(row.senderName)}</b>
-    <span class="footer-divider layout-box" ${boxStyle(boxes.footerDivider)} aria-hidden="true"></span>
-    <span class="footer-address layout-box" ${boxStyle(boxes.footerAddress)}>${esc(row.senderAddress)}</span>
-  </div></article>`;
-}
-
-function overflowingLayoutFields(row: Order): string[] {
-  const context = document.createElement("canvas").getContext("2d");
-  if (!context) return ["text measurement"];
-  const preset = currentPaperPreset();
-  const boxes = labelBoxes(preset);
-  const display = trackingLabelDisplay(row.tracking, row.cod);
-  const recipient = recipientBoxes(context, row.name, preset);
-  const destination = destinationBoxes(context, row.city, row.province, preset, display.expandDestination);
-  // Same scaled geometry the PDF/print use (shared HP transform), so a text drop can never be silent.
-  const geo = resolveLabelGeometry(preset, 0);
-  const sx = geo.transform.scaleX, sy = geo.transform.scaleY, sf = geo.fontScale;
-  type Spec = { max: number; min: number; bold: boolean; wrap: boolean; lineHeight: number };
-  const check = (text: string, box: { width: number; height: number }, spec: Spec, maxOverride?: number) =>
-    !text.trim() || fitTextMm(context, text, box.width * sx, box.height * sy, (maxOverride ?? spec.max) * sf, spec.min * sf, spec.bold, spec.lineHeight, spec.wrap).fits;
-  const mmx = geo.unitX, mmy = geo.unitY;
-  const cityMax = display.expandDestination ? TEXT_FIT.city.expandedMax : usesArabicScript(row.city) ? TEXT_FIT.city.arabicMax : TEXT_FIT.city.max;
-  const checks: Array<[string, boolean]> = [
-    ["tracking text", check(row.tracking, { width: boxes.trackingText.width - 2 * TRACKING_PADDING_MM * mmx, height: boxes.trackingText.height }, TEXT_FIT.tracking)],
-    ["order ID", check(row.orderId, { width: boxes.orderId.width, height: boxes.orderId.height - FIELD_VALUE_TOP_MM * mmy }, TEXT_FIT.reference)],
-    ["product", check(row.product, boxes.productValue, TEXT_FIT.product)],
-    ["destination city", check(row.city, destination.city, TEXT_FIT.city, cityMax)],
-    ["province", check(row.province, { width: destination.province.width - 2 * PROVINCE_PILL_PADDING_X_MM * mmx, height: destination.province.height - 2 * PROVINCE_PILL_PADDING_Y_MM * mmy }, { ...TEXT_FIT.province, lineHeight: destination.province.height > 3.1 ? 0.95 : 1 })],
-    ["receiver name", check(row.name, recipient.name, TEXT_FIT.receiver)],
-    ["address", check(row.address, recipient.address, TEXT_FIT.address)],
-    ["landmark", check(row.landmark, boxes.landmark, TEXT_FIT.landmark)],
-    ["phone", check(normalizePakistaniPhone(row.phone) ?? "", { width: boxes.contact.width - 2 * CONTACT_TEXT_PADDING_MM * mmx, height: boxes.contact.height }, TEXT_FIT.contact)],
-    ["To tag", check("To:", { width: boxes.toTag.width - 2 * TO_TAG_PADDING_MM * mmx, height: boxes.toTag.height }, TEXT_FIT.toTag)],
-    ["From", check("From:", { width: boxes.footerFrom.width - FOOTER_FROM_PADDING_MM * mmx, height: boxes.footerFrom.height }, TEXT_FIT.footerFrom)],
-    ["sender", check(row.senderName, boxes.footerSender, TEXT_FIT.footerSender)],
-    ["sender address", check(row.senderAddress, boxes.footerAddress, TEXT_FIT.footerAddress)],
-    ["product heading", check(row.product ? captions.product : "", boxes.productLabel, TEXT_FIT.productLabel)],
-  ];
-  if (display.showAmountBox && display.declaredAmount !== undefined && display.commission !== undefined) {
-    const amountBox = vplContentBoxes(preset).amount;
-    const widthPx = amountBox.width * sx * 96 / 25.4;
-    const heightPx = amountBox.height * sy * 96 / 25.4;
-    const fit = fitCommissionExpression(context, String(display.declaredAmount), display.commission, widthPx, heightPx, TEXT_FIT.amount.max * sf, TEXT_FIT.amount.min * sf);
-    checks.push(["declared amount and commission", fit.fits]);
-  }
-  return checks.filter(([, fits]) => !fits).map(([field]) => field);
-}
-
-function printBlocker(row: Order): string | undefined {
-  if (!row.tracking.trim()) return "Tracking number is required for the Code 128 barcode.";
-  const trackingDisplay = trackingLabelDisplay(row.tracking, row.cod);
-  if (trackingDisplay.error) return trackingDisplay.error;
-  if (!row.name) return "Receiver name is required.";
-  if (!normalizePakistaniPhone(row.phone)) return "Correct invalid contact numbers before printing.";
-  if (!row.address) return "Delivery address is required.";
-  if (!row.senderName.trim()) return "Sender name is required: map a sender column or complete your sender profile.";
-  if (!row.senderAddress.trim()) return "Sender address is required: map a sender column or complete your sender profile.";
-  if (!row.city || !row.province) return "Destination city and province are required.";
-  const overflows = overflowingLayoutFields(row);
-  if (overflows.length) return "Text does not fit: " + overflows.join(", ") + ". Correct or exclude this label.";
-  const blockingWarning = row.warnings.find((warning) =>
-    warning.startsWith("Tracking number is missing") ||
-    warning.startsWith("Contact number is missing") ||
-    warning.startsWith("Contact number is invalid") ||
-    warning.startsWith("Delivery address is required") ||
-    warning.startsWith("Receiver name is required") ||
-    warning.startsWith("Destination city or province") ||
-    warning.startsWith("Unsupported tracking prefix") ||
-    warning.startsWith("Declared VPL amount") ||
-    warning.startsWith("Declared VPP amount") ||
-    warning.startsWith("Tracking barcode is too dense") ||
-    warning.startsWith("Duplicate tracking number"),
-  );
-  if (blockingWarning) return blockingWarning;
-  return undefined;
 }
 
 function renderPreview() {
@@ -1642,298 +1523,6 @@ function drawBarcodes() {
   requestAnimationFrame(() => measureLabels());
 }
 
-async function renderBarcode(canvas: HTMLCanvasElement, tracking: string) {
-  const jsBarcode = await import("jsbarcode");
-  jsBarcode.default(canvas, tracking, {
-    format: "CODE128",
-    displayValue: false,
-    margin: 10,
-    marginTop: CODE128_LAYOUT.verticalQuietZonePx,
-    marginBottom: CODE128_LAYOUT.verticalQuietZonePx,
-    marginLeft: CODE128_LAYOUT.horizontalQuietZonePx,
-    marginRight: CODE128_LAYOUT.horizontalQuietZonePx,
-    height: CODE128_LAYOUT.heightPx,
-    width: CODE128_LAYOUT.moduleWidthPx,
-  });
-}
-
-/** One barcode footprint for every output path: width ≤ box (never more than 1.5x natural), full box height; only the bar height grows. */
-function barcodeFootprintMm(naturalWidthPx: number, box: { width: number; height: number }): { width: number; height: number } {
-  return { width: Math.min(box.width, naturalWidthPx / (96 / 25.4) * 1.5), height: box.height };
-}
-
-function sizeBarcode(canvas: HTMLCanvasElement, index: number): boolean {
-  const preset = currentPaperPreset();
-  const box = labelBoxes(preset).barcode;
-  const slot = Number(canvas.closest<HTMLElement>(".label")?.dataset.slot ?? 0);
-  const transform = resolveLabelGeometry(preset, slot).transform;
-  const footprint = barcodeFootprintMm(canvas.width, box);
-  const moduleMm = footprint.width * transform.scaleX * CODE128_LAYOUT.moduleWidthPx / canvas.width;
-  if (moduleMm < CODE128_LAYOUT.minimumModuleMm) {
-    const label = canvas.closest<HTMLElement>(".label");
-    canvas.style.visibility = "hidden";
-    flagLabel(label, index, "Tracking barcode is too dense for the scan-safe width; edit this tracking value.");
-    return false;
-  }
-  canvas.style.visibility = "visible";
-  canvas.style.setProperty("--bar-width", `${footprint.width * transform.scaleX}mm`);
-  canvas.style.setProperty("--bar-height", `${footprint.height * transform.scaleY}mm`);
-  return true;
-}
-
-async function renderBarcodeSvg(tracking: string) {
-  const jsBarcode = await import("jsbarcode");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  jsBarcode.default(svg, tracking, {
-    format: "CODE128",
-    displayValue: false,
-    margin: 10,
-    marginTop: CODE128_LAYOUT.verticalQuietZonePx,
-    marginBottom: CODE128_LAYOUT.verticalQuietZonePx,
-    marginLeft: CODE128_LAYOUT.horizontalQuietZonePx,
-    marginRight: CODE128_LAYOUT.horizontalQuietZonePx,
-    height: CODE128_LAYOUT.heightPx,
-    width: CODE128_LAYOUT.moduleWidthPx,
-    lineColor: "#000000",
-    background: "#ffffff",
-  });
-  const width = Number.parseFloat(svg.getAttribute("width") ?? "0");
-  const height = Number.parseFloat(svg.getAttribute("height") ?? "0");
-  const bars = [...svg.querySelectorAll("rect")]
-    .filter((rect) => !["#fff", "#ffffff", "white"].includes((rect.getAttribute("fill") ?? "").toLowerCase()))
-    .map((rect) => {
-      // JsBarcode places the quiet-zone margin in a parent <g transform="translate(x, y)">; apply it so the vector bars match the canvas output.
-      const group = rect.closest("g[transform]")?.getAttribute("transform") ?? "";
-      const shift = /translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)/u.exec(group);
-      return { rect, dx: shift ? Number.parseFloat(shift[1] ?? "0") : 0, dy: shift ? Number.parseFloat(shift[2] ?? "0") : 0 };
-    })
-    .map(({ rect, dx, dy }) => ({
-      x: Number.parseFloat(rect.getAttribute("x") ?? "0") + dx,
-      y: Number.parseFloat(rect.getAttribute("y") ?? "0") + dy,
-      width: Number.parseFloat(rect.getAttribute("width") ?? "0"),
-      height: Number.parseFloat(rect.getAttribute("height") ?? "0"),
-    }))
-    .filter((rect) => rect.width > 0 && rect.height > 0);
-  if (!width || !height || !bars.length) throw new Error("BARCODE_VECTOR_GENERATION_FAILED");
-  return { width, height, moduleWidth: CODE128_LAYOUT.moduleWidthPx, bars };
-}
-
-function measureLabels(root: ParentNode = document, canvasDocument: Document = document) {
-  const context = canvasDocument.createElement("canvas").getContext("2d");
-  if (!context) return;
-  const preset = currentPaperPreset();
-  root
-    .querySelectorAll<HTMLElement>(".label[data-label-index]")
-    .forEach((label) => {
-      const rowIndex = Number(label.dataset.labelIndex),
-        row = rows[rowIndex];
-      const geometry = resolveLabelGeometry(preset, Number(label.dataset.slot ?? 0));
-      const fontScale = geometry.fontScale;
-      label.classList.toggle("has-warning", Boolean(row?.warnings.length));
-      let overflow = false;
-      const setBox = (selector: string, box: { x: number; y: number; width: number; height: number }) => {
-        const element = label.querySelector<HTMLElement>(selector);
-        if (!element) return;
-        const resolved = geometry.map(box);
-        element.style.setProperty("--box-x", `${resolved.x}mm`);
-        element.style.setProperty("--box-y", `${resolved.y}mm`);
-        element.style.setProperty("--box-width", `${resolved.width}mm`);
-        element.style.setProperty("--box-height", `${resolved.height}mm`);
-      };
-      const display = row ? trackingLabelDisplay(row.tracking, row.cod) : trackingLabelDisplay("", "");
-      const recipient = recipientBoxes(context, row?.name ?? "", preset);
-      setBox(".receiver-name", recipient.name);
-      setBox(".address-text", recipient.address);
-      const destination = destinationBoxes(context, row?.city ?? "", row?.province ?? "", preset, display.expandDestination);
-      setBox(".destination", destination.container);
-      // Children of the destination, the VPL capsule: label-relative resolved boxes expressed relative to their container.
-      const containerBox = geometry.map(destination.container);
-      const setChild = (selector: string, container: { x: number; y: number }, resolved: { x: number; y: number; width: number; height: number }) => {
-        const element = label.querySelector<HTMLElement>(selector);
-        if (!element) return;
-        element.style.setProperty("--box-x", `${resolved.x - container.x}mm`);
-        element.style.setProperty("--box-y", `${resolved.y - container.y}mm`);
-        element.style.setProperty("--box-width", `${resolved.width}mm`);
-        element.style.setProperty("--box-height", `${resolved.height}mm`);
-      };
-      setChild(".city-text", containerBox, geometry.map(destination.city));
-      const provinceBox = geometry.map(destination.province);
-      setChild(".province-text", containerBox, provinceBox);
-      const vplBoxes = vplContentBoxes(preset);
-      const vplBox = geometry.boxes.vpl;
-      setChild(".vpl-prefix", vplBox, geometry.map(vplBoxes.prefix));
-      setChild(".vpl-amount", vplBox, geometry.map(vplBoxes.amount));
-      const destinationElement = label.querySelector<HTMLElement>(".destination");
-      destinationElement?.classList.toggle("long-province", destination.province.height > 3.1);
-      destinationElement?.classList.toggle("short-province", destination.province.height < 3.1);
-      destinationElement?.classList.toggle("expanded-destination", display.expandDestination);
-      type FitSpec = { max: number; min: number; bold: boolean; wrap: boolean; lineHeight: number };
-      /** Fits text into the element's own resolved box (fractional px, never integer client sizes) using the shared TEXT_FIT table. */
-      const fit = (selector: string, text: string, spec: FitSpec, availableWidth?: number, maxOverride?: number) => {
-        const element = label.querySelector<HTMLElement>(selector);
-        if (!element || !text) return;
-        const rect = element.getBoundingClientRect();
-        const style = canvasDocument.defaultView?.getComputedStyle(element);
-        const padX = style ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) : 0;
-        const padY = style ? parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) : 0;
-        const width = (availableWidth ?? rect.width) - padX;
-        const height = rect.height - padY;
-        const zoomScale = label.closest(".sheet") ? zoom : 1;
-        const result = fitTextPx(context, text, width, height, (maxOverride ?? spec.max) * zoomScale * fontScale, spec.min * zoomScale * fontScale, spec.bold, spec.lineHeight, spec.wrap);
-        element.style.fontFamily = labelFontFamily(text);
-        element.style.lineHeight = String(spec.lineHeight);
-        element.dir = usesArabicScript(text) ? "rtl" : "ltr";
-        element.style.whiteSpace = spec.wrap ? "pre-line" : "nowrap";
-        element.textContent = result.lines.join("\n");
-        element.style.fontSize = String(result.fontSize) + "px";
-        const clipped = !result.fits || element.scrollWidth > element.clientWidth + 1;
-        element.classList.toggle("text-overflow", clipped);
-        if (clipped) element.setAttribute("data-text-overflow", "true");
-        else element.removeAttribute("data-text-overflow");
-        if (clipped) overflow = true;
-        return result;
-      };
-      const zoomed = label.closest(".sheet") ? zoom : 1;
-      fit(".tracking-value", row?.tracking || "", TEXT_FIT.tracking);
-      fit(".printed-reference", row?.orderId || "", TEXT_FIT.reference);
-      fit(".product-value", row?.product || "", TEXT_FIT.product);
-      if (display.showAmountBox) {
-        fit(".vpl-prefix", display.prefix, TEXT_FIT.vplPrefix);
-        const amount = label.querySelector<HTMLElement>(".vpl-declared");
-        const commission = label.querySelector<HTMLElement>(".vpl-commission");
-        const amountLine = label.querySelector<HTMLElement>(".vpl-amount");
-        if (amount && amountLine && display.declaredAmount !== undefined && display.commission !== undefined) {
-          amount.textContent = String(display.declaredAmount);
-          if (commission) commission.textContent = `+${display.commission}`;
-          const lineRect = amountLine.getBoundingClientRect();
-          const result = fitCommissionExpression(
-            context,
-            amount.textContent,
-            display.commission,
-            lineRect.width,
-            lineRect.height,
-            TEXT_FIT.amount.max * fontScale * zoomed,
-            TEXT_FIT.amount.min * fontScale * zoomed,
-          );
-          amount.style.fontSize = `${result.fontSize}px`;
-          if (commission) commission.style.fontSize = `${result.commissionFontSize}px`;
-          amountLine.classList.toggle("text-overflow", !result.fits);
-          if (!result.fits) overflow = true;
-        } else if (amount) fit(".vpl-declared", "FIX AMOUNT", { max: 12, min: 7, bold: true, wrap: false, lineHeight: 1 });
-      }
-      const cityMax = display.expandDestination ? TEXT_FIT.city.expandedMax : usesArabicScript(row?.city || "") ? TEXT_FIT.city.arabicMax : TEXT_FIT.city.max;
-      fit(".city-text", row?.city || "", TEXT_FIT.city, undefined, cityMax);
-      // Province pill: text fitted inside the box minus the pill padding, then the pill hugs the fitted text, centred in its box.
-      const provinceElement = label.querySelector<HTMLElement>(".province-text");
-      if (provinceElement && row?.province) {
-        const padXmm = PROVINCE_PILL_PADDING_X_MM * geometry.unitX;
-        const mmToPx = 96 / 25.4 * zoomed;
-        const provinceFit = fit(".province-text", row.province, { ...TEXT_FIT.province, lineHeight: destination.province.height > 3.1 ? 0.95 : 1 }, (provinceBox.width - 2 * padXmm) * mmToPx + 0);
-        if (provinceFit) {
-          context.fontKerning = "none";
-          context.font = `700 ${provinceFit.fontSize}px ${labelFontFamily(row.province)}`;
-          const textMm = context.measureText(provinceFit.lines.join(" ")).width / mmToPx;
-          const pillWidth = Math.min(provinceBox.width, textMm + 2 * padXmm);
-          provinceElement.style.setProperty("--box-width", `${pillWidth}mm`);
-          provinceElement.style.setProperty("--box-x", `${provinceBox.x - containerBox.x + (provinceBox.width - pillWidth) / 2}mm`);
-        }
-      }
-      fit(".receiver-name", row?.name || "", TEXT_FIT.receiver);
-      fit(".address-text", label.querySelector<HTMLElement>(".address-text")?.textContent ?? "", TEXT_FIT.address);
-      fit(".nearby-label", row?.landmark ? captions.nearby : "", TEXT_FIT.nearby);
-      fit(".landmark", row?.landmark || "", TEXT_FIT.landmark);
-      fit(".contact-number", normalizePakistaniPhone(row?.phone ?? "") ?? "", TEXT_FIT.contact);
-      fit(".to-heading", "To:", TEXT_FIT.toTag);
-      fit(".product-label", row?.product ? captions.product : "", TEXT_FIT.productLabel);
-      fit(".footer-from", "From:", TEXT_FIT.footerFrom);
-      fit(".footer-sender", row?.senderName || "", TEXT_FIT.footerSender);
-      fit(".footer-address", row?.senderAddress || "", TEXT_FIT.footerAddress);
-      label.classList.toggle("layout-overflow", overflow);
-      if (overflow && row && !row.warnings.some((warning) => warning.startsWith("Text does not fit")))
-        row.warnings.push("Text does not fit at minimum readable size; edit the record before printing.");
-    });
-}
-
-function flagLabel(label: HTMLElement | null, index: number, warning: string) {
-  if (!rows[index].warnings.includes(warning)) rows[index].warnings.push(warning);
-  if (label) {
-    label.classList.add("layout-overflow");
-    label.classList.add("has-warning");
-    measureLabels(label.ownerDocument, label.ownerDocument);
-  }
-}
-
-
-function preparePrintLayout(popup: Window): Promise<void> {
-  const fontStyles = popup.document.createElement("style");
-  fontStyles.textContent = [...document.styleSheets]
-    .flatMap((sheet) => {
-      try { return [...sheet.cssRules]; } catch { return []; }
-    })
-    .filter((rule) => rule instanceof CSSFontFaceRule && rule.cssText.includes("Noto Naskh Arabic"))
-    .map((rule) => rule.cssText)
-    .join("\n");
-  popup.document.head.append(fontStyles);
-  const sharedStyles = popup.document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href="/label.css"]');
-  if (!sharedStyles?.sheet) return Promise.reject(new Error("PRINT_STYLESHEET_FAILED"));
-  return popup.document.fonts.ready.then(async () => {
-    // Web fonts load lazily: measure Urdu text only after the faces are really loaded, exactly like the Preview does, or the province pill is measured in a fallback font.
-    if (usesComplexScript(popup.document.body.textContent ?? "")) {
-      await Promise.all(["400", "700"].map((weight) => popup.document.fonts.load(`${weight} 12px "Noto Naskh Arabic"`))).catch(() => undefined);
-    }
-    measureLabels(popup.document, popup.document);
-  });
-}
-
-function openPrintPopup(items: Array<{ row: Order; index: number }>, position: number) {
-  const preset = currentPaperPreset();
-  const popup = window.open("", "_blank");
-  if (!popup) return undefined;
-  const pages = pagesForCount(items.length, position);
-  const sheets = Array.from({ length: pages }, (_, pageNo) =>
-    `<main class="print-sheet ${pageNo < pages - 1 ? "page-break" : ""}">${Array.from({ length: 18 }, (_, slot) => {
-      const index = pageNo * 18 + slot - (position - 1);
-      return index >= 0 && items[index]
-        ? labelMarkup(items[index].row, items[index].index, slot)
-        : '<div class="empty-label" aria-hidden="true"></div>';
-    }).join("")}</main>`,
-  ).join("");
-  popup.document.open();
-  const screenMargin = preset.id === "CUSTOM" ? "0" : "12mm";
-  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>ePost.pk labels</title><link rel="stylesheet" href="/label.css"><style>@page{size:${preset.widthMm}mm ${preset.heightMm}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;width:${preset.widthMm}mm;height:${preset.heightMm}mm;background:#fff}.print-sheet{width:${preset.widthMm}mm;height:${preset.heightMm}mm;padding:${preset.rowStartsMm[0]}mm ${preset.columnStartsMm[0]}mm;display:grid;grid-template-columns:repeat(${preset.columns},${preset.labelWidthMm}mm);grid-template-rows:repeat(${preset.rows},${preset.labelHeightMm}mm);column-gap:${preset.columnGapMm}mm;row-gap:${preset.rowGapMm}mm;overflow:hidden}.page-break{break-after:page}.empty-label{width:${preset.labelWidthMm}mm;height:${preset.labelHeightMm}mm}@media screen{body{width:${preset.widthMm}mm;margin:${screenMargin} auto}}</style></head><body>${sheets}</body></html>`);
-  popup.addEventListener("load", async () => {
-    await Promise.all(
-      [...popup.document.querySelectorAll<HTMLCanvasElement>("canvas[data-barcode]")].map(async (canvas) => {
-        const item = items.find(({ index }) => index === Number(canvas.dataset.barcode));
-        if (item?.row.tracking) {
-          await renderBarcode(canvas, item.row.tracking);
-          sizeBarcode(canvas, item.index);
-        }
-      }),
-    );
-    try {
-      await preparePrintLayout(popup);
-      if (items.some(({ row }) => printBlocker(row))) {
-        popup.close();
-        statusMessage = "Review the highlighted label fields before printing.";
-        render();
-        return;
-      }
-      const counts = { labels: items.length, pages: pagesForCount(items.length, position) };
-      await logEvent("LABELS_GENERATED", counts);
-      await logEvent(printRequested ? "REPRINT_REQUESTED" : "PRINT_REQUESTED", counts);
-      printRequested = true;
-      popup.focus();
-      popup.print();
-    } catch {
-      popup.close();
-      statusMessage = "The print layout could not be prepared. The batch remains available for correction.";
-      render();
-    }
-  }, { once: true });
-  popup.document.close();
-  return popup;
-}
 
 let importGeneration = 0;
 
@@ -1980,33 +1569,12 @@ function resetBatchState(): void {
 
 async function parseFile(file: File, requestedSheet = 0) {
   const generation = ++importGeneration;
-  if (file.size > 10 * 1024 * 1024) throw new Error("FILE_SIZE_LIMIT_10MB");
-  let nextHeaders: string[];
-  let nextRows: unknown[][];
-  let nextDate1904 = false;
-  let nextSheets: string[] = [];
-  if (file.name.toLowerCase().endsWith(".csv")) {
-    const parsed = parseCsv(await file.text());
-    nextHeaders = (parsed.shift() ?? []).map((value) => value.replace(/^﻿/, "").trim());
-    nextRows = parsed;
-  } else {
-    const { default: readXlsxFile } = await import("read-excel-file/browser");
-    const fileBytes = await file.arrayBuffer();
-    const sheets = await readXlsxFile(file);
-    nextSheets = sheets.map(({ sheet }) => sheet);
-    const matrix = (sheets[requestedSheet]?.data ?? []).map((row) => [...row]) as unknown[][];
-    nextDate1904 = restoreZeroFormattedCells(new Uint8Array(fileBytes), matrix, requestedSheet);
-    nextHeaders = (matrix.shift() ?? []).map((value) => String(value ?? "").trim());
-    nextRows = matrix;
-  }
-  if (nextRows.length > 5000) throw new Error("ROW_LIMIT_5000");
-  // An empty worksheet is still switchable when the workbook has others.
-  if ((!nextHeaders.length || !nextRows.length) && nextSheets.length < 2) throw new Error("NO_ROWS_FOUND");
+  const { default: readXlsxFile } = await import("read-excel-file/browser");
+  const parsed = await parseWorkbook(file, requestedSheet, readXlsxFile as unknown as SheetReader);
+  const nextRows = parsed.rows, nextHeaders = parsed.headers, nextDate1904 = parsed.date1904, nextSheets = parsed.sheets;
   // A newer selection superseded this slower parse: never overwrite the newer batch.
   if (generation !== importGeneration) return;
-  const unique = dedupeHeaders(nextHeaders);
-  nextHeaders = unique.headers;
-  let nextMapping = detectMapping(nextHeaders, unique.duplicates);
+  let nextMapping = detectMapping(nextHeaders, parsed.duplicates);
   let nextBinding: SenderBinding | undefined;
   let nextCaptions: LabelCaptions = { ...DEFAULT_CAPTIONS };
   const saved = localStorage.getItem(LAST_MAPPING_STORAGE_KEY);
@@ -2023,7 +1591,7 @@ async function parseFile(file: File, requestedSheet = 0) {
   resetBatchState();
   importedFileName = file.name;
   importedFile = file;
-  duplicateHeaders = unique.duplicates;
+  duplicateHeaders = parsed.duplicates;
   sheetNames = nextSheets;
   sheetIndex = requestedSheet;
   binding = nextBinding ?? defaultBinding(nextMapping);
@@ -2284,305 +1852,6 @@ function download(blob: Blob, name: string) {
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   window.setTimeout(() => link.remove(), 30_000);
-}
-
-async function makePdf(items = currentOrders(), position = startPosition) {
-  if (!items.length) throw new Error("NO_LABELS_SELECTED");
-  const initialBlocker = items.map(({ row }) => printBlocker(row)).find(Boolean);
-  if (initialBlocker) throw new Error(`LABEL_REQUIRES_CORRECTION: ${initialBlocker}`);
-  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
-  const pdf = await PDFDocument.create();
-  const font = await pdf.embedFont(StandardFonts.Helvetica),
-    bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const preset = currentPaperPreset();
-  const scaleX = layoutUnit(preset).x;
-  const scaleY = layoutUnit(preset).y;
-  const mm = MM_TO_POINTS,
-    pxPerMm = 96 / 25.4,
-    pageH = pagePoints(preset).height;
-  const boxes = labelBoxes(preset);
-  const measureCanvas = document.createElement("canvas");
-  const measure = measureCanvas.getContext("2d");
-  if (!measure) throw new Error("TEXT_MEASUREMENT_UNAVAILABLE");
-  await document.fonts.ready;
-  const totalPages = pagesForCount(items.length, position);
-  for (let pageNo = 0; pageNo < totalPages; pageNo += 1) {
-    const pdfPage = addA4Page(pdf, preset);
-    for (let slot = 0; slot < 18; slot += 1) {
-      const itemIndex = pageNo * 18 + slot - (position - 1),
-        item = items[itemIndex];
-      if (!item) continue;
-      const geometry = labelBox(itemIndex, position, preset),
-        xMm = geometry.x,
-        yMm = geometry.y;
-      const row = item.row;
-      const trackingDisplay = trackingLabelDisplay(row.tracking, row.cod);
-      const safeTransform = labelContentTransform(preset, geometry.slot);
-      const mapContentBox = (box: (typeof boxes)[keyof typeof boxes]) => transformLabelContentBox(box, safeTransform);
-      type TextOptions = { valign?: "top" | "center" | "bottom"; padLeft?: number; padRight?: number; fixedFontPx?: number; maxFont?: number };
-      type TextSpec = { max: number; min: number; bold: boolean; wrap: boolean; lineHeight: number };
-      const mmPerPx = 25.4 / 96;
-      // Un-kerned advance sum: the PDF text operator never kerns, while pdf-lib widthOfTextAtSize applies AFM kerning pairs.
-      const plainWidth = (face: { widthOfTextAtSize: (text: string, size: number) => number }, value: string, size: number) => Array.from(value).reduce((sum, ch) => sum + face.widthOfTextAtSize(ch, size), 0);
-      const fontScale = resolveLabelGeometry(preset, geometry.slot).fontScale;
-      /**
-       * Draws text inside an already RESOLVED box (same geometry the DOM uses): paddings, fit table, line height and the
-       * baseline rule are shared with Preview / Image Print, so nothing is re-shrunk or re-positioned for the PDF.
-       */
-      const drawResolvedText = async (
-        text: string,
-        resolved: { x: number; y: number; width: number; height: number },
-        spec: TextSpec,
-        color = rgb(0, 0, 0),
-        align: "left" | "center" | "right" = "left",
-        fieldName = "label text",
-        options: TextOptions = {},
-      ) => {
-        const padLeft = (options.padLeft ?? 0) * safeTransform.scaleX, padRight = (options.padRight ?? 0) * safeTransform.scaleX;
-        const safeBox = { x: resolved.x + padLeft, y: resolved.y, width: resolved.width - padLeft - padRight, height: resolved.height };
-        const isBold = spec.bold, lineHeight = spec.lineHeight;
-        const fit = options.fixedFontPx !== undefined
-          ? { fontSize: options.fixedFontPx * fontScale, lines: [text], fits: true }
-          : fitTextMm(measure, text, safeBox.width, safeBox.height, (options.maxFont ?? spec.max) * fontScale, spec.min * fontScale, isBold, lineHeight, spec.wrap);
-        if (!fit.fits) {
-          if (!row.warnings.some((warning) => warning.startsWith("Text does not fit"))) row.warnings.push(`Text does not fit: ${fieldName}. Edit this record before printing.`);
-          return;
-        }
-        const lineMm = fit.fontSize * mmPerPx * lineHeight;
-        const blockMm = fit.lines.length * lineMm;
-        const offsetMm = options.valign === "top" ? 0 : options.valign === "bottom" ? safeBox.height - blockMm : (safeBox.height - blockMm) / 2;
-        if (usesComplexScript(text)) {
-          await document.fonts.load(`${isBold ? "700 " : ""}${fit.fontSize}px "Noto Naskh Arabic"`);
-          const scale = 4;
-          const widthPx = safeBox.width * pxPerMm;
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.ceil(widthPx * scale);
-          canvas.height = Math.ceil(safeBox.height * pxPerMm * scale);
-          const ctx = canvas.getContext("2d");
-          if (!ctx) throw new Error("COMPLEX_TEXT_CANVAS_UNAVAILABLE");
-          ctx.scale(scale, scale);
-          // Honour the requested colour (white province text on the black pill) - it was always black before.
-          const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
-          const colorRgb = color as unknown as { red?: number; green?: number; blue?: number };
-          ctx.fillStyle = typeof colorRgb.red === "number" ? `rgb(${channel(colorRgb.red)},${channel(colorRgb.green ?? 0)},${channel(colorRgb.blue ?? 0)})` : "#000";
-          ctx.font = `${isBold ? "700 " : "400 "}${fit.fontSize}px ${labelFontFamily(text)}`;
-          const rtl = usesArabicScript(text);
-          ctx.direction = rtl ? "rtl" : "ltr";
-          // Centred Urdu must be centred on the box middle (right-anchoring it there pushed half of the word out of the image).
-          ctx.textAlign = align === "center" ? "center" : rtl ? "right" : align;
-          ctx.textBaseline = "top";
-          fit.lines.forEach((lineText, lineIndex) => {
-            const left = align === "center" ? widthPx / 2 : align === "right" || rtl ? widthPx : 0;
-            ctx.fillText(lineText, left, offsetMm * pxPerMm + lineIndex * fit.fontSize * lineHeight + fit.fontSize * (lineHeight - 1) / 2, widthPx);
-          });
-          const image = await pdf.embedPng(canvas.toDataURL("image/png"));
-          pdfPage.drawImage(image, {
-            x: (xMm + safeBox.x) * mm,
-            y: pageH - (yMm + safeBox.y + safeBox.height) * mm,
-            width: safeBox.width * mm,
-            height: safeBox.height * mm,
-          });
-          return;
-        }
-        const size = fit.fontSize * 0.75;
-        fit.lines.forEach((lineText, lineIndex) => {
-          // Chrome's line box: baseline = line top + size * (lineHeight / 2 + (ascent - descent) / 2); the block is aligned like the DOM flex box.
-          const baselineMm = safeBox.y + offsetMm + chromeBaselinePx(fit.fontSize, lineHeight, lineIndex) * mmPerPx;
-          const textWidth = plainWidth(isBold ? bold : font, lineText, size);
-          const boxWidth = safeBox.width * mm;
-          const left = align === "center" ? (boxWidth - textWidth) / 2 : align === "right" ? boxWidth - textWidth : 0;
-          pdfPage.drawText(lineText, {
-            x: (xMm + safeBox.x) * mm + left,
-            y: pageH - (yMm + baselineMm) * mm,
-            size,
-            font: isBold ? bold : font,
-            color,
-          });
-        });
-      };
-      const drawBoxText = (
-        text: string,
-        box: (typeof boxes)[keyof typeof boxes],
-        spec: TextSpec,
-        color = rgb(0, 0, 0),
-        align: "left" | "center" | "right" = "left",
-        fieldName = "label text",
-        options: TextOptions = {},
-      ) => drawResolvedText(text, mapContentBox(box), spec, color, align, fieldName, options);
-      const fillRect = (box: { x: number; y: number; width: number; height: number }, color: ReturnType<typeof rgb>) => {
-        const safeBox = mapContentBox(box);
-        pdfPage.drawRectangle({ x: (xMm + safeBox.x) * mm, y: pageH - (yMm + safeBox.y + safeBox.height) * mm, width: safeBox.width * mm, height: safeBox.height * mm, color });
-      };
-      const drawCommissionExpression = (declared: number, commission: number, box: (typeof boxes)[keyof typeof boxes]) => {
-        const safeBox = mapContentBox(box);
-        const fit = fitCommissionExpression(
-          measure,
-          String(declared),
-          commission,
-          safeBox.width * pxPerMm,
-          safeBox.height * pxPerMm,
-          TEXT_FIT.amount.max * fontScale,
-          TEXT_FIT.amount.min * fontScale,
-        );
-        if (!fit.fits) {
-          if (!row.warnings.some((warning) => warning.startsWith("Text does not fit"))) row.warnings.push("Text does not fit: declared amount and commission. Edit this record before printing.");
-          return;
-        }
-        const amountSize = fit.fontSize * 0.75;
-        const feeSize = fit.commissionFontSize * 0.75;
-        const amountText = String(declared);
-        const feeText = `+${commission}`;
-        const amountWidth = plainWidth(bold, amountText, amountSize);
-        const feeWidth = plainWidth(font, feeText, feeSize);
-        const gap = 0.25 * mm;
-        const boxWidth = safeBox.width * mm;
-        const startX = (xMm + safeBox.x) * mm + (boxWidth - amountWidth - gap - feeWidth) / 2;
-        // DOM: one flex line (line-height 1, baseline aligned), centred in the amount box.
-        const baselineMm = safeBox.y + (safeBox.height - fit.fontSize * mmPerPx) / 2 + chromeBaselinePx(fit.fontSize, 1, 0) * mmPerPx;
-        const baseline = pageH - (yMm + baselineMm) * mm;
-        pdfPage.drawText(amountText, { x: startX, y: baseline, size: amountSize, font: bold, color: rgb(0, 0, 0) });
-        pdfPage.drawText(feeText, { x: startX + amountWidth + gap, y: baseline, size: feeSize, font, color: rgb(0.333, 0.333, 0.333) });
-      };
-      // Strokes sit INSIDE their box edge (like a CSS border-box); only the label's own calibrated outline keeps its centred stroke.
-      const roundedPath = (width: number, height: number, r: number) => `M ${r} 0 L ${width - r} 0 Q ${width} 0 ${width} ${r} L ${width} ${height - r} Q ${width} ${height} ${width - r} ${height} L ${r} ${height} Q 0 ${height} 0 ${height - r} L 0 ${r} Q 0 0 ${r} 0 Z`;
-      const outline = (box: { x: number; y: number; width: number; height: number }, radius: number, stroke: number, color?: ReturnType<typeof rgb>, applySafeArea = true) => {
-        const resolved = applySafeArea ? mapContentBox(box) : box;
-        const inset = applySafeArea ? stroke / 2 : 0;
-        const outlineBox = { x: resolved.x + inset, y: resolved.y + inset, width: resolved.width - 2 * inset, height: resolved.height - 2 * inset };
-        pdfPage.drawSvgPath(roundedPath(outlineBox.width * mm, outlineBox.height * mm, Math.max(0, radius - inset) * mm), { x: (xMm + outlineBox.x) * mm, y: pageH - (yMm + outlineBox.y) * mm, borderColor: rgb(0, 0, 0), borderWidth: stroke * mm, ...(color ? { color } : {}) });
-      };
-      const vplBoxes = vplContentBoxes(preset);
-      outline(boxes.outline, 1, 0.2, undefined, false);
-      if (trackingDisplay.showAmountBox) outline(boxes.vpl, 1, 0.5);
-      await drawBoxText(row.tracking, boxes.trackingText, TEXT_FIT.tracking, rgb(0, 0, 0), "center", "tracking value", { padLeft: TRACKING_PADDING_MM * scaleX, padRight: TRACKING_PADDING_MM * scaleX });
-      if (trackingDisplay.showAmountBox) {
-        await drawBoxText(trackingDisplay.prefix, vplBoxes.prefix, TEXT_FIT.vplPrefix, rgb(0, 0, 0), "center", `${trackingDisplay.prefix} heading`);
-        if (trackingDisplay.declaredAmount !== undefined && trackingDisplay.commission !== undefined) {
-          drawCommissionExpression(trackingDisplay.declaredAmount, trackingDisplay.commission, vplBoxes.amount);
-        }
-      } else if (trackingDisplay.prefix === "UNKNOWN") {
-        outline(boxes.vpl, 1, 0.5);
-        await drawBoxText("CHECK PREFIX", boxes.vpl, { max: 8, min: 6, bold: true, wrap: false, lineHeight: 1 }, rgb(0, 0, 0), "center", "unsupported tracking prefix");
-      }
-      fillRect(boxes.trackingDivider, rgb(0, 0, 0));
-      const destination = destinationBoxes(measure, row.city, row.province, preset, trackingDisplay.expandDestination);
-      const cityMax = trackingDisplay.expandDestination ? TEXT_FIT.city.expandedMax : usesArabicScript(row.city) ? TEXT_FIT.city.arabicMax : TEXT_FIT.city.max;
-      await drawBoxText(row.city, destination.city, TEXT_FIT.city, rgb(0, 0, 0), "center", "destination city", { valign: trackingDisplay.expandDestination ? "center" : "bottom", maxFont: cityMax });
-      {
-        // Province pill: text fitted inside the box minus the pill padding, then the pill hugs the fitted text, centred in its box (same rule as the DOM).
-        const provinceLineHeight = destination.province.height > 3.1 ? 0.95 : 1;
-        const provinceSpec = { ...TEXT_FIT.province, lineHeight: provinceLineHeight };
-        const resolved = mapContentBox(destination.province);
-        const padX = PROVINCE_PILL_PADDING_X_MM * scaleX * safeTransform.scaleX, padY = PROVINCE_PILL_PADDING_Y_MM * scaleY * safeTransform.scaleY;
-        const provinceFit = fitTextMm(measure, row.province, resolved.width - 2 * padX, resolved.height - 2 * padY, provinceSpec.max * fontScale, provinceSpec.min * fontScale, true, provinceLineHeight, false);
-        if (!provinceFit.fits) {
-          if (!row.warnings.some((warning) => warning.startsWith("Text does not fit"))) row.warnings.push("Text does not fit: province. Edit this record before printing.");
-        } else {
-          // Complex-script (Urdu) province: the base-14 Helvetica cannot encode it (pdf-lib throws) and the text is drawn as an image, so measure it exactly like the DOM does.
-          const provinceText = provinceFit.lines.join(" ");
-          if (usesComplexScript(provinceText)) { measure.fontKerning = "none"; measure.font = `700 ${provinceFit.fontSize}px ${labelFontFamily(provinceText)}`; }
-          const textMm = usesComplexScript(provinceText) ? measure.measureText(provinceText).width / pxPerMm : plainWidth(bold, provinceText, provinceFit.fontSize * 0.75) / mm;
-          const pillWidth = Math.min(resolved.width, textMm + 2 * padX);
-          const pill = { x: resolved.x + (resolved.width - pillWidth) / 2, y: resolved.y, width: pillWidth, height: resolved.height };
-          pdfPage.drawSvgPath(roundedPath(pill.width * mm, pill.height * mm, PROVINCE_PILL_RADIUS_MM * scaleX * safeTransform.scaleX * mm), { x: (xMm + pill.x) * mm, y: pageH - (yMm + pill.y) * mm, color: rgb(0, 0, 0) });
-          // Draw at the size already fitted above (the DOM does not re-fit inside the hugging pill).
-          await drawResolvedText(row.province, { x: pill.x, y: pill.y + padY, width: pill.width, height: pill.height - 2 * padY }, provinceSpec, rgb(1, 1, 1), "center", "province", { valign: "center", fixedFontPx: provinceFit.fontSize / fontScale });
-        }
-      }
-      outline(boxes.to, 1, 0.3);
-      const tagBox = mapContentBox(boxes.toTag);
-      const tagWidth = tagBox.width * mm;
-      const tagHeight = tagBox.height * mm;
-      pdfPage.drawSvgPath(`M 0 0 L ${tagWidth * 0.86} 0 L ${tagWidth} ${tagHeight / 2} L ${tagWidth * 0.86} ${tagHeight} L 0 ${tagHeight} Z`, { x: (xMm + tagBox.x) * mm, y: pageH - (yMm + tagBox.y) * mm, color: rgb(0.03, 0.03, 0.03) });
-      await drawBoxText("To:", boxes.toTag, TEXT_FIT.toTag, rgb(1, 1, 1), "left", "To tag", { padLeft: TO_TAG_PADDING_MM * scaleX, padRight: TO_TAG_PADDING_MM * scaleX });
-      const recipient = recipientBoxes(measure, row.name, preset);
-      await drawBoxText(row.name, recipient.name, TEXT_FIT.receiver, rgb(0, 0, 0), "left", "receiver name");
-      await drawBoxText(row.address, recipient.address, TEXT_FIT.address, rgb(0, 0, 0), "left", "address", { valign: "top" });
-      await drawBoxText(row.landmark ? captions.nearby : "", boxes.nearbyLabel, TEXT_FIT.nearby, rgb(0, 0, 0), "left", "Near by caption");
-      await drawBoxText(row.landmark, boxes.landmark, TEXT_FIT.landmark, rgb(0, 0, 0), "left", "Near by value");
-      outline(boxes.orderProduct, 0, 0.2);
-      fillRect(boxes.contactDivider, rgb(0, 0, 0));
-      const headingBox = (box: (typeof boxes)[keyof typeof boxes]) => ({ ...box, y: box.y + FIELD_HEADING_BOX_MM.top * scaleY, height: FIELD_HEADING_BOX_MM.height * scaleY });
-      const valueBox = (box: (typeof boxes)[keyof typeof boxes]) => ({ ...box, y: box.y + FIELD_VALUE_TOP_MM * scaleY, height: box.height - FIELD_VALUE_TOP_MM * scaleY });
-      const headingColor = rgb(0x4f / 255, 0x55 / 255, 0x4e / 255);
-      const headingSpec = { max: FIELD_HEADING_FONT_PX, min: FIELD_HEADING_FONT_PX, bold: true, wrap: false, lineHeight: 1 };
-      await drawBoxText(row.orderId ? captions.order : "", headingBox(boxes.orderId), headingSpec, headingColor, "left", "Order ID caption", { fixedFontPx: FIELD_HEADING_FONT_PX });
-      await drawBoxText(row.orderId, valueBox(boxes.orderId), TEXT_FIT.reference, rgb(0, 0, 0), "left", "order ID");
-      {
-        // Mobile icon (replaces the "Contact Number" caption): same body, screen and home dot as the DOM SVG.
-        const icon = mapContentBox(boxes.contactIcon);
-        const sx = icon.width / CONTACT_ICON.viewWidth, sy = icon.height / CONTACT_ICON.viewHeight;
-        pdfPage.drawSvgPath(roundedPath(icon.width * mm, icon.height * mm, CONTACT_ICON.radius * sx * mm), { x: (xMm + icon.x) * mm, y: pageH - (yMm + icon.y) * mm, color: rgb(0, 0, 0) });
-        const rawIcon = boxes.contactIcon, rx = rawIcon.width / CONTACT_ICON.viewWidth, ry = rawIcon.height / CONTACT_ICON.viewHeight;
-        fillRect({ x: rawIcon.x + CONTACT_ICON.screen.x * rx, y: rawIcon.y + CONTACT_ICON.screen.y * ry, width: CONTACT_ICON.screen.width * rx, height: CONTACT_ICON.screen.height * ry }, rgb(1, 1, 1));
-        const dotRadius = CONTACT_ICON.dot.r * sx;
-        pdfPage.drawCircle({ x: (xMm + icon.x + CONTACT_ICON.dot.cx * sx) * mm, y: pageH - (yMm + icon.y + CONTACT_ICON.dot.cy * sy) * mm, size: dotRadius * mm, color: rgb(1, 1, 1) });
-      }
-      await drawBoxText(normalizePakistaniPhone(row.phone)!, boxes.contact, TEXT_FIT.contact, rgb(0, 0, 0), "center", "contact number", { padLeft: CONTACT_TEXT_PADDING_MM * scaleX, padRight: CONTACT_TEXT_PADDING_MM * scaleX });
-      // Product row: CSS draws a top and a bottom rule only.
-      fillRect({ ...boxes.product, height: 0.2 }, rgb(0.2, 0.2, 0.2));
-      fillRect({ ...boxes.product, y: boxes.product.y + boxes.product.height - 0.2, height: 0.2 }, rgb(0.2, 0.2, 0.2));
-      await drawBoxText(row.product ? captions.product : "", boxes.productLabel, TEXT_FIT.productLabel, rgb(0, 0, 0), "left", "Product caption");
-      await drawBoxText(row.product, boxes.productValue, TEXT_FIT.product, rgb(0, 0, 0), "left", "product");
-      fillRect({ ...boxes.footer, height: 0.2 }, rgb(0, 0, 0));
-      await drawBoxText("From:", boxes.footerFrom, TEXT_FIT.footerFrom, rgb(0, 0, 0), "left", "From caption", { padLeft: FOOTER_FROM_PADDING_MM * scaleX });
-      await drawBoxText(row.senderName, boxes.footerSender, TEXT_FIT.footerSender, colorAccent ? rgb(0.14, 0.38, 0.18) : rgb(0, 0, 0), "left", "sender name");
-      fillRect(boxes.footerDivider, rgb(0, 0, 0));
-      await drawBoxText(row.senderAddress, boxes.footerAddress, TEXT_FIT.footerAddress, rgb(0, 0, 0), "left", "sender address");
-
-      if (row.tracking) {
-        const barcode = await renderBarcodeSvg(row.tracking);
-        const footprint = barcodeFootprintMm(barcode.width, boxes.barcode);
-        const moduleMm = footprint.width * safeTransform.scaleX * barcode.moduleWidth / barcode.width;
-        if (moduleMm < CODE128_LAYOUT.minimumModuleMm) {
-          if (!row.warnings.some((warning) => warning.startsWith("Tracking barcode is too dense"))) row.warnings.push("Tracking barcode is too dense for this label; edit or use another layout.");
-        } else {
-          const target = mapContentBox({ x: boxes.barcode.x + (boxes.barcode.width - footprint.width) / 2, y: boxes.barcode.y, width: footprint.width, height: footprint.height });
-          const sx = target.width * mm / barcode.width;
-          const sy = target.height * mm / barcode.height;
-          const left = (xMm + target.x) * mm;
-          const top = pageH - (yMm + target.y) * mm;
-          for (const bar of barcode.bars) {
-            pdfPage.drawRectangle({ x: left + bar.x * sx, y: top - (bar.y + bar.height) * sy, width: bar.width * sx, height: bar.height * sy, color: rgb(0, 0, 0) });
-          }
-        }
-      }
-    }
-  }
-  const renderingBlocker = items.map(({ row }) => printBlocker(row)).find(Boolean);
-  if (renderingBlocker) throw new Error(`PDF_CONTENT_REQUIRES_REVIEW: ${renderingBlocker}`);
-  const pdfBytes = await pdf.save();
-  return new Blob(
-    [
-      pdfBytes.buffer.slice(
-        pdfBytes.byteOffset,
-        pdfBytes.byteOffset + pdfBytes.byteLength,
-      ) as ArrayBuffer,
-    ],
-    { type: "application/pdf" },
-  );
-}
-
-async function verifyBarcode(canvas: HTMLCanvasElement, expected: string) {
-  const {
-    BarcodeFormat,
-    BinaryBitmap,
-    DecodeHintType,
-    HTMLCanvasElementLuminanceSource,
-    HybridBinarizer,
-    MultiFormatReader,
-  } = await import("@zxing/library");
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("BARCODE_CANVAS_UNAVAILABLE");
-  const source = new HTMLCanvasElementLuminanceSource(canvas);
-  const reader = new MultiFormatReader();
-  reader.setHints(
-    new Map([[DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128]]]),
-  );
-  const decoded = reader
-    .decode(new BinaryBitmap(new HybridBinarizer(source)))
-    .getText();
-  if (decoded !== expected) throw new Error("BARCODE_VALUE_MISMATCH");
 }
 
 async function loadAdmin() {
@@ -3007,7 +2276,7 @@ function bind() {
         render();
         return;
       }
-      const blob = await makePdf(items);
+      const blob = await makePdf(items, startPosition);
       download(blob, `epost-labels-${batchId.slice(0, 8)}.pdf`);
       await logEvent("PDF_GENERATED", {
         labels: items.length,
@@ -3084,82 +2353,8 @@ function editOrder(index: number) {
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const previousAddress = order.address;
     const data = new FormData(form);
-    for (const [key] of fields)
-      order[key] = String(data.get(key) ?? "") as never;
-    const enteredAddress = String(data.get("address") ?? "");
-    if (enteredAddress !== previousAddress) order.sourceAddress = enteredAddress;
-    order.address = normalizeAddressText(enteredAddress);
-    const repeatedContact = safeContactRemoval(order.address, order.phone);
-    if (repeatedContact.removed) order.address = repeatedContact.address;
-    const normalizedPhone = normalizePakistaniPhone(order.phone);
-    if (normalizedPhone) order.phone = normalizedPhone;
-    order.warnings = order.warnings.filter(
-      (warning) =>
-        !warning.startsWith("Duplicate") &&
-        !warning.startsWith("Exact contact match") &&
-        !warning.startsWith("Phone cell was numeric") &&
-        !warning.startsWith("Contact number is invalid") &&
-        !warning.startsWith("Receiver name") &&
-        !warning.startsWith("Contact number") &&
-        !warning.startsWith("Delivery address") &&
-        !warning.startsWith("Tracking number") &&
-        !warning.startsWith("Sender ") &&
-        !warning.startsWith("VPL amount") &&
-        !warning.startsWith("Declared VPL amount") &&
-        !warning.startsWith("Declared VPP amount") &&
-        !warning.startsWith("Unsupported tracking prefix") &&
-        !warning.startsWith("Destination city or province") &&
-        !warning.startsWith("Text does not fit") &&
-        !warning.startsWith("Tracking barcode is too dense") &&
-        !warning.startsWith("Generated barcode"),
-    );
-    if (!order.name) order.warnings.push("Receiver name is required.");
-    if (!order.senderName.trim()) order.warnings.push("Sender name is missing.");
-    if (!order.senderAddress.trim()) order.warnings.push("Sender address is missing.");
-    if (!order.phone) order.warnings.push("Contact number is missing.");
-    else if (!normalizedPhone) order.warnings.push("Contact number is invalid; enter a Pakistani mobile number with 11 digits.");
-    if (repeatedContact.removed)
-      order.warnings.push("Exact contact match removed from displayed address; original source is retained in the editor.");
-    if (!order.address) order.warnings.push("Delivery address is required.");
-    if (!order.tracking)
-      order.warnings.push(
-        "Tracking number is missing; barcode cannot be generated.",
-      );
-    else {
-      const display = trackingLabelDisplay(order.tracking, order.cod);
-      if (display.error) order.warnings.push(display.error);
-    }
-    if (!order.city || !order.province) order.warnings.push("Destination city or province is missing; confirm before printing.");
-    if (repeatedContact.removed)
-      order.warnings.push(
-        "Exact contact match removed from displayed address; original source is available in the editor.",
-      );
-    for (const row of rows)
-      row.warnings = row.warnings.filter(
-        (warning) => !warning.startsWith("Duplicate"),
-      );
-    const duplicates = (
-      field: "phone" | "tracking",
-      normalize: (value: string) => string,
-    ) => {
-      const groups = new Map<string, Order[]>();
-      rows.forEach((item) => {
-        const normalized = normalize(item[field]);
-        if (normalized)
-          groups.set(normalized, [...(groups.get(normalized) ?? []), item]);
-      });
-      for (const group of groups.values())
-        if (group.length > 1)
-          group.forEach((item) =>
-            item.warnings.push(
-              `Duplicate ${field === "phone" ? "contact number" : "tracking number"}.`,
-            ),
-          );
-    };
-    duplicates("phone", (value) => value.replace(/\D/g, ""));
-    duplicates("tracking", normalizeTrackingReference);
+    reviseOrder(rows, index, Object.fromEntries(fields.map(([key]) => [key, String(data.get(key) ?? "")])));
     form.remove();
     render();
   });

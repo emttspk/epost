@@ -26,11 +26,17 @@
       <div class="ws-account-menu" hidden><p id="wsEmail"></p><a href="/workspace/settings/">Account settings</a><a href="/admin/" id="wsAdmin" hidden>Administration</a><a href="/">ePost.pk home</a><button type="button" id="wsSignout">Sign out</button></div></div>
   </header>
   <main id="ws-main" class="ws-main">
-<div class="page wide" style="padding:0"><p><span class="badge soon">Coming soon</span></p><div class="ws-empty" id="moGated"><b>Money Orders are not open yet.</b><br>Preparation opens in this workspace only after the printed-form layout and the form-use requirements have been checked. Nothing is printed or sent from here until then.</div>
-<h2>Money order reconciliation</h2><p>Payments you expect from value-payable shipments (VPL/VPP) are followed in <a href="/workspace/payments/" style="text-decoration:underline">Payments</a>. ePost.pk does not issue money orders or move money.</p></div>
+<div id="batchBar" class="ws-batchbar"><span class="ws-note" role="status">Opening your batch…</span></div>
+<div id="moWork" hidden>
+<div class="ws-metrics ws-small"><article class="ws-metric ws-t-green"><div><span>Ready</span><strong id="moEligible">0</strong></div></article><article class="ws-metric ws-t-gold"><div><span>Total amount</span><strong id="moAmount">0</strong></div></article><article class="ws-metric ws-t-red"><div><span>Need correction</span><strong id="moFix">0</strong></div></article><article class="ws-metric ws-t-blue"><div><span>Not value-payable</span><strong id="moOther">0</strong></div></article></div>
+<section class="ws-panel ws-controls" aria-label="Sender"><div id="senderBox" class="ws-sender"></div></section>
+<p class="ws-empty" id="moNone" hidden>This batch has no value-payable articles (VPL or VPP).</p>
+<section class="ws-panel" id="moRecords"></section>
+<section class="ws-panel" id="moOutput" hidden></section></div>
+<div class="ws-empty" id="moGated"><b>Preview and printing: coming soon.</b><br>They open after the printed form and its use have been confirmed. Until then this page checks your records and amounts only.</div>
   </main>
 </div>
 <script type="module" src="/site/workspace.js"></script>
-
+<script type="module" src="/src/workspace/money-orders.ts"></script>
 </body>
 </html>

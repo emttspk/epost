@@ -66,17 +66,21 @@ async function journey(name, viewport, email) {
   for (const id of ["mRecv", "mPend"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "Rs. 0");
   assert.deepEqual(await page.locator(".ws-services a").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
   assert.match(await page.locator('.ws-services a[data-service="money-orders"]').innerText(), /Opens after validation/);
+  await page.locator("#batchFile").setInputFiles("public/samples/epost-sample.csv"); await page.locator("#importStatus", { hasText: "4 records imported" }).waitFor(); // calibration sheets live in Labels (EPOST-006C)
+  await page.goto("/workspace/labels/"); await page.locator("#labelsWork summary", { hasText: "More options" }).click();
   for (const id of ["A4", "CUSTOM"]) {
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator(`[data-calibration="${id}"]`).click()]);
     const bytes = readFileSync(await download.path());
     assert.equal(bytes.subarray(0, 5).toString(), "%PDF-", `calibration ${id} is a PDF`);
   }
+  await page.goto("/workspace/"); await page.locator("#batchPanel").waitFor(); page.once("dialog", (d) => d.accept()); await page.locator("#deleteBatch").click(); await page.locator("#importStatus", { hasText: "Batch deleted" }).waitFor();
   await audit(page, `${name} dashboard empty`); await noOverflow(page, `${name} dashboard`);
   await page.screenshot({ path: `${evidence}/${name}-dashboard-empty.png`, fullPage: true });
   ok(`${name}-U3 dashboard: four services in order, honest zero states, Money Orders gated`);
   // add shipments in Tracking (synced into the account)
   await page.goto("/tracking/"); await page.waitForURL("**/workspace/tracking/"); // a signed-in customer goes straight to the module
   const old = new Date(Date.now() + 5 * 36e5 - 25 * 864e5).toISOString().slice(0, 10); // Pakistan date, as the app counts (site/ship-core.js todayPK)
+  await page.locator("details:has(#trackForm) > summary").click();
   await page.locator('input[name="article"]').fill("TEST-ART-1"); await page.locator('input[name="booked"]').fill(old); await page.locator('input[name="amount"]').fill("3200");
   await page.locator("#trackForm button[type=submit]").click();
   await page.locator("#trackRows tr", { hasText: "TEST-ART-1" }).waitFor();
@@ -101,13 +105,13 @@ async function journey(name, viewport, email) {
   ok(`${name}-U5 business profile edits persist`);
   // label workspace sync: save a sender profile locally (what the workspace does), reload from a second browser context
   await page.goto("/app/");
-  await page.waitForSelector(".topbar");
+  await page.waitForSelector("#noBatch");
   await page.evaluate(() => localStorage.setItem("epost-sender-profiles-v1", JSON.stringify({ activeId: "p1", profiles: [{ id: "p1", title: "Shop", businessName: "Sync Test", senderName: "S", address: "1 Road", city: "Lahore", district: "", province: "", postalCode: "", telephone: "", email: "", custom: [] }] })));
   await page.waitForTimeout(1800);
   const ctx2 = await browser.newContext({ viewport, baseURL: w.base });
   const p2 = await ctx2.newPage();
   await p2.goto("/login/"); await p2.locator('[name="email"]').fill(email); await p2.locator('[name="password"]').fill(PW); await p2.locator("button[type=submit]").click(); await p2.waitForURL("**/workspace/");
-  await p2.goto("/app/"); await p2.waitForSelector(".topbar");
+  await p2.goto("/app/"); await p2.waitForSelector("#noBatch");
   const synced = await p2.evaluate(() => JSON.parse(localStorage.getItem("epost-sender-profiles-v1") ?? "null"));
   assert.equal(synced?.profiles?.[0]?.businessName, "Sync Test");
   ok(`${name}-U6 saved sender profile follows the account to another device`);
@@ -129,14 +133,14 @@ try {
   // cross-account on the SAME browser: a different customer signing in must not receive the previous customer's local copy
   const p = a.page;
   await p.goto("/login/"); await p.locator('[name="email"]').fill("desk@example.com"); await p.locator('[name="password"]').fill(PW); await p.locator("button[type=submit]").click(); await p.waitForURL("**/workspace/");
-  await p.goto("/app/"); await p.waitForSelector(".topbar");
+  await p.goto("/app/"); await p.waitForSelector("#noBatch");
   assert.ok(await p.evaluate(() => localStorage.getItem("epost-sender-profiles-v1")), "desk user's profile restored");
   await p.context().clearCookies(); // session expires without a sign-out; local data from desk user remains in the browser
   const other = new Client(w.base);
   await other.req("/api/auth/register", { method: "POST", body: { email: "other@example.com", password: PW, type: "individual", name: "Other", terms: true } });
   await other.req("/api/auth/verify", { method: "POST", body: { token: /token=([\w-]+)/.exec((await mailClient.req("/api/_test/outbox?to=other@example.com")).data.messages[0].body)[1] } });
   await p.goto("/login/"); await p.locator('[name="email"]').fill("other@example.com"); await p.locator('[name="password"]').fill(PW); await p.locator("button[type=submit]").click(); await p.waitForURL("**/workspace/");
-  await p.goto("/app/"); await p.waitForSelector(".topbar");
+  await p.goto("/app/"); await p.waitForSelector("#noBatch");
   assert.equal(await p.evaluate(() => localStorage.getItem("epost-sender-profiles-v1")), null, "previous customer's profile must not leak");
   assert.equal(await p.evaluate(() => localStorage.getItem("epost-shipment-notebook-v1")), null);
   ok("U8 another customer on the same browser never receives the previous customer's local data");

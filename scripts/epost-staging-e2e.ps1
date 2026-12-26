@@ -30,6 +30,8 @@ try {
     if ($Suites -eq 'all') { & node tests/account-api.mjs; $code = $LASTEXITCODE }
     if ($code -eq 0 -and $Suites -eq 'all') { & node tests/tracking-api.mjs; $code = $LASTEXITCODE }
     if ($code -eq 0) { & node tests/workspace-ui.mjs; $code = $LASTEXITCODE }   # EPOST-006A unified workspace (desktop + mobile, screenshots)
+    if ($code -eq 0) { & node tests/batches-api.mjs; $code = $LASTEXITCODE }    # EPOST-006C shared batch API
+    if ($code -eq 0) { & node tests/workspace-flow.mjs; $code = $LASTEXITCODE } # EPOST-006C one upload, four services
 } finally {
     Write-Host '[STEP] staging -> normal mode'
     $env:TARGET_URL = $null; $env:STAGING_KEY = $null

@@ -5,7 +5,7 @@ import { chromeExecutable } from "./lib/chrome.mjs";
 import { Client, startWorker } from "./lib/local-worker.mjs";
 import { evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const PORT = 8797;
@@ -87,7 +87,7 @@ try {
       assert.equal(await page.locator('.ws-nav a[aria-current="page"]').getAttribute("data-ws"), SIDEBAR[i]);
       await page.waitForFunction(() => document.querySelector(".ws-name")?.textContent !== "Account");
       assert.equal(await page.locator("#wsAdmin").isHidden(), true, "admin link hidden for customers");
-      if (SIDEBAR[i] === "labels") await page.locator(".ws-main #app .topbar").waitFor();
+      if (["labels", "money-orders", "tracking"].includes(SIDEBAR[i])) await page.locator("#noBatch").waitFor();
       if (SIDEBAR[i] === "shipments" || SIDEBAR[i] === "payments") await page.waitForFunction(() => (document.querySelector('[data-pager="info"]')?.textContent ?? "").length > 0);
       await audit(page, `${name} ${p}`); await noOverflow(page, `${name} ${p}`);
       await page.screenshot({ path: `${evidence}/${name}-${SIDEBAR[i]}.png`, fullPage: true });
@@ -97,16 +97,16 @@ try {
     await page.goto("/workspace/payments/"); await page.locator("#payRowsEmpty").waitFor({ state: "visible" });
     ok(`${name}-W03 all 8 modules share one shell: sidebar Dashboard, Labels, Money Orders, Tracking, Complaints, Shipments, Payments, Settings; one active item; accessible; no overflow`);
 
-    // W04 unified Labels and Money Orders interface (existing engine inside the shell; Money Orders gated)
-    await page.goto("/workspace/labels/"); await page.locator(".ws-main #app .topbar.module-steps").waitFor();
+    // W04 native modules: no embedded application, no second upload, Money Orders gated (the full flow is tests/workspace-flow.mjs)
+    await page.goto("/workspace/labels/"); await page.locator("#noBatch").waitFor();
     assert.equal(await page.locator(".ws-side .ws-brand img.brand-logo").count(), 1);
-    assert.doesNotMatch(await page.locator("body").innerText(), /← ePost\.pk home|INDEPENDENT TOOL|Local-only mode|Garden Shop|Free Seeds/i);
-    assert.ok((await page.locator('#app [data-view="upload"]').count()) >= 1, "engine steps present");
-    { const note = await page.locator("#app .note-card").innerText(); assert.match(note, /sender profiles and saved column mappings are stored in your ePost\.pk account/); assert.doesNotMatch(note, /this device only|this browser only/i); } // EPOST-006B: signed-in wording matches the account sync
-    await page.goto("/workspace/money-orders/");
-    assert.equal(await page.locator("#moGated").isVisible(), true);
+    assert.equal(await page.locator("#app, .topbar, .module-steps, input[type=file]").count(), 0, "no legacy application inside Labels");
+    assert.doesNotMatch(await page.locator("body").innerText(), /← ePost\.pk home|INDEPENDENT TOOL|Local-only mode|Garden Shop|Free Seeds|Review every parcel|Map your columns/i);
+    assert.equal(await page.locator("#noBatch a").getAttribute("href"), "/workspace/");
+    await page.goto("/workspace/money-orders/"); await page.locator("#noBatch").waitFor();
+    assert.equal(await page.locator("#moPrint, #moPdf").count(), 0); assert.doesNotMatch(await page.locator("body").innerText(), /MO[\s-]?51/i);
     assert.match(await page.locator('.ws-nav a[data-ws="money-orders"]').innerText(), /Soon/);
-    ok(`${name}-W04 Labels runs the existing engine inside the workspace shell without legacy chrome; Money Orders shares the shell and stays gated`);
+    ok(`${name}-W04 Labels and Money Orders are native modules that start from the dashboard import; no legacy application; Money Orders stays gated`);
 
     // W05 summary e-mails are off: no button, endpoint gone, nothing sent
     await page.goto("/workspace/tracking/"); await page.locator("#trackEmpty").waitFor();
@@ -164,11 +164,13 @@ try {
     await ctx.close();
   }
 
-  // W10 the label engine is one engine: /app/ (browser/PDF suite entry) and /workspace/labels/ load the same built bundles
+  // W10 one printing engine, no legacy application in the build
   const scripts = (file) => [...readFileSync(file, "utf8").matchAll(/src="(\/assets\/[^"]+)"/gu)].map((m) => m[1]).sort();
-  assert.deepEqual(scripts("dist/workspace/labels/index.html"), scripts("dist/app/index.html"));
-  assert.ok(scripts("dist/workspace/labels/index.html").some((s) => /\/assets\/boot-/.test(s)));
-  ok("W10 printing parity: the workspace Labels page and the audited /app/ entry load byte-identical engine bundles");
+  assert.ok(scripts("dist/workspace/labels/index.html").some((s) => /\/assets\/workspace-labels-/.test(s)));
+  assert.equal(existsSync("dist/app/index.html"), false, "the development harness is not deployed");
+  const assets = readdirSync("dist/assets"); assert.equal(assets.filter((f) => /^label-output-.*\.js$/u.test(f)).length, 1); assert.ok(!assets.some((f) => /^(boot|main|mo-output)-/u.test(f)));
+  if (process.env.VITE_ENABLE_MONEY_ORDERS !== "true") assert.ok(!assets.some((f) => f.endsWith(".js") && /moLayoutEditor|formHtml|POSTAL MONEY ORDER/iu.test(readFileSync(`dist/assets/${f}`, "utf8"))), "a gated build ships no money order form");
+  ok("W10 one printing engine in the build; the earlier label application and the gated form are not deployed");
 
   console.log(`WORKSPACE UI: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } catch (error) { console.error(error); console.error(w.log().slice(-800)); process.exitCode = 1; }

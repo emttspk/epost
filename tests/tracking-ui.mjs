@@ -59,28 +59,8 @@ csvLines.push(`9998,,${dmy(1)},No Article,Lahore,RGL,,bad`); csvLines.push(`9997
 const csvFile = join(tmp, "bulk.csv"); writeFileSync(csvFile, csvLines.join("\r\n"));
 const statusFile = join(tmp, "status.csv"); writeFileSync(statusFile, `Article Number,Delivery Status,Checked\r\n00000001001,Delivered,${dmy(1)}\r\n00000001002,Returned,\r\nNOT-IN-MY-RECORDS,Delivered,\r\n00000001003,mystery,\r\n`);
 
-async function run(label, viewport) {
-  const email = `${label}-${RUN}@example.com`; await account(email, `${label} Traders`);
-  const ctx = await browser.newContext({ viewport, baseURL: w.base, acceptDownloads: true });
-  const page = await ctx.newPage();
-  const errors = []; page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (m.type() === "error" && !/status of 409/.test(m.text())) errors.push(m.text()); }); page.on("response", (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
-  await signIn(page, email);
-  await page.goto("/tracking/");
-  await page.locator("#trackEmpty").waitFor(); await audit(page, `${label} tracking empty`); await noOverflow(page, `${label} tracking`);
-  ok(`${label}-V1 tracking page (signed in, empty): accessible, no overflow`);
-
-  // single entry with leading zeros + official link
-  await page.locator('input[name="article"]').fill("000123456"); await page.locator('input[name="booked"]').fill(day(30)); await page.locator('input[name="amount"]').fill("900");
-  await page.locator('input[name="recipient"]').fill("Test Receiver");
-  await page.locator("#trackForm button[type=submit]").click();
-  const one = page.locator("#trackRows tr", { hasText: "000123456" }); await one.waitFor();
-  assert.equal(await one.locator("a", { hasText: "Official tracking" }).getAttribute("href"), "https://ep.gov.pk/emtts/EPTrack_Live.aspx?ArticleIDz=000123456");
-  assert.match(await one.innerText(), /30 days · Urgent|31 days · Critical|30 days/); assert.match(await one.innerText(), /Pending verification/);
-  ok(`${label}-V2 single entry keeps leading zeros, shows aging level, pending verification and the official link`);
-  await page.locator('input[name="article"]').fill("000123456"); await page.locator('input[name="booked"]').fill(day(30)); await page.locator("#trackForm button[type=submit]").click();
-  await page.locator("#trackMsg.err").waitFor(); assert.match(await page.locator("#trackMsg").innerText(), /already recorded/);
-
-  // bulk import
+async function publicImport(label, viewport) {
+  const ctx = await browser.newContext({ viewport, baseURL: w.base }), page = await ctx.newPage(); await page.goto("/tracking/");
   await page.locator("#importBox summary").click();
   await page.locator("#importFile").setInputFiles(csvFile);
   await page.locator("#mapGrid").waitFor();
@@ -95,8 +75,8 @@ async function run(label, viewport) {
   await page.locator("#importGo").click();
   await page.locator("#importPreview", { hasText: "Imported" }).waitFor({ timeout: 60000 });
   assert.match(await page.locator("#importPreview").innerText(), /Imported 1201 new/);
-  await page.locator("#tTotal b", { hasText: "1202" }).waitFor();
-  ok(`${label}-V3 bulk CSV import: column mapping suggested, preview with problems, reforwarded dispatch added separately, 1,201 imported`);
+  await page.locator("#tTotal b", { hasText: "1201" }).waitFor();
+  ok(`${label}-V3a public Tracking page, file kept in the browser: bulk CSV import: column mapping suggested, preview with problems, reforwarded dispatch added separately, 1,201 imported`);
   if (label === "desktop") {
     await page.locator("#importFile").setInputFiles(xlsxText); await page.locator("#importPreview", { hasText: "2 valid row" }).waitFor();
     assert.doesNotMatch(await page.locator("#importPreview").innerText(), /leading zeros may already be lost/);
@@ -106,8 +86,43 @@ async function run(label, viewport) {
     await page.locator("#importCancel").click();
     await page.locator("#filters [name=q]").fill("0077001"); await page.locator("#trackRows tr", { hasText: "0077001" }).waitFor(); assert.match(await page.locator("#trackRows").innerText(), /XL Receiver 1/); await page.locator("#filters [name=q]").fill("");
     ok("desktop-V3b Excel (.xlsx) import: text articles keep their leading zeros, numeric article cells are warned about");
-    await page.locator("#tTotal b", { hasText: "1204" }).waitFor();
+    await page.locator("#tTotal b", { hasText: "1203" }).waitFor();
   }
+  await ctx.close();
+}
+async function run(label, viewport) {
+  const email = `${label}-${RUN}@example.com`; await account(email, `${label} Traders`);
+  const ctx = await browser.newContext({ viewport, baseURL: w.base, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = []; page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (m.type() === "error" && !/status of 409/.test(m.text())) errors.push(m.text()); }); page.on("response", (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
+  await signIn(page, email);
+  await page.goto("/tracking/");
+  await page.locator("#trackEmpty").waitFor(); await audit(page, `${label} tracking empty`); await noOverflow(page, `${label} tracking`);
+  ok(`${label}-V1 tracking page (signed in, empty): accessible, no overflow`);
+
+  // single entry with leading zeros + official link
+  await page.locator("details:has(#trackForm) > summary").click();
+  await page.locator('input[name="article"]').fill("000123456"); await page.locator('input[name="booked"]').fill(day(30)); await page.locator('input[name="amount"]').fill("900");
+  await page.locator('input[name="recipient"]').fill("Test Receiver");
+  await page.locator("#trackForm button[type=submit]").click();
+  const one = page.locator("#trackRows tr", { hasText: "000123456" }); await one.waitFor();
+  assert.equal(await one.locator("a", { hasText: "Official tracking" }).getAttribute("href"), "https://ep.gov.pk/emtts/EPTrack_Live.aspx?ArticleIDz=000123456");
+  assert.match(await one.innerText(), /30 days · Urgent|31 days · Critical|30 days/); assert.match(await one.innerText(), /Pending verification/);
+  ok(`${label}-V2 single entry keeps leading zeros, shows aging level, pending verification and the official link`);
+  await page.locator('input[name="article"]').fill("000123456"); await page.locator('input[name="booked"]').fill(day(30)); await page.locator("#trackForm button[type=submit]").click();
+  await page.locator("#trackMsg.err").waitFor(); assert.match(await page.locator("#trackMsg").innerText(), /already recorded/);
+
+  // bulk: the file is imported once on the dashboard; Tracking confirms the dispatch with the dates of the file
+  await page.goto("/workspace/"); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles(csvFile);
+  await page.locator("#importStatus.ok", { hasText: "1,203 records imported" }).waitFor();
+  assert.equal(await page.locator('[data-match="tracking"]').inputValue(), "Tracking No"); assert.equal(await page.locator('[name="dispatchColumn"]').inputValue(), "Dispatch Date");
+  assert.equal(await page.locator('[data-match="cod"]').inputValue(), "COD Amount"); assert.equal(await page.locator('[data-match="city"]').inputValue(), "Delivery City"); assert.equal(await page.locator('[data-match="name"]').inputValue(), "Receiver Name");
+  await page.goto("/workspace/tracking/"); await page.locator("#dispatchGo", { hasText: "Confirm dispatch of 1,201 articles" }).waitFor(); assert.equal(await page.locator("#dispatchFromFile").isChecked(), true);
+  await page.locator("#dispatchSure").check(); await page.screenshot({ path: `${evidence}/${label}-dispatch.png`, fullPage: true }); await page.locator("#dispatchGo").click();
+  await page.locator("#dispatchStatus", { hasText: "1,200 recorded as dispatched" }).waitFor({ timeout: 60000 }); await page.locator("#dispatchAgainNote", { hasText: "already recorded with another dispatch date" }).waitFor();
+  await page.locator("#dispatchAgainGo").click(); await page.locator("#dispatchStatus", { hasText: "1 recorded as re-forwarded" }).waitFor();
+  await page.locator("#filterBatch").selectOption(""); await page.locator("#tTotal b", { hasText: "1202" }).waitFor();
+  ok(`${label}-V3 one dashboard import, dispatch confirmed with the file's own dates: 1,200 shipments, the repeated article is asked for and added as its own dispatch, 2 bad rows left out`);
   await until(async () => (await page.locator("#trackRows tr").count()) === 50, "paged at 50 rows");
   await page.locator("#filters [name=q]").fill("00000001000"); await page.locator("#trackRows tr", { hasText: "dispatch 2" }).waitFor();
   assert.equal(await page.locator("#trackRows tr").count(), 2); assert.match(await page.locator("#trackRows").innerText(), /Re-forwarded · dispatch 2/);
@@ -138,7 +153,7 @@ async function run(label, viewport) {
   // complaint from selected delayed shipments
   await page.locator("#filters [name=band]").selectOption("4"); await until(async () => { const c = await page.locator("#trackRows tr td:nth-child(4)").allInnerTexts(); return c.length > 0 && c.every((x) => /Critical/.test(x)); }, "Critical-only rows");
   await page.locator("#trackRows tr input[type=checkbox]").nth(0).check(); await page.locator("#trackRows tr input[type=checkbox]").nth(1).check();
-  await page.locator("#makeComplaint", { hasText: "2 selected" }).click();
+  await page.locator("#makeComplaint", { hasText: "for 2 pending deliveries" }).click();
   await page.waitForURL(/\/complaints\/#/); await page.locator("#cmpList .card").first().waitFor();
   assert.match(await page.locator("#cmpList .card").first().innerText(), /2 article\(s\)/); assert.match(await page.locator("#cmpList textarea").first().inputValue(), /1\. Article /);
   await audit(page, `${label} complaints draft`); await noOverflow(page, `${label} complaints`);
@@ -162,8 +177,8 @@ async function run(label, viewport) {
   await ctx.close();
 }
 try {
-  await run("desktop", { width: 1280, height: 900 });
-  await run("mobile", { width: 390, height: 844 });
+  await Promise.all([run("desktop", { width: 1280, height: 900 }), publicImport("desktop", { width: 1280, height: 900 })]);
+  await Promise.all([run("mobile", { width: 390, height: 844 }), publicImport("mobile", { width: 390, height: 844 })]);
   // admin console
   await account("admin@example.com", "Site Admin");
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL: w.base }); const page = await ctx.newPage();

@@ -4,6 +4,9 @@ const OWNER = "epost-sync-owner";
 export const KEYS = {
   profiles: "epost-sender-profiles-v1", templates: "epost-label-templates-v1", lastMapping: "epost-label-mapping-v2", shipments: "epost-shipment-notebook-v1",
 };
+/** Names changed in this browser whose account copy is not confirmed yet. Survives a page change, so a quick switch between modules never loses the change. */
+const PENDING = "epost-sync-pending";
+const pending = () => { try { return new Set(JSON.parse(localStorage.getItem(PENDING) ?? "[]")); } catch { return new Set(); } };
 const EMPTY_ON_REMOVE = new Set(["shipments"]);
 let signedIn = false;
 
@@ -14,7 +17,7 @@ async function call(path, method = "GET", body) {
 }
 const hasContent = (value) => Array.isArray(value) ? value.length > 0 : value && typeof value === "object" ? ("profiles" in value ? value.profiles.length > 0 : Object.keys(value).length > 0) : false;
 
-export function clearLocalAccountData() { for (const key of Object.values(KEYS)) localStorage.removeItem(key); localStorage.removeItem(OWNER); }
+export function clearLocalAccountData() { for (const key of Object.values(KEYS)) localStorage.removeItem(key); localStorage.removeItem(OWNER); localStorage.removeItem(PENDING); }
 
 /** Signs the browser copy to the account: hydrate from the account, adopt guest data into an empty account, then mirror later changes. */
 export async function startSync(names) {
@@ -24,9 +27,13 @@ export async function startSync(names) {
   signedIn = true;
   // Data left in this browser by a DIFFERENT customer must never reach this account.
   const owner = localStorage.getItem(OWNER);
-  if (owner && owner !== user.id) for (const key of Object.values(KEYS)) localStorage.removeItem(key);
+  if (owner && owner !== user.id) { for (const key of Object.values(KEYS)) localStorage.removeItem(key); localStorage.removeItem(PENDING); }
+  const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
+  const mark = (name, waiting) => { const list = pending(); if (waiting) list.add(name); else list.delete(name); set.call(localStorage, PENDING, JSON.stringify([...list])); };
+  const unsent = owner === user.id ? pending() : new Set();
   for (const name of names) {
     try {
+      if (unsent.has(name) && localStorage.getItem(KEYS[name])) { await call(`data/${name}`, "PUT", { value: JSON.parse(localStorage.getItem(KEYS[name])) }); mark(name, false); continue; }
       const remote = (await call(`data/${name}`)).value;
       if (hasContent(remote)) localStorage.setItem(KEYS[name], JSON.stringify(remote));
       else {
@@ -36,10 +43,9 @@ export async function startSync(names) {
     } catch { /* keep the local copy; the next change retries */ }
   }
   localStorage.setItem(OWNER, user.id);
-  const timers = new Map();
-  const push = (name, value) => { clearTimeout(timers.get(name)); timers.set(name, setTimeout(() => call(`data/${name}`, "PUT", { value }).catch(() => {}), 700)); };
+  const timers = new Map(), latest = new Map();
+  const push = (name, value) => { clearTimeout(timers.get(name)); mark(name, true); const turn = {}; latest.set(name, turn); timers.set(name, setTimeout(() => call(`data/${name}`, "PUT", { value }).then(() => { if (latest.get(name) === turn) mark(name, false); }).catch(() => {}), 700)); };
   const byKey = new Map(names.map((name) => [KEYS[name], name]));
-  const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
   Storage.prototype.setItem = function (key, value) { set.call(this, key, value); if (this === localStorage && byKey.has(key)) { try { push(byKey.get(key), JSON.parse(value)); } catch { /* ignore malformed */ } } };
   Storage.prototype.removeItem = function (key) { remove.call(this, key); if (this === localStorage && byKey.has(key) && EMPTY_ON_REMOVE.has(byKey.get(key))) push(byKey.get(key), []); };
   return user;

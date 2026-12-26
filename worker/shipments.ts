@@ -8,7 +8,7 @@ const now = () => Math.floor(Date.now() / 1000);
 export const MAX_COMPLAINTS = 2000;
 export type Rec = ShipRecord & { id: string; dispatchNo: number; createdAt: number; updatedAt: number };
 type Row = Record<string, SqlStorageValue>;
-const toRec = (r: Row): Rec => ({ id: String(r.id), article: String(r.article), dispatchNo: Number(r.dno), booked: String(r.booked), recipient: String(r.recipient), destination: String(r.destination), service: String(r.service), amount: r.amount === null ? null : Number(r.amount), payment: String(r.payment), notes: String(r.notes), status: String(r.status), statusSource: String(r.ssource), statusAt: r.sat === null ? null : String(r.sat), createdAt: Number(r.created), updatedAt: Number(r.updated) });
+const toRec = (r: Row): Rec => ({ id: String(r.id), article: String(r.article), dispatchNo: Number(r.dno), booked: String(r.booked), recipient: String(r.recipient), destination: String(r.destination), service: String(r.service), amount: r.amount === null ? null : Number(r.amount), payment: String(r.payment), notes: String(r.notes), status: String(r.status), statusSource: String(r.ssource), statusAt: r.sat === null ? null : String(r.sat), batch: String(r.batch ?? ""), createdAt: Number(r.created), updatedAt: Number(r.updated) });
 const newId = () => crypto.randomUUID();
 export type Fail = { ok: false; error: string; code?: string; duplicate?: Rec; reforward?: Rec[] };
 
@@ -20,6 +20,9 @@ export class ShipStore {
       CREATE INDEX IF NOT EXISTS shipments_akey ON shipments(akey);
       CREATE TABLE IF NOT EXISTS complaints(id TEXT PRIMARY KEY, status TEXT NOT NULL, json TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS shipment_meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);`);
+    // EPOST-006C: which import batch a confirmed dispatch came from ('' = recorded on its own). Added in place; existing rows are untouched.
+    if (!sql.exec("SELECT name FROM pragma_table_info('shipments') WHERE name='batch'").toArray().length) sql.exec("ALTER TABLE shipments ADD COLUMN batch TEXT NOT NULL DEFAULT ''");
+    sql.exec("CREATE INDEX IF NOT EXISTS shipments_batch ON shipments(batch) WHERE batch<>''");
   }
   all(): Rec[] { return this.sql.exec("SELECT * FROM shipments").toArray().map(toRec); }
   count(): number { return Number(this.sql.exec("SELECT COUNT(*) n FROM shipments").one().n); }
@@ -27,8 +30,8 @@ export class ShipStore {
   private byKey(key: string): Rec[] { return this.sql.exec("SELECT * FROM shipments WHERE akey=? ORDER BY dno", key).toArray().map(toRec); }
   private insert(rec: ShipRecord, origin: string, id = newId()): Rec {
     const t = now(), status = rec.status, src = status === "unverified" ? "manual" : core.statusSource(rec.statusSource), at = status === "unverified" ? null : (rec.statusAt ?? null);
-    this.sql.exec("INSERT INTO shipments(id,article,akey,dno,booked,recipient,destination,service,amount,payment,notes,status,ssource,sat,origin,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      id, rec.article, core.articleKey(rec.article), rec.dispatchNo ?? 1, rec.booked, rec.recipient, rec.destination, rec.service, rec.amount, rec.payment, rec.notes, status, src, at, origin, t, t);
+    this.sql.exec("INSERT INTO shipments(id,article,akey,dno,booked,recipient,destination,service,amount,payment,notes,status,ssource,sat,origin,batch,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      id, rec.article, core.articleKey(rec.article), rec.dispatchNo ?? 1, rec.booked, rec.recipient, rec.destination, rec.service, rec.amount, rec.payment, rec.notes, status, src, at, origin, rec.batch ?? "", t, t);
     return this.byId(id)!;
   }
 
@@ -60,8 +63,8 @@ export class ShipStore {
   list(query: Record<string, unknown>, today: string, bands: number[]) {
     const all = this.all();
     const rows = core.sortRecords(core.filterRecords(all, query, today, bands), String(query.sort ?? "booked"), String(query.dir ?? "desc") === "asc" ? "asc" : "desc");
-    const size = Math.min(200, Math.max(1, Number(query.size) || 50)), page = Math.max(1, Number(query.page) || 1);
-    return { total: rows.length, page, size, rows: rows.slice((page - 1) * size, page * size).map((r) => this.view(r, today, bands)), summary: core.summarize(all, today, bands) };
+    const size = Math.min(200, Math.max(1, Number(query.size) || 50)), page = Math.max(1, Number(query.page) || 1), active = this.activeIds();
+    return { total: rows.length, page, size, rows: rows.slice((page - 1) * size, page * size).map((r) => ({ ...this.view(r, today, bands), block: core.complaintBlock(r, active, today) })), summary: core.summarize(all, today, bands) };
   }
   view(r: ShipRecord, today: string, bands: number[]) { const a = core.aging(r, today, bands); return { ...r, age: a.age, band: a.band, bandName: a.name, alert: a.alert, officialUrl: core.officialTrackUrl(r.article) }; }
   exportRows(query: Record<string, unknown>, today: string, bands: number[]) { return core.shipmentRows(core.sortRecords(core.filterRecords(this.all(), query, today, bands), "booked", "desc"), today, bands); }
@@ -78,18 +81,20 @@ export class ShipStore {
     return { ok: true, record: this.insert(stamped, "api") };
   }
   /** Bulk import of rows the browser already parsed. Every row is validated again here; `dryRun` reports without writing. */
-  import(rows: unknown[], today: string, opts: { onDuplicate: string; onReforward: string; dryRun: boolean }) {
+  import(rows: unknown[], today: string, opts: { onDuplicate: string; onReforward: string; dryRun: boolean; batch?: string }) {
     const valid: ShipRecord[] = [], errors: { index: number; message: string }[] = [];
     rows.forEach((raw, index) => { const p = core.normalizeInput(raw, { today }); if (p.ok) valid.push(p.record); else errors.push({ index, message: p.errors.join(" ") }); });
     const keys = new Set(valid.map((v) => core.articleKey(v.article)));
     const existing: Rec[] = []; for (const k of keys) existing.push(...this.byKey(k));
     const plan = core.planImport(existing, valid, { onDuplicate: opts.onDuplicate === "update" ? "update" : "skip", onReforward: opts.onReforward === "add" ? "add" : "skip" });
     const room = core.MAX_SHIPMENTS - this.count();
-    const result = { added: 0, updated: 0, duplicates: plan.duplicates.length, reforwards: plan.reforwards.length, skipped: plan.skipped, invalid: errors.length, errors: errors.slice(0, 50), duplicateExamples: plan.duplicates.slice(0, 20), reforwardExamples: plan.reforwards.slice(0, 20), limitReached: false };
+    const result = { added: 0, updated: 0, duplicates: plan.duplicates.length, reforwards: plan.reforwards.length, skipped: plan.skipped, invalid: errors.length, errors: errors.slice(0, 50), duplicateExamples: plan.duplicates.slice(0, 20), reforwardExamples: plan.reforwards.slice(0, 20), reforwardArticles: plan.reforwards.map((r) => r.article), limitReached: false };
     const toAdd = plan.add.slice(0, Math.max(0, room)); result.limitReached = toAdd.length < plan.add.length;
     if (opts.dryRun) { result.added = toAdd.length; result.updated = plan.update.length; return result; }
     const stamp = new Date().toISOString();
-    for (const rec of toAdd) { this.insert({ ...rec, statusSource: "customer_import", statusAt: rec.status === "unverified" ? null : stamp }, "api"); result.added++; }
+    // Articles already recorded with the same date are linked to the batch, never copied, so confirming a batch twice creates nothing new.
+    if (opts.batch) for (const d of plan.duplicates) if (d.existingId) this.sql.exec("UPDATE shipments SET batch=? WHERE id=? AND batch=''", opts.batch, d.existingId);
+    for (const rec of toAdd) { this.insert({ ...rec, batch: opts.batch ?? "", statusSource: "customer_import", statusAt: rec.status === "unverified" ? null : stamp }, "api"); result.added++; }
     for (const u of plan.update) { this.sql.exec("UPDATE shipments SET recipient=?, destination=?, service=?, amount=?, payment=?, notes=?, updated=? WHERE id=?", u.record.recipient, u.record.destination, u.record.service, u.record.amount, u.record.payment, u.record.notes, now(), u.id); result.updated++; }
     return result;
   }
@@ -134,7 +139,24 @@ export class ShipStore {
   }
   remove(id: string): boolean { const had = this.byId(id); if (!had) return false; this.sql.exec("DELETE FROM shipments WHERE id=?", id); return true; }
 
+  /** Compact state of the confirmed dispatches of one batch: [article key, dispatch date, status]. */
+  batchState(batch: string): [string, string, string][] { return this.sql.exec("SELECT akey, booked, status FROM shipments WHERE batch=? ORDER BY booked", batch).toArray().map((r) => [String(r.akey), String(r.booked), String(r.status)]); }
+
   // ---- complaints ----
+  /** Shipment ids inside complaints that are still open (draft, approved or submitted). */
+  private activeIds(exceptId = ""): Set<string> { return core.activeComplaintIds(this.sql.exec("SELECT json FROM complaints WHERE status<>'closed'").toArray().map((r) => JSON.parse(String(r.json))), exceptId); }
+  /** Shipments a complaint can be prepared for, oldest dispatch first, plus how many are left out and why. */
+  eligible(query: Record<string, unknown>, today: string, bands: number[]) {
+    const active = this.activeIds(), open: Rec[] = [], excluded: Record<string, number> = {};
+    for (const r of core.filterRecords(this.all(), query, today, bands) as Rec[]) { const why = core.complaintBlock(r, active, today); if (why) excluded[why] = (excluded[why] ?? 0) + 1; else open.push(r); }
+    const rows = core.sortRecords(open, "booked", "asc"), size = Math.min(200, Math.max(1, Number(query.size) || 25)), page = Math.max(1, Number(query.page) || 1);
+    return { total: rows.length, page, size, excluded, rows: rows.slice((page - 1) * size, page * size).map((r) => this.view(r, today, bands)) };
+  }
+  private blocked(ships: Rec[], today: string, exceptId = ""): Fail | null {
+    const active = this.activeIds(exceptId), bad = ships.map((s) => [s.article, core.complaintBlock(s, active, today)]).filter(([, why]) => why);
+    if (!bad.length) return null;
+    return { ok: false, code: "ineligible", error: `Only dispatched articles that are still awaiting delivery can go into a complaint, one active complaint at a time. Remove: ${bad.slice(0, 5).map(([a, why]) => `${a} (${core.COMPLAINT_BLOCK[why].toLowerCase()})`).join(", ")}${bad.length > 5 ? ` and ${bad.length - 5} more` : ""}.` };
+  }
   private cget(id: string): Record<string, any> | null { const r = this.sql.exec("SELECT json FROM complaints WHERE id=?", id).toArray()[0]; return r ? JSON.parse(String(r.json)) : null; }
   private cput(c: Record<string, any>) { this.sql.exec("INSERT OR REPLACE INTO complaints(id,status,json,created,updated) VALUES(?,?,?,?,?)", c.id, c.status, JSON.stringify(c), c.createdAt, c.updatedAt); }
   complaints(): Record<string, any>[] { return this.sql.exec("SELECT json FROM complaints ORDER BY created DESC LIMIT 500").toArray().map((r) => JSON.parse(String(r.json))); }
@@ -146,6 +168,7 @@ export class ShipStore {
     if (ids.length > 50) return { ok: false, error: "Select at most 50 shipments for one complaint." };
     const ships = ids.map((id) => this.byId(id));
     if (ships.some((s) => !s)) return { ok: false, error: "A selected shipment was not found." };
+    const block = this.blocked(ships as Rec[], today); if (block) return block;
     const articles = (ships as Rec[]).map((s) => ({ id: s.id, article: s.article, booked: s.booked, dispatchNo: s.dispatchNo, destination: s.destination, service: s.service }));
     const kind = input.kind in core.COMPLAINT_KINDS ? input.kind : "delay", t = now();
     const c = { id: newId(), kind, status: "draft", articles, reason: input.reason.slice(0, 1500), draft: core.buildComplaintDraft({ kind, shipments: articles, reason: input.reason, today }), createdAt: t, updatedAt: t, approvedAt: null, reference: "", submittedAt: "", channel: "", followUp: "", history: [{ at: t, event: "Draft prepared", note: "" }] };
@@ -162,9 +185,13 @@ export class ShipStore {
     if (typeof patch.followUp === "string") { const d = patch.followUp === "" ? "" : core.parseDate(patch.followUp); if (patch.followUp && !d) return { ok: false, error: "The follow-up date is not valid." }; c.followUp = d; c.history.push({ at: now(), event: "Follow-up date set", note: d }); }
     c.updatedAt = now(); this.cput(c); return { ok: true, complaint: c };
   }
-  complaintApprove(id: string): { ok: true; complaint: Record<string, any> } | Fail {
+  complaintApprove(id: string, today: string): { ok: true; complaint: Record<string, any> } | Fail {
     const c = this.cget(id); if (!c) return { ok: false, error: "Not found.", code: "notfound" };
     const m = core.complaintMove(c, "approved"); if (!m.ok) return { ok: false, error: m.error ?? "Not allowed." };
+    // The records may have changed since the draft was prepared (delivered, returned, cancelled or removed): check again before approval.
+    const ships = (c.articles as { id: string }[]).map((a) => this.byId(a.id));
+    if (ships.some((s) => !s)) return { ok: false, code: "ineligible", error: "An article in this draft is no longer in your shipments. Delete the draft and prepare a new one." };
+    const block = this.blocked(ships as Rec[], today, id); if (block) return block;
     c.status = "approved"; c.approvedAt = now(); c.updatedAt = now(); c.history.push({ at: now(), event: "Draft approved by the customer", note: "" }); this.cput(c); return { ok: true, complaint: c };
   }
   complaintRecord(id: string, input: Record<string, unknown>): { ok: true; complaint: Record<string, any> } | Fail {

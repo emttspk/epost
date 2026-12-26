@@ -31,6 +31,8 @@ Scheduled (automatic) e-mail digests are **not** enabled: they need a Worker cro
 (not in the future) and an approved draft; ePost.pk never creates, guesses or auto-fills a reference and never submits anything. Follow-up date defaults to 7 days after submission; due follow-ups show on the dashboard. Every step is kept in `history`.
 Official complaint page: `https://ep.gov.pk/complaints.asp` (opened by the customer).
 
+Since EPOST-006C a complaint can be prepared only for a **confirmed dispatch with a pending delivery** and only once per dispatch (`complaintBlock`, applied in the browser and by the server; `GET /api/complaints/eligible`). Records normally come from the shared batch: see [SHARED_BATCH_ARCHITECTURE.md](SHARED_BATCH_ARCHITECTURE.md).
+
 ## Administration
 Strict server-side authorization: the session user must be verified AND listed in the `ADMIN_EMAILS` Worker secret; every other caller gets 404. Admin requests are rate-limited and each view/action is written to `admin_audit` (admin id, action, target id; newest 1000).
 The console shows registered/confirmed/suspended/active counts and **usage counts** per customer (shipments, labels, Money Orders, complaints prepared) through `worker/admin-usage.ts`, which can call `usage()` only: no shipment, complaint, profile or mapping content.
