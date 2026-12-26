@@ -26,8 +26,24 @@ async function render(agingDays) {
   stat($("#sPending"), d.payments.pendingCount ? money(d.payments.pendingAmount) : String(d.payments.pendingCount), d.hasData.shipments ? (d.payments.pendingCount ? `${d.payments.pendingCount} pending payment(s)` : "no pending payments") : "No amounts recorded yet");
   stat($("#sLabels"), String(d.labels.printedTotal), d.hasData.labels ? `labels prepared (${d.labels.printedLast30Days} in 30 days)` : "No label batches yet");
   stat($("#sProfiles"), String(d.senderProfiles), d.senderProfiles ? "sender profile(s) saved" : "No sender profile yet");
+  trackBox(d.tracking, d.hasData.shipments);
   const list = $("#recent");
   list.replaceChildren();
   if (!d.recent.length) list.append(el("li", { textContent: "No activity yet. Actions you take will appear here." }));
   for (const item of d.recent) list.append(el("li", { textContent: `${new Date(item.at * 1000).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" })} · ${LABEL[item.type] ?? item.type}${item.count ? ` (${item.count})` : ""}` }));
+}
+
+function trackBox(t, has) {
+  const box = $("#trackDash"); box.replaceChildren();
+  if (!has && !t.complaints.draft && !t.complaints.approved && !t.complaints.submitted) return;
+  box.append(el("h2", { textContent: "Tracking and follow-up" }));
+  if (t.alerts) box.append(el("div", { className: "notice" }, el("b", { textContent: `${t.alerts} open shipment(s) need attention. ` }), el("a", { href: "/tracking/", textContent: "Review them", style: "text-decoration:underline" }), " — your own reminder levels, not official delivery times."));
+  if (t.followUpsDue) box.append(el("div", { className: "notice" }, el("b", { textContent: `${t.followUpsDue} complaint follow-up(s) due. ` }), el("a", { href: "/complaints/", textContent: "Open complaints", style: "text-decoration:underline" })));
+  const grid = el("div", { className: "dash-grid" });
+  const stat = (big, cap) => grid.append(el("div", { className: "stat" }, el("b", { textContent: String(big) }), el("span", { textContent: cap })));
+  t.bandNames.forEach((name, i) => stat(t.bands[i], `${name} (open)`));
+  stat(t.pendingVerification, "pending verification"); stat(t.delivered, "delivered"); stat(t.returned, "returned");
+  stat(t.outstanding.count ? money(t.outstanding.amount) : "0", t.outstanding.count ? `${t.outstanding.count} outstanding payment(s)` : "no outstanding payments");
+  stat(t.complaints.draft + t.complaints.approved, "complaint(s) being prepared"); stat(t.complaints.submitted, "complaint(s) submitted (reference recorded)");
+  box.append(grid);
 }
