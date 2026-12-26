@@ -134,7 +134,7 @@ async function saveMoGeneratedPdf(page, path, expectedPages, kind = "blank") {
   assert.match(download.suggestedFilename(), kind === "draft" ? /^mo51-user-confirmed-draft-\d+-forms\.pdf$/u : /^mo51-manual-completion-\d+-forms\.pdf$/u);
   assert.doesNotMatch(download.suggestedFilename(), /\d{13}/u, "CNIC must not enter the generated filename");
   await download.saveAs(path);
-  assert.equal(await page.locator('iframe[title="Temporary MO-51 PDF rasterizer"]').count(), 0, "successful export must remove temporary rasterizer frames");
+  assert.equal(await page.locator('iframe[title="Temporary Money Orders PDF rasterizer"]').count(), 0, "successful export must remove temporary rasterizer frames");
   const bytes = Buffer.from(await readFile(path));
   const document = await PDFDocument.load(bytes);
   assert.equal(document.getPageCount(), expectedPages);
@@ -180,7 +180,7 @@ async function saveMoLayoutPdf(page, path, expectedPages, timeout = 300000) {
   const bytes = Buffer.from(await readFile(pathValue));
   const document = await PDFDocument.load(bytes);
   assert.equal(document.getPageCount(), expectedPages);
-  assert.equal(document.getTitle(), "MO-51 user-defined layout batch");
+  assert.equal(document.getTitle(), "Money Orders user-defined layout batch");
   for (const pdfPage of document.getPages()) {
     const { width, height } = pdfPage.getSize();
     assert.ok(Math.abs(width - (297 * 72 / 25.4)) < 0.01);
@@ -1298,7 +1298,7 @@ try {
 
   const moPdfPath = join(temporary, "mo51-synthetic-two-forms.pdf");
   const moPdfDownload = await saveMoGeneratedPdf(page, moPdfPath, 2);
-  assert.equal(moPdfDownload.document.getTitle(), "MO-51 blank manual-completion forms");
+  assert.equal(moPdfDownload.document.getTitle(), "Money Orders blank manual-completion forms");
   const moPdfFirst = await loadPdf(moPdfPath, "mo51-pdf-n2-front.png");
   assert.equal(moPdfFirst.pageCount, 2);
   assert.equal(moPdfFirst.hasRasterImage, true, "MO artwork should be rasterized from the shared I2 preview");
@@ -1497,7 +1497,7 @@ try {
   await page.locator("#cancelMoPdf").click();
   await page.waitForFunction(() => document.querySelector("#moPdfStatus")?.textContent?.startsWith("Export cancelled"));
   assert.equal(await cancelledDraftDownload, false, "cancelled populated draft must not produce a PDF download");
-  assert.equal(await page.locator('iframe[title="Temporary MO-51 PDF rasterizer"]').count(), 0, "cancelled populated draft must clean temporary rasterizer frames");
+  assert.equal(await page.locator('iframe[title="Temporary Money Orders PDF rasterizer"]').count(), 0, "cancelled populated draft must clean temporary rasterizer frames");
 
   await importMoMixedPrefixes();
   const mixedMoPdf = await saveMoGeneratedPdf(page, join(temporary, "mo51-synthetic-mixed-prefixes.pdf"), 4);
@@ -2016,7 +2016,7 @@ try {
       assert.deepEqual(pair, { left: 1, right: split + 1 }, `sequential N=${count} first cut-and-stack pair`);
       const batchPdf = await saveMoLayoutPdf(n500Page, join(temporary, `mo51-sequential-layout-synthetic-n${count}.pdf`), 2 * split, 180000);
       assert.equal(batchPdf.document.getPageCount(), 2 * split);
-      assert.equal(await n500Page.locator('iframe[title="Temporary MO-51 PDF rasterizer"]').count(), 0);
+      assert.equal(await n500Page.locator('iframe[title="Temporary Money Orders PDF rasterizer"]').count(), 0);
       sequentialBatchChecks.push({ rows: count, pages: batchPdf.document.getPageCount(), rendererHeapAfterBytes: await n500RendererHeap() });
       await n500Page.locator("#moLayoutReset").click();
       assert.equal(await n500Page.evaluate(() => localStorage.getItem("epost-money-orders-layout-v1")), null);
@@ -2035,7 +2035,7 @@ try {
     await n500Page.waitForFunction(() => /^Rendering mapped batch: \d+\/500 pages$/u.test(document.querySelector("#moPdfStatus")?.textContent ?? ""), undefined, { timeout: 60000 });
     await n500Page.locator("#cancelMoPdf").click();
     await n500Page.waitForFunction(() => (document.querySelector("#moPdfStatus")?.textContent ?? "").includes("Output cancelled; no PDF was produced."), undefined, { timeout: 30000 });
-    assert.equal(await n500Page.locator('iframe[title="Temporary MO-51 PDF rasterizer"]').count(), 0, "cancelled N=500 layout export must clean temporary raster frames");
+    assert.equal(await n500Page.locator('iframe[title="Temporary Money Orders PDF rasterizer"]').count(), 0, "cancelled N=500 layout export must clean temporary raster frames");
     const heapBefore = await rendererHeap();
     let heapPeak = heapBefore;
     const heapTimer = setInterval(() => { void rendererHeap().then((value) => { heapPeak = Math.max(heapPeak, value); }).catch(() => {}); }, 1000);
@@ -2050,7 +2050,7 @@ try {
       await n500Cdp.detach();
     }
     const n500ElapsedMs = Date.now() - n500Started;
-    assert.equal(await n500Page.locator('iframe[title="Temporary MO-51 PDF rasterizer"]').count(), 0, "large mapped export must remove its temporary raster frames");
+    assert.equal(await n500Page.locator('iframe[title="Temporary Money Orders PDF rasterizer"]').count(), 0, "large mapped export must remove its temporary raster frames");
     assert.equal(await n500Page.locator("#moSheetSelect").inputValue(), "0");
     await compareMoPdfWithPreview(n500Page, "front", n500LayoutPdf.bytes, 1, true);
     await n500Page.locator("#moSheetSelect").selectOption({ label: "125" });

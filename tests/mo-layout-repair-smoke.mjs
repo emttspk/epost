@@ -292,7 +292,7 @@ try {
     window.__lp064ThrottledRafCalls = 0;
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     const patchFrame = (frame) => {
-      if (!frame.title.startsWith("Temporary MO-51")) return;
+      if (!frame.title.startsWith("Temporary Money Orders")) return;
       const throttle = () => {
         const view = frame.contentWindow;
         if (!view || view.__lp064ThrottledRafInstalled) return;
