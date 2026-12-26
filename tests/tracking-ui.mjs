@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deflateRawSync } from "node:zlib";
 import { chromium } from "playwright-core";
 
 const PORT = 8796;
@@ -35,6 +36,22 @@ async function signIn(page, email) {
   await page.goto("/login/"); await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW); await page.locator("button[type=submit]").click();
   await page.waitForURL(/\/dashboard\//);
 }
+function xlsx(files) { // minimal real .xlsx container (deflate), enough for the reader
+  const parts = [], central = []; let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const raw = Buffer.from(content), data = deflateRawSync(raw), nm = Buffer.from(name);
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(nm.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(8, 10); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(offset, 42);
+    parts.push(lh, nm, data); central.push(ch, nm); offset += 30 + nm.length + data.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cd, end]);
+}
+const serial = (o) => Math.floor((Date.now() - o * 864e5) / 864e5) + 25569;
+const sheet = (rows) => `<worksheet><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => typeof c === "number" ? `<c r="${"ABCDE"[j]}${i + 1}"><v>${c}</v></c>` : `<c r="${"ABCDE"[j]}${i + 1}" t="inlineStr"><is><t>${c}</t></is></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`;
+const wb = (rows) => xlsx({ "xl/workbook.xml": "<workbook/>", "xl/worksheets/sheet1.xml": sheet(rows) });
+const xlsxText = join(tmp, "text.xlsx"); writeFileSync(xlsxText, wb([["Article Number", "Dispatch Date", "Consignee"], ["0077001", serial(5), "XL Receiver 1"], ["0077002", serial(6), "XL Receiver 2"]]));
+const xlsxNum = join(tmp, "numeric.xlsx"); writeFileSync(xlsxNum, wb([["Article Number", "Dispatch Date"], [77003, serial(4)]]));
 const csvLines = ["Sr,Tracking No,Dispatch Date,Receiver Name,Delivery City,Service Type,COD Amount,Remarks"];
 for (let i = 0; i < 1200; i++) csvLines.push(`${i},${String(1000 + i).padStart(11, "0")},${dmy(i % 45)},Receiver ${i},City ${i % 30},${i % 4 ? "RGL" : "VPL"},${i % 5 ? "" : "1,250"},fictional`);
 csvLines.push(`9999,00000001000,${dmy(2)},Dup Row,Lahore,RGL,,dup of first`); // same article as row 1 but different date => reforward candidate
@@ -80,7 +97,18 @@ async function run(label, viewport) {
   assert.match(await page.locator("#importPreview").innerText(), /Imported 1201 new/);
   await page.locator("#tTotal b", { hasText: "1202" }).waitFor();
   ok(`${label}-V3 bulk CSV import: column mapping suggested, preview with problems, reforwarded dispatch added separately, 1,201 imported`);
-  assert.equal(await page.locator("#trackRows tr").count(), 50, "paged at 50");
+  if (label === "desktop") {
+    await page.locator("#importFile").setInputFiles(xlsxText); await page.locator("#importPreview", { hasText: "2 valid row" }).waitFor();
+    assert.doesNotMatch(await page.locator("#importPreview").innerText(), /leading zeros may already be lost/);
+    await page.locator("#importGo").click(); await page.locator("#importPreview", { hasText: "Imported 2 new" }).waitFor();
+    await page.locator("#importFile").setInputFiles(xlsxNum); await page.locator("#importPreview", { hasText: "1 valid row" }).waitFor();
+    assert.match(await page.locator("#importPreview").innerText(), /leading zeros may already be lost/);
+    await page.locator("#importCancel").click();
+    await page.locator("#filters [name=q]").fill("0077001"); await page.locator("#trackRows tr", { hasText: "0077001" }).waitFor(); assert.match(await page.locator("#trackRows").innerText(), /XL Receiver 1/); await page.locator("#filters [name=q]").fill("");
+    ok("desktop-V3b Excel (.xlsx) import: text articles keep their leading zeros, numeric article cells are warned about");
+    await page.locator("#tTotal b", { hasText: "1204" }).waitFor();
+  }
+  await until(async () => (await page.locator("#trackRows tr").count()) === 50, "paged at 50 rows");
   await page.locator("#filters [name=q]").fill("00000001000"); await page.locator("#trackRows tr", { hasText: "dispatch 2" }).waitFor();
   assert.equal(await page.locator("#trackRows tr").count(), 2); assert.match(await page.locator("#trackRows").innerText(), /Re-forwarded · dispatch 2/);
   await page.locator("#filters [name=q]").fill(""); await page.locator("#filters [name=band]").selectOption("4"); await until(async () => { const c = await page.locator("#trackRows tr td:nth-child(4)").allInnerTexts(); return c.length > 0 && c.every((x) => /Critical/.test(x)); }, "Critical-only rows");
