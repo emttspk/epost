@@ -53,7 +53,7 @@ export type MoLayoutField = Readonly<{
 
 export type MoLayout = Readonly<{
   version: 2;
-  name: "Default MO-51 Layout";
+  name: "Default Money Orders Layout";
   /** Version 1 layouts were authored with the old sender-upper/receiver-lower form. */
   partyPositionVersion: 1 | 2;
   fields: readonly MoLayoutField[];
@@ -74,7 +74,7 @@ const sourceIds = new Set<string>(MO_LAYOUT_SOURCES.map(({ id }) => id));
 
 /** Blank, reusable coordinate system; field binding occurs only when the user drops a palette field. */
 export function defaultMoLayout(): MoLayout {
-  return Object.freeze({ version: 2, name: "Default MO-51 Layout", partyPositionVersion: 2, fields: Object.freeze([]) });
+  return Object.freeze({ version: 2, name: "Default Money Orders Layout", partyPositionVersion: 2, fields: Object.freeze([]) });
 }
 
 /** Strip unknown keys so no source/customer value can leak into the saved layout object. */
@@ -117,7 +117,7 @@ export function validateMoLayout(value: unknown): MoLayout {
   const partyPositionVersion = data.version === 1
     ? (fields.some((field) => field.face === "front" && (senderSources.has(field.source) || receiverSources.has(field.source))) ? 1 : 2)
     : data.partyPositionVersion as 1 | 2;
-  return Object.freeze({ version: 2, name: "Default MO-51 Layout", partyPositionVersion, fields: Object.freeze(fields) });
+  return Object.freeze({ version: 2, name: "Default Money Orders Layout", partyPositionVersion, fields: Object.freeze(fields) });
 }
 
 export function hasLegacyMoPartyPositions(layout: MoLayout): boolean {

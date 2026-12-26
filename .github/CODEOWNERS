@@ -7,3 +7,9 @@
 /wrangler.jsonc @emttspk
 /public/_headers @emttspk
 /rules.md @emttspk
+
+# Printing protocol (Money Orders engine and artwork)
+/src/mo/ @emttspk
+/MO\ 51/ @emttspk
+/src/mo-calibration.ts @emttspk
+/docs/MONEY_ORDER_PARITY.json @emttspk

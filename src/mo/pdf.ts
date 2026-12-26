@@ -72,7 +72,7 @@ async function withRenderedFace<T>(
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-same-origin");
   frame.setAttribute("aria-hidden", "true");
-  frame.title = "Temporary MO-51 PDF rasterizer";
+  frame.title = "Temporary Money Orders PDF rasterizer";
   frame.style.cssText = "position:fixed;left:-20000px;top:0;width:1123px;height:794px;border:0";
   let canvas: HTMLCanvasElement | undefined;
   try {
@@ -325,9 +325,9 @@ export async function createMoPdfBlob(
   const faces = sideMode === "paired" ? ["front", "back"] as const : [sideMode === "front-only" ? "front" : "back"] as const;
   const totalPages = plan.sheetCount * faces.length;
   const pdf = await PDFDocument.create();
-  pdf.setTitle(layoutActive ? "MO-51 user-defined layout batch" : draftMode ? "MO-51 user-confirmed incomplete draft forms" : "MO-51 blank manual-completion forms");
+  pdf.setTitle(layoutActive ? "Money Orders user-defined layout batch" : draftMode ? "Money Orders user-confirmed incomplete draft forms" : "Money Orders blank manual-completion forms");
   pdf.setSubject(layoutActive ? "User-defined field layout batch; official postal acceptance is not asserted" : draftMode ? "User-confirmed draft values; unresolved postal fields remain blank; not an official completed money order" : "Blank forms for manual completion; not an official completed money order");
-  pdf.setKeywords(layoutActive ? ["MO-51", "user-defined layout", "batch"] : draftMode ? ["MO-51", "user-confirmed draft", "not postal verified", "incomplete"] : ["MO-51", "blank", "manual completion", "not completed"]);
+  pdf.setKeywords(layoutActive ? ["Money Orders", "user-defined layout", "batch"] : draftMode ? ["Money Orders", "user-confirmed draft", "not postal verified", "incomplete"] : ["Money Orders", "blank", "manual completion", "not completed"]);
   const blankArtworkCache = new Map<string, EmbeddedMoImage>();
   const layoutArtworkCache = new Map<string, EmbeddedMoImage>();
   let completedPages = 0;

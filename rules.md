@@ -6,7 +6,7 @@ The single authoritative rule file is [AGENTS.md](AGENTS.md). This page only lis
 - **Secrets:** never in Git, logs, screenshots or chat. Tokens live in Windows Credential Manager, entered through `scripts/epost-set-credential.ps1`.
 - **Design:** the approved master design in `design/master/` is locked.
 - **Public wording:** independent service; no Pakistan Post affiliation or integration claim; no "MO-51" text; demonstration data labelled.
-- **Printing:** every label value comes from the customer's file or profile. Physical printing is reported only with physical evidence.
+- **Printing:** every label and Money Order value comes from the customer's file or profile. Physical printing is reported only with physical evidence. Money Orders match the approved reference (`docs/MONEY_ORDER_PARITY.json`); public activation stays off until print evidence and form-use confirmation exist.
 - **Launch:** free access; no billing; Money Orders hidden until their gates pass. Customer accounts: see [docs/ACCOUNT_ARCHITECTURE.md](docs/ACCOUNT_ARCHITECTURE.md). See [docs/LAUNCH_CONFIGURATION.md](docs/LAUNCH_CONFIGURATION.md).
 - **Registration:** controlled by the `REGISTRATION_MODE` Worker secret (closed by default); a mail API key never opens it. Mail is sent only from `mail.epost.pk`.
 - **Quality:** typecheck, unit tests, build, site tests, browser/PDF suite, audit and scans pass before every push or deploy.

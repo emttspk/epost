@@ -85,6 +85,14 @@ describe("repository hygiene", () => {
     const owners = read(".github/CODEOWNERS");
     for (const path of ["/AGENTS.md", "/scripts/", "/docs/", "/tests/protocol-guard.test.ts"]) expect(owners).toContain(path);
   });
+  it("protects the Money Orders printing protocol and records the read-only reference rule", () => {
+    const owners = read(".github/CODEOWNERS"), rules = read("AGENTS.md");
+    for (const path of ["/src/mo/", "/src/mo-calibration.ts", "/docs/MONEY_ORDER_PARITY.json"]) expect(owners).toContain(path);
+    expect(rules).toContain("Money Orders reference");
+    expect(rules).toMatch(/READ, strictly read-only/);
+    expect(rules).toMatch(/never state that Money Orders were physically printed/i);
+    expect(rules).toMatch(/never bypass its Cloudflare Access login/);
+  });
   it("ignores local credential state", () => {
     const ignore = read(".gitignore");
     for (const entry of [".env", ".dev.vars", ".auth/"]) expect(ignore).toContain(entry);

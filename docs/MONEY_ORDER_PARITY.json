@@ -1,0 +1,72 @@
+{
+ "approvedReferenceCommit": "d234caf",
+ "comparedOn": "2026-12-26",
+ "note": "Hashes only. 'identical' = byte-identical to the approved reference. Other files differ only in public wording (Money Orders) and in removed hardcoded sender defaults; see planning report. Any change to these files requires re-running the reference parity test (tests/mo-reference-parity.mjs) and re-baselining.",
+ "files": {
+  "src/mo/adapter.ts": {
+   "epost": "00184cfc94f3cbd6e19cb6f42b067c88b6015d05afb7c9007b47320f7691939c",
+   "reference": "00184cfc94f3cbd6e19cb6f42b067c88b6015d05afb7c9007b47320f7691939c",
+   "status": "identical"
+  },
+  "src/mo/cnic.ts": {
+   "epost": "554d1b959c00735dad9812a4c7025336732e3ab370e4ce8c37bc5d888b295415",
+   "reference": "554d1b959c00735dad9812a4c7025336732e3ab370e4ce8c37bc5d888b295415",
+   "status": "identical"
+  },
+  "src/mo/editor.css": {
+   "epost": "2bade7c27c681abed0c555036c9b5144ac4f8f818676030aad56d01aaddef898",
+   "reference": "2bade7c27c681abed0c555036c9b5144ac4f8f818676030aad56d01aaddef898",
+   "status": "identical"
+  },
+  "src/mo/imposition.ts": {
+   "epost": "b67083ac14b2ca8ccfccecf077bd993c50adc6a289f43309eed25891640d9b5e",
+   "reference": "b67083ac14b2ca8ccfccecf077bd993c50adc6a289f43309eed25891640d9b5e",
+   "status": "identical"
+  },
+  "src/mo/layout-repair.ts": {
+   "epost": "2ca694123442174d2503e4aed918fae502c3c4a5a9b4e2ee7d452948f91b207b",
+   "reference": "2ca694123442174d2503e4aed918fae502c3c4a5a9b4e2ee7d452948f91b207b",
+   "status": "identical"
+  },
+  "src/mo/layout.ts": {
+   "epost": "1b9a33a29793472b0e373ae9dd7ebc2bfe34354220b350bec37e38fa540f2351",
+   "reference": "0686203b6c55e867e931c03d3236281f30b470e83151b4a6ebf144860adf2dce",
+   "status": "branding-or-customer-data-rules-only"
+  },
+  "src/mo/mapping.ts": {
+   "epost": "342ea66e4284ab38fc6b79335f540090373ff4aa6d8e2e279f08a598c914eeb9",
+   "reference": "2ea1003ea5438e08e81ded54fd0d7a0a835f7815a143ef730af544c2c99d2b66",
+   "status": "branding-or-customer-data-rules-only"
+  },
+  "src/mo/pdf.ts": {
+   "epost": "d681a667b3ac44fb9c1cb36fa97eb58df0c5c28f7001c5f62d07ea241ec18a12",
+   "reference": "bfa3260919131278982e7ef1d666440e0354059fc4ea0525bfee536cb766486b",
+   "status": "branding-or-customer-data-rules-only"
+  },
+  "src/mo/print-target.ts": {
+   "epost": "184f74784f01dc13dff6c832b174503fc56afde167fc3c2034e3f4a80cbe1b58",
+   "reference": "184f74784f01dc13dff6c832b174503fc56afde167fc3c2034e3f4a80cbe1b58",
+   "status": "identical"
+  },
+  "src/mo/renderer.ts": {
+   "epost": "3fa57227f215eb32938d03ed1c37f608331feec7fb23e645a72500b5478bdeac",
+   "reference": "61fba6aaa97c4ef3e07230df6e47369f5b4db70f2f437777467fc50d6e782b5e",
+   "status": "branding-or-customer-data-rules-only"
+  },
+  "src/mo/view.css": {
+   "epost": "df336b9c881d81ce9996692b372f1dd47554b8430d7c133489182bbb2c794659",
+   "reference": "df336b9c881d81ce9996692b372f1dd47554b8430d7c133489182bbb2c794659",
+   "status": "identical"
+  },
+  "src/mo/view.ts": {
+   "epost": "4973f6575d80a061e1dab83ac9cd889e51031e2b97a6dd141821869e86b7bd1a",
+   "reference": "e3b264bd1ca5a6f3ecfc7e21356fc904064bedb1f876db23b8be8939a3441977",
+   "status": "branding-or-customer-data-rules-only"
+  },
+  "MO 51/VP_Money_Order_Form_A5.html": {
+   "epost": "cfeb4bb1f40ecd3d483d2c7dbedf5d41d424c474e84c9e32127d32f4e748b395",
+   "reference": "cfeb4bb1f40ecd3d483d2c7dbedf5d41d424c474e84c9e32127d32f4e748b395",
+   "status": "identical"
+  }
+ }
+}

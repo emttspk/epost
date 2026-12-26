@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('STAGING_KEY', 'ADMIN_EMAILS', 'RESEND_API_KEY', 'MAIL_FROM', 'REGISTRATION_MODE', 'REGISTRATION_ALLOWLIST')][string]$Name,
     [ValidateSet('staging', 'production')][string]$Environment = 'staging',
     [switch]$Generate,
+    [switch]$Delete, # removes a non-secret setting (REGISTRATION_MODE / REGISTRATION_ALLOWLIST) from the Worker
     [string]$Value   # non-secret settings only (REGISTRATION_MODE: closed|allowlist|open, REGISTRATION_ALLOWLIST); never use for keys
 )
 Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
@@ -15,7 +16,10 @@ $shell = (Get-Process -Id $PID).Path
 if ($LASTEXITCODE -ne 0) { Write-Host '[STOP] Cloudflare preflight failed.'; exit 1 }
 Initialize-EPostNative
 $target = "ePost/worker-$Name-$Environment"
-if ($Value) {
+if ($Delete) {
+    if ($Name -notin 'REGISTRATION_MODE', 'REGISTRATION_ALLOWLIST') { Write-Host '[STOP] -Delete is only for the registration settings.'; exit 1 }
+    $value = $null
+} elseif ($Value) {
     if ($Name -notin 'REGISTRATION_MODE', 'REGISTRATION_ALLOWLIST', 'MAIL_FROM') { Write-Host '[STOP] -Value is only for non-secret settings.'; exit 1 }
     if ($Name -eq 'REGISTRATION_MODE' -and $Value -notin 'closed', 'allowlist', 'open') { Write-Host '[STOP] REGISTRATION_MODE must be closed, allowlist or open.'; exit 1 }
     $value = $Value.Trim()
@@ -40,11 +44,11 @@ $env:XDG_CONFIG_HOME = Join-Path $identity.AuthRoot 'wrangler'
 $env:WRANGLER_SEND_METRICS = 'false'; $env:WRANGLER_HIDE_BANNER = 'true'
 try {
     Push-Location $identity.AppRoot
-    $arguments = @('secret', 'put', $Name); if ($Environment -eq 'production') { $arguments += @('--env', 'production') } else { $arguments += '--env=' }
-    $value | & node (Join-Path $identity.AppRoot 'node_modules\wrangler\bin\wrangler.js') @arguments | Out-Null
+    $arguments = @('secret', $(if ($Delete) { 'delete' } else { 'put' }), $Name); if ($Environment -eq 'production') { $arguments += @('--env', 'production') } else { $arguments += '--env=' }
+    if ($Delete) { & node (Join-Path $identity.AppRoot 'node_modules\wrangler\bin\wrangler.js') @arguments | Out-Null } else { $value | & node (Join-Path $identity.AppRoot 'node_modules\wrangler\bin\wrangler.js') @arguments | Out-Null }
     $code = $LASTEXITCODE
 } finally { Pop-Location; $env:CLOUDFLARE_API_TOKEN = $null; $env:CLOUDFLARE_ACCOUNT_ID = $null; $env:XDG_CONFIG_HOME = $null }
 if ($code -ne 0) { Write-Host "[STOP] wrangler could not set $Name (exit $code)."; exit 1 }
 if ($Generate) { [EPost.CredStore]::Write($target, $value) }
 $value = $null
-Write-Host "[OK] $Name set on the $Environment Worker$(if ($Generate) { "; a copy is stored locally as '$target'" })."
+Write-Host "[OK] $Name $(if ($Delete) { 'removed from' } else { 'set on' }) the $Environment Worker$(if ($Generate) { "; a copy is stored locally as '$target'" })."

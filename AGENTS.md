@@ -16,7 +16,7 @@ Authoritative instructions for every person or AI agent working in this reposito
 
 ## Isolation
 
-Do not access, modify or deploy anything belonging to Garden Shop (`gardenshop/freeseeds`), Garden Shop Label Printer, Free Seeds, SeedExpress or Hoja: no repositories, databases, Workers, tokens, DNS, authentication profiles, Git credentials or WhatsApp/Meta systems. The original project `D:\free seeds\` stays unchanged. Never switch or edit the machine-wide GitHub or Cloudflare login. There is no fallback account: if ePost access is missing, stop and report it.
+Do not access, modify or deploy anything belonging to Garden Shop (`gardenshop/freeseeds`), Garden Shop Label Printer, Free Seeds, SeedExpress or Hoja: no repositories, databases, Workers, tokens, DNS, authentication profiles, Git credentials or WhatsApp/Meta systems. The original project `D:\free seeds\` stays unchanged. One owner-authorized exception (EPOST-005A-CLOSE, 2026-12-26): the approved Money Order reference (its source folder and its already-built `dist`) may be READ, strictly read-only, to prove Money Orders parity (see "Money Orders reference"). Never write there, never run its tools from its folder, never touch its 73 cache/evidence files, never bypass its Cloudflare Access login, never copy its identities or data. Never switch or edit the machine-wide GitHub or Cloudflare login. There is no fallback account: if ePost access is missing, stop and report it.
 
 ## Approved tools and browserless policy
 
@@ -67,6 +67,16 @@ Use fictional records only. All test output stays under `D:\ePost\` (default `D:
 
 This file, `docs/*`, `scripts/*`, `.github/CODEOWNERS` and `tests/protocol-guard.test.ts` are protected: `CODEOWNERS` requires the owner's review and the guard test fails if the identities, the browserless/no-fallback rules or the access scripts drift. Do not weaken the guard test to make a change pass. `rules.md` only summarises and points here; AGENTS.md is the single rule file.
 
+## Money Orders reference (EPOST-005A-CLOSE)
+
+Owner decision 2026-12-26: the existing Money Order print format of the original project (commit `d234caf`, its MO Print tab and form artwork) is the approved implementation reference; no separate updated draft is outstanding.
+
+- Parity evidence: `docs/MONEY_ORDER_PARITY.json` (SHA-256 of every `src/mo` module and the form artwork; `tests/mo-parity.test.ts` fails if any changes without re-baselining), `tests/mo-reference-parity.mjs` (same fictional records through the reference build and this project, PDFs compared pixel by pixel; run with `MO_REFERENCE_DIST` pointing at the reference `dist`, read-only) and the 8 ported browser scripts. Result 2026-12-26: 12 of 12 pages identical in both scenarios (full saved layout; filled CNIC), worst 3 differing pixels per million.
+- Intentional differences only: public wording is "Money Orders" (never `MO-51` in customer-visible text, PDF metadata or layout names; guarded); no hardcoded sender, footer or business identity (every value comes from the customer's upload or profile); Order ID/Product optional; repeated-header and sheet-selection handling.
+- Any change under `src/mo/` or `MO 51/` is a printing-protocol change: owner review, rerun the parity test and the 8 MO browser scripts, re-baseline the manifest.
+- Calibration: `src/mo-calibration.ts` / `scripts/make-mo-calibration.mjs` (A4 landscape two-form sheet, duplex check, 100 mm scale check, hand-filled record). It records nothing.
+- Public activation stays OFF (`VITE_ENABLE_MONEY_ORDERS` unset) until the owner supplies physical print evidence for the form stock and printer and confirms the form-use requirements with the issuing postal authority. Never state that Money Orders were physically printed, accepted or legally approved without that evidence.
+
 ## Progress reporting
 
 Short pulses: Task | Progress % | Current activity | Test result | Blocker | Next action. Percentages are computed from verified acceptance gates only, never estimated.
@@ -103,6 +113,7 @@ Owner authorization (2026-12-25): build free customer registration, verification
 
 - Free access only; no payment code; usage counters are counts only.
 - Account data lives only in the `Directory`/`Account` Durable Objects; the Worker derives the account from the session cookie, never from a request parameter. Never log or print passwords, tokens, cookies, session ids or customer records.
+- Status 2026-12-26: public registration is OPEN on production (`REGISTRATION_MODE=open`) after the controlled production test (real delivery, confirmation, welcome, sign-in, recovery, deletion) passed. To close it again: `scripts/epost-worker-secret.ps1 -Name REGISTRATION_MODE -Environment production -Value closed`. A temporary allow-list uses `REGISTRATION_ALLOWLIST` and is removed with `-Delete`.
 - Registration is controlled by the Worker secret `REGISTRATION_MODE` (`closed` default, `allowlist`, `open`; `REGISTRATION_ALLOWLIST` lists addresses for `allowlist`). A mail API key alone NEVER opens registration. Open it only after staging email-delivery and security tests pass and a controlled production registration + password recovery succeed (EPOST-005A). Never invent or fake a verification path in production; `MAIL_MODE=outbox` / `outbox+send` are command-line test modes only (never in `wrangler.jsonc`).
 - Email: Resend, sending domain `mail.epost.pk` (dedicated subdomain; DNS records added only through `scripts/epost-resend-setup.ps1` after a DNS backup; existing Firebase/mail/unrelated DNS untouched). The Worker holds only a sending-only key (`RESEND_API_KEY`) and `MAIL_FROM`; the temporary Full-access setup key lives only in Windows Credential Manager (`resend-admin`) and is revoked after setup (`-RevokeSetupKey`). Mail templates: confirmation, welcome (once, after confirmation), password reset, existing-account notice; no tracking or marketing.
 - Staging is private (`STAGING_KEY` secret; header `x-epost-staging-key` or one-time `?stagekey=`). The workers.dev address must not be advertised.
