@@ -82,7 +82,7 @@ describe("unified workspace shell", () => {
   it("has exactly one place to upload a file: the dashboard; every module starts from the shared batch", () => {
     const dashboard = HTML["/workspace/"] as string;
     expect(dashboard.match(/type="file"/gu)).toHaveLength(1); expect(dashboard).toContain('id="batchFile"');
-    for (const part of ["/samples/epost-sample.xlsx", "/samples/epost-sample.csv", 'id="batchPick"', 'id="batchCount"', 'id="countInvalid"', 'id="batchRecords"', 'id="labelPreview"', 'id="saveBatch"']) expect(dashboard, part).toContain(part);
+    for (const part of ["/samples/epost-sample.xlsx", "Download sample file", 'id="batchPick"', 'id="batchCount"', 'id="countInvalid"', 'id="batchRecords"', 'id="labelPreview"', 'id="saveBatch"']) expect(dashboard, part).toContain(part);
     expect(dashboard).not.toMatch(/id="saveBatch"[^>]*checked/u); // storing in the account is the customer's choice
     for (const path of ["labels", "money-orders", "tracking"]) expect(HTML[`/workspace/${path}/`], path).toContain('id="batchBar"');
     for (const path of ["labels", "money-orders", "complaints", "shipments", "payments"]) expect(HTML[`/workspace/${path}/`], path).not.toContain('type="file"');

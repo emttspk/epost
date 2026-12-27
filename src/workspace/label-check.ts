@@ -4,12 +4,13 @@ import { el } from "../../site/api.js";
 import { getPaperPreset, type PaperPreset, type PaperPresetId } from "../engine";
 import type { LabelOutput } from "../label-output";
 import { rowProblem, type BatchInfo, type BatchRow } from "./batch";
+import { doubtfulColumns } from "./match";
 
 /** Remembered print choices (in the account when signed in). Selection and start position are never remembered for another batch. */
-export type LabelPrefs = { layout: PaperPresetId; safe: boolean; accent: boolean; product: boolean; sender: string };
+export type LabelPrefs = { layout: PaperPresetId; safe: boolean; accent: boolean; product: boolean };
 export function loadPrefs(allowed: readonly string[]): LabelPrefs {
   let saved: Partial<LabelPrefs> = {}; try { saved = JSON.parse(localStorage.getItem(KEYS.labelPrefs) ?? "{}") ?? {}; } catch { /* unreadable: use the defaults */ }
-  return { layout: saved.layout === "CUSTOM" && allowed.includes("CUSTOM") ? "CUSTOM" : "A4", safe: saved.safe !== false, accent: saved.accent === true, product: saved.product !== false, sender: typeof saved.sender === "string" ? saved.sender : "" };
+  return { layout: saved.layout === "CUSTOM" && allowed.includes("CUSTOM") ? "CUSTOM" : "A4", safe: saved.safe !== false, accent: saved.accent === true, product: saved.product !== false };
 }
 export const savePrefs = (prefs: LabelPrefs): void => localStorage.setItem(KEYS.labelPrefs, JSON.stringify(prefs));
 export const allowedLayouts = (user: unknown): string[] => (user as { layouts?: string[] } | null)?.layouts ?? ["A4"];
@@ -19,6 +20,11 @@ export const asPrinted = (rows: BatchRow[], prefs: LabelPrefs): BatchRow[] => (p
 
 /** Print choices for one batch: its own product choice comes on top of the remembered ones. */
 export const batchPrefs = (prefs: LabelPrefs, info: BatchInfo): LabelPrefs => ({ ...prefs, product: prefs.product && info.product !== "off" });
+/** A product column that holds addresses or phone numbers never prints unless the customer asked for it. Also covers batches imported before the import checked this. */
+export function guardProduct(info: BatchInfo, rows: readonly BatchRow[]): boolean {
+  if (info.product || !doubtfulColumns(rows).includes("product")) return false;
+  info.product = "off"; return true;
+}
 export const missingSender = (row: BatchRow) => !row.senderName.trim() || !row.senderAddress.trim();
 const FIELD: Record<string, string> = { "tracking text": "article number", "order ID": "order ID", "destination city": "city", landmark: "near by", sender: "sender name", "declared amount and commission": "amount" };
 /** The engine's reason in the customer's words. */

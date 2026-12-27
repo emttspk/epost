@@ -11,7 +11,7 @@ import type { ImportMapping, Order } from "../types";
 import { Selection } from "./selection";
 
 export type BatchRow = Order & { dispatchDate: string };
-export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; senderInFile: boolean; /** The customer's choice for this batch: "fit" prints records without a product that does not fit, "off" prints none. */ product?: "fit" | "off"; fingerprint?: string };
+export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; /** The customer's choice for this batch: "fit" prints records without a product that does not fit, "off" prints none, "on" prints them although they look wrong. */ product?: "fit" | "off" | "on"; fingerprint?: string };
 export type User = { id: string; email: string; name: string };
 
 export const CURRENT_KEY = "epost-current-batch";
@@ -25,7 +25,7 @@ const NOTES = ["Phone cell was numeric", "Exact contact match", "Duplicate conta
 export const rowProblem = (row: Order): string | undefined => row.warnings.find((warning) => !NOTES.some((note) => warning.startsWith(note)));
 export const isValuePayable = (row: Order) => { const prefix = classifyTrackingPrefix(row.tracking); return prefix === "VPL" || prefix === "VPP"; };
 export function buildRows(headers: string[], cells: unknown[][], mapping: ImportMapping, csv: boolean, date1904: boolean, dispatchColumn: number, parseDate: (value: unknown) => string): BatchRow[] {
-  const rows = normalizeRows(headers, cells, mapping, csv, date1904) as BatchRow[];
+  const rows = normalizeRows(headers, cells, { ...mapping, senderName: "", senderAddress: "" }, csv, date1904) as BatchRow[];
   rows.forEach((row, i) => {
     row.warnings = row.warnings.filter((warning) => !warning.startsWith("Sender "));
     const raw = dispatchColumn < 0 ? "" : cells[i][dispatchColumn];
@@ -79,7 +79,7 @@ export class Batches {
     const byId = new Map(local.map((b) => [b.id, b]));
     for (const b of (remote?.ok ? remote.data.batches : []) as { id: string; name: string; total: number; invalid: number; complete: boolean; createdAt: number; updatedAt: number }[]) {
       if (byId.has(b.id) || !b.complete) continue;
-      byId.set(b.id, { id: b.id, owner: this.owner, name: b.name, total: b.total, invalid: b.invalid, createdAt: b.createdAt * 1000, updatedAt: b.updatedAt * 1000, saved: true, local: false, senderInFile: true });
+      byId.set(b.id, { id: b.id, owner: this.owner, name: b.name, total: b.total, invalid: b.invalid, createdAt: b.createdAt * 1000, updatedAt: b.updatedAt * 1000, saved: true, local: false });
     }
     return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
   }

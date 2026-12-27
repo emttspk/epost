@@ -1,6 +1,7 @@
 // EPOST-006C performance: one import and module switching at 100, 1,000, 4,000 and 20,000 fictional records, in a real browser on the built site.
 // BASELINE_DIST=<dist of an earlier release> measures the earlier label application with the same files for comparison.
 // Limits are generous guards against regressions, not targets; the measured numbers are written to the evidence folder.
+import { seedSenderProfile } from "./lib/sender.mjs";
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
@@ -28,7 +29,7 @@ async function site(dist, port) {
 }
 const browser = await chromium.launch({ executablePath: chromeExecutable(), headless: true, args: ["--enable-precise-memory-info"] });
 async function session(base) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL: base }), page = await ctx.newPage(), cdp = await ctx.newCDPSession(page); await cdp.send("Network.enable"); await cdp.send("HeapProfiler.enable");
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL: base }), page = (await seedSenderProfile(ctx), await ctx.newPage()), cdp = await ctx.newCDPSession(page); await cdp.send("Network.enable"); await cdp.send("HeapProfiler.enable");
   let bytes = 0, sent = 0; cdp.on("Network.loadingFinished", (e) => { bytes += e.encodedDataLength; }); page.on("request", (r) => { sent += (r.postData() ?? "").length; });
   const heap = async () => { await cdp.send("HeapProfiler.collectGarbage"); return Math.round((await page.evaluate(() => performance.memory.usedJSHeapSize)) / 104857.6) / 10; };
   return { ctx, page, heap, take: () => { const out = { kB: Math.round(bytes / 1024), sent }; bytes = sent = 0; return out; } };

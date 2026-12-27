@@ -24,7 +24,7 @@ function refresh(): void {
 }
 async function use(next: OpenBatch): Promise<void> {
   open = next; work.hidden = false;
-  picker = new SenderPicker($("#senderBox"), next.info, next.rows, refresh); rows = picker.apply(next.rows);
+  picker = new SenderPicker($("#senderBox"), refresh); rows = picker.apply(next.rows);
   table = new RecordsTable($("#moRecords"), { rows: () => rows, include: isValuePayable, problem, amount, selection: next.selection, onSelect: refresh, label: "Value-payable records", onEdit: (i) => editRecord(next.store, next.info, next.rows, i, refresh, problem(rows[i])) });
   if (GATE_OPEN && !show) { const { mountMoOutput } = await import("./mo-output"); $("#moGated").hidden = true; $("#moOutput").hidden = false; show = mountMoOutput($("#moOutput")); }
   refresh();

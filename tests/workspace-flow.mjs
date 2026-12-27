@@ -42,7 +42,7 @@ async function run(label, viewport) {
   // F01 one upload on the dashboard
   await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" });
   assert.deepEqual(await page.locator(".ws-services a").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
-  for (const kind of ["xlsx", "csv"]) { const [d] = await Promise.all([page.waitForEvent("download"), page.locator(`a[href="/samples/epost-sample.${kind}"]`).click()]); assert.equal(d.suggestedFilename(), `epost-sample.${kind}`); }
+  for (const kind of ["xlsx"]) { const [d] = await Promise.all([page.waitForEvent("download"), page.locator(`a[href="/samples/epost-sample.${kind}"]`).click()]); assert.equal(d.suggestedFilename(), `epost-sample.${kind}`); }
   await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "4 records imported");
   assert.equal(await page.locator("#batchName").innerText(), "epost-sample.xlsx"); assert.equal(await page.locator("#batchCount").innerText(), "4 records"); assert.equal(await page.locator("#countValid").innerText(), "4 valid"); assert.equal(await page.locator("#countInvalid").isVisible(), false);
   await page.locator('#labelPreview canvas[data-verified="true"]').waitFor(); assert.match(await page.locator("#labelPreview").innerText(), /Sample Receiver One/u);

@@ -5,7 +5,7 @@ Protected document. One spreadsheet is imported once on the workspace dashboard 
 ## Data flow
 
 1. **File → browser.** The dashboard (`src/workspace/importer.ts`) hands the file to a Web Worker (`import.worker.ts`). It is parsed once (`src/import-file.ts`, limits 25 MB and 20,000 records). The workbook is never stored or sent.
-2. **Matching.** `src/workspace/match.ts` matches the columns: the label engine's own names, then other common names. Two candidates or an unclear name stay open for the customer. The customer's own match is remembered (account sync `lastMapping`) and applied to the next file.
+2. **Matching.** `src/workspace/match.ts` matches the columns: the label engine's own names, then other common names. Two candidates or an unclear name stay open for the customer. The customer's own match is remembered (account sync `lastMapping`) and applied to the next file. Sender columns are ignored: the sender is always a saved profile. A file that was imported before opens its batch and offers its columns again; using other columns rebuilds that batch.
 3. **Validation, once.** `buildRows` applies the label engine's rules and stores the result with each record. `rowProblem` is the single "needs correction" rule. A module adds only its own check: label layout, value-payable amount, dispatch date, complaint eligibility.
 4. **Working copy.** IndexedDB `epost-workspace` (`batches`, `rows` in parts of 1,000), tied to the signed-in customer. Another customer's data is deleted when the next customer signs in; sign-out deletes the database. A service outage never deletes anything.
 5. **Account copy, only with consent.** The customer ticks "Save this batch in my account". The server refuses to create a batch without `consent: true`.
@@ -18,6 +18,8 @@ A batch record is a **draft**. Importing a file, printing a label or creating a 
 `site/batch-schema.js` is the one definition used by the browser, the Worker and the tests. A stored record is an array of text values in this fixed order (append only, never reorder):
 
 `orderId, orderDate, serial, name, phone, address, tracking, cod, product, city, province, landmark, senderName, senderAddress, dispatchDate`
+
+`senderName` and `senderAddress` stay in the order for older batches but are always written empty and ignored when read.
 
 Values are kept as text exactly as given, including leading zeros and amounts. E-mail, social name and every other column are not part of the schema.
 
