@@ -1,4 +1,4 @@
-/** Settings: the only place where saved sender profiles are changed. */
+/** Settings: add and change saved sender profiles. */
 import { $ } from "../../site/api.js";
 import { startSync } from "../../site/sync.js";
 import { SenderPicker } from "./sender";

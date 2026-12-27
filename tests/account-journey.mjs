@@ -55,7 +55,7 @@ try {
     ok(`${name}-J3 fictional CSV imported once on the dashboard with an automatic label preview`);
     // J4 Labels: sender profile, sheet preview, PDF
     await page.locator('.ws-services a[data-service="labels"]').click(); await page.waitForURL("**/workspace/labels/"); await page.locator("#senderEdit").click();
-    for (const [field, value] of Object.entries({ title: "Main shop", senderName: "Journey Sender", address: "5 Sample Road", city: "Lahore" })) await page.locator(`#senderForm [name="${field}"]`).fill(value);
+    for (const [field, value] of Object.entries({ title: "Main shop", senderName: "Journey Sender", address: "5 Sample Road", city: "Lahore", telephone: "0300-0000009" })) await page.locator(`#senderForm [name="${field}"]`).fill(value);
     await page.locator("#senderForm button[type=submit]").click(); await page.locator("#labelsCount", { hasText: "3 labels" }).waitFor();
     await page.waitForFunction(() => document.querySelectorAll('#sheet canvas[data-verified="true"]').length === 3);
     assert.equal((await page.locator('#sheet .label[data-label-index="0"] .footer-sender').innerText()).trim(), "Journey Sender");

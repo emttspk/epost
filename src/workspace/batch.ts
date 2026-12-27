@@ -12,7 +12,7 @@ import { checkRecord } from "./rules";
 import { Selection } from "./selection";
 
 export type BatchRow = Order & { dispatchDate: string };
-export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; /** The customer's choice for this batch: "fit" prints records without a product that does not fit, "off" prints none, "on" prints them although they look wrong. */ product?: "fit" | "off" | "on"; fingerprint?: string };
+export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; /** The customer's choice for this batch: "fit" prints records without a product that does not fit, "on" also prints products that look like an address or phone number. ("off" from EPOST-006D has no effect any more.) */ product?: "fit" | "off" | "on"; fingerprint?: string; /** Where each value came from: field -> column of the file, and the columns that were not used. Kept on this device. */ columns?: Record<string, string>; unused?: string[] };
 export type User = { id: string; email: string; name: string };
 
 export const CURRENT_KEY = "epost-current-batch";

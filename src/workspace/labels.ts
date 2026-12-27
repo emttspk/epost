@@ -6,8 +6,8 @@ import { createLabelOutput, type LabelItem } from "../label-output";
 import { DEFAULT_CAPTIONS } from "../sender";
 import { rowProblem, type BatchRow } from "./batch";
 import { count, openBatchBar, type OpenBatch } from "./batch-bar";
-import { allowedLayouts, asPrinted, batchPrefs, checkLabels, guardProduct, loadPrefs, missingSender, paperOf, reasonList, savePrefs } from "./label-check";
-import { doubtfulColumns } from "./match";
+import { allowedLayouts, asPrinted, checkLabels, loadPrefs, markSender, paperOf, reasonList, savePrefs, senderGap } from "./label-check";
+import { misplacedProduct } from "./match";
 import { RecordsTable, editRecord } from "./records";
 import { SenderPicker, remember, remembered } from "./sender";
 import { drawSheet, sheetScale } from "./sheet-preview";
@@ -49,48 +49,46 @@ function summary(): void {
   const now = inPart(), blocked = asked.filter((i) => problem(rows[i], i)), sheets = pagesForCount(now.length, position);
   printBtn.textContent = `Print ${count(now.length)} label${now.length === 1 ? "" : "s"}`; printBtn.disabled = pdfBtn.disabled = busy || !reasons || !now.length;
   // Without a sender nothing can be printed yet; the sheet still shows the selected records.
-  const waiting = asked.filter((i) => missingSender(rows[i]) && !rowProblem(rows[i]));
+  const waiting = asked.filter((i) => senderGap(rows[i]) && !rowProblem(rows[i]));
   draft = !now.length || !reasons ? (waiting.length ? waiting : undefined) : undefined;
-  $("#labelsCount").textContent = draft ? `Choose or add a sender to print ${count(waiting.length)} label${waiting.length === 1 ? "" : "s"}.` : !asked.length ? "No records selected. Tick the records to print in the list below." : `${count(now.length)} label${now.length === 1 ? "" : "s"} · ${count(sheets)} sheet${sheets === 1 ? "" : "s"}${position > 1 ? ` · first sheet starts at label ${position}` : ""}`;
+  $("#labelsCount").textContent = draft ? `${senderGap(rows[waiting[0]]) === "Choose a sender" ? "Choose or add a sender" : "Add the sender's telephone"} to print ${count(waiting.length)} label${waiting.length === 1 ? "" : "s"}.` : !asked.length ? "No records selected. Tick the records to print in the list below." : `${count(now.length)} label${now.length === 1 ? "" : "s"} · ${count(sheets)} sheet${sheets === 1 ? "" : "s"}${position > 1 ? ` · first sheet starts at label ${position}` : ""}`;
   leftOut.hidden = Boolean(draft) || !reasons || !blocked.length;
   if (!leftOut.hidden) {
     const show = el("button", { type: "button", className: "small-btn", textContent: "Show them", onclick: () => { table.show("problems"); $("#labelRecords").scrollIntoView({ block: "start" }); } });
-    leftOut.replaceChildren(el("b", { textContent: `${count(blocked.length)} of ${count(asked.length)} ${scope.value === "all" ? "records" : "selected records"} will not print` }), reasonList(blocked.map((i) => reasons![i])), ...without(blocked), show);
+    leftOut.replaceChildren(el("b", { textContent: `${count(blocked.length)} of ${count(asked.length)} ${scope.value === "all" ? "records" : "selected records"} will not print` }), reasonList(blocked.map((i) => reasons![i])), ...without(blocked), ...(blocked.some((i) => reasons![i]?.startsWith("Sender ")) ? [el("button", { type: "button", className: "small-btn", id: "fixSender", textContent: "Edit sender", onclick: () => picker.open() })] : []), show);
   }
   productLine();
   drawPage();
 }
-/** One click for records that fail because of their product: the whole column when it holds something else, otherwise only those records. */
+/** One click for records that fail because of their product: only those print without it. */
 function without(blocked: number[]): Node[] {
   const long = blocked.filter((i) => /^Product\b.*too long/u.test(reasons![i] ?? "")).length; if (!long) return [];
-  const wrong = doubtfulColumns(open!.rows).includes("product");
-  return [...(wrong ? [el("p", { textContent: "The Product column seems to hold addresses or phone numbers." })] : []),
-    el("button", { type: "button", className: "small-btn", id: "noProduct", textContent: wrong ? "Print without the product line" : `Print ${long === 1 ? "it" : "them"} without the product line`, onclick: () => setProduct(wrong ? "off" : "fit") })];
+  return [el("button", { type: "button", className: "small-btn", id: "noProduct", textContent: `Print ${long === 1 ? "it" : "them"} without the product line`, onclick: () => setProduct("fit") })];
 }
 /** The product choice belongs to this batch; the records keep their product. */
-function setProduct(choice: "fit" | "off" | "on" | undefined): void { open!.info.product = choice; void open!.store.keep(open!.info).catch(() => {}); refresh(); }
+function setProduct(choice: "fit" | "on" | undefined): void { open!.info.product = choice; void open!.store.keep(open!.info).catch(() => {}); refresh(); }
 /** Says so whenever a product line is left off, with the way back. */
 function productLine(): void {
-  const off = !batchPrefs(prefs, open!.info).product, bare = off ? 0 : ready.filter((i) => !rows[i].product && open!.rows[i].product).length;
-  product.checked = !off; productNote.hidden = !off && !bare; if (productNote.hidden) return;
-  productNote.replaceChildren(off ? (doubtfulColumns(open!.rows).includes("product") ? "The product line is left off: the Product column seems to hold addresses or phone numbers. To choose another column, upload the file again on the Dashboard." : "The product line is left off.") : `${count(bare)} label${bare === 1 ? "" : "s"} without the product line.`, el("button", { type: "button", className: "small-btn", id: "withProduct", textContent: "Turn on", onclick: () => { prefs.product = true; savePrefs(prefs); setProduct("on"); } }));
+  const off = !prefs.product, bare = off ? [] : ready.filter((i) => !rows[i].product && open!.rows[i].product), wrong = bare.filter((i) => misplacedProduct(open!.rows[i])).length, n = bare.length;
+  product.checked = !off; productNote.hidden = !off && !n; if (productNote.hidden) return;
+  productNote.replaceChildren(off ? "The product line is left off." : `${count(n)} label${n === 1 ? "" : "s"} without the product line${wrong ? `: ${wrong === n ? "the" : `${count(wrong)} because the`} Product cell holds an address or phone number` : ""}.`, el("button", { type: "button", className: "small-btn", id: "withProduct", textContent: off ? "Turn on" : "Print it anyway", onclick: () => { prefs.product = true; savePrefs(prefs); setProduct(off ? undefined : "on"); } }));
 }
 const inPart = () => { const n = Number(part.value) || 0; return ready.slice(n * PART, (n + 1) * PART); };
 function drawPage(): void {
   const list = draft ?? inPart(), position = Number(start.value), pages = Math.max(1, pagesForCount(list.length, position)), preset = paper();
   page = Math.min(Math.max(0, page), pages - 1);
-  const slots = Array.from({ length: LABELS_PER_PAGE }, (_, slot) => { const i = page * LABELS_PER_PAGE + slot - (position - 1), index = list[i]; return i >= 0 && index !== undefined ? { row: rows[index], index } : undefined; });
+  const slots = Array.from({ length: LABELS_PER_PAGE }, (_, slot) => { const i = page * LABELS_PER_PAGE + slot - (position - 1), index = list[i]; return i >= 0 && index !== undefined ? { row: draft ? markSender(rows[index]) : rows[index], index } : undefined; });
   zoom = sheetScale(preset, sheetBox.clientWidth - 24);
   drawSheet(sheetBox, output, preset, slots, zoom, page === 0 ? position - 1 : 0);
   $("#sheetInfo").textContent = `Sheet ${count(page + 1)} of ${count(pages)}`; $<HTMLButtonElement>("#sheetPrev").disabled = page === 0; $<HTMLButtonElement>("#sheetNext").disabled = page >= pages - 1;
   $("#sheetPrev").hidden = $("#sheetNext").hidden = pages < 2;
 }
 /** New sender, size, captions or corrected data: apply, check again and redraw. The customer's selection is never changed here. */
-function refresh(): void { rows = asPrinted(picker.apply(open!.rows), batchPrefs(prefs, open!.info)); page = 0; void check(); table.render(); }
+function refresh(): void { rows = asPrinted(picker.apply(open!.rows, true), prefs, open!.info.product); page = 0; void check(); table.render(); }
 function use(next: OpenBatch): void {
-  open = next; if (guardProduct(open.info, open.rows)) void open.store.keep(open.info).catch(() => {}); work.hidden = false; start.value = "1"; scope.value = "selected"; $("#printedAsk").hidden = true;
+  open = next; work.hidden = false; start.value = "1"; scope.value = "selected"; $("#printedAsk").hidden = true;
   picker = new SenderPicker($("#senderBox"), refresh);
-  rows = asPrinted(picker.apply(open.rows), batchPrefs(prefs, open.info));
+  rows = asPrinted(picker.apply(open.rows, true), prefs, open.info.product);
   table = new RecordsTable($("#labelRecords"), { rows: () => rows, problem, selection: open.selection, onSelect: () => { scope.value = "selected"; page = 0; summary(); }, label: "Records in this batch",
     onEdit: (index) => editRecord(open!.store, open!.info, open!.rows, index, refresh, problem(rows[index], index)) });
   say(""); refresh();
@@ -121,7 +119,7 @@ start.replaceChildren(...Array.from({ length: LABELS_PER_PAGE }, (_, i) => el("o
 const paperNote = () => { const note = $("#paperNote"), preset = getPaperPreset(prefs.layout); safe.parentElement!.hidden = !preset.safeFrame; note.textContent = preset.marginWarning ?? ""; note.hidden = !preset.marginWarning; };
 size.addEventListener("change", () => { prefs.layout = size.value as PaperPresetId; savePrefs(prefs); paperNote(); refresh(); }); paperNote();
 safe.addEventListener("change", () => { prefs.safe = safe.checked; savePrefs(prefs); refresh(); }); accent.addEventListener("change", () => { prefs.accent = accent.checked; savePrefs(prefs); drawPage(); });
-product.addEventListener("change", () => { prefs.product = product.checked; savePrefs(prefs); setProduct(product.checked ? "on" : undefined); });
+product.addEventListener("change", () => { prefs.product = product.checked; savePrefs(prefs); setProduct(undefined); });
 start.addEventListener("change", () => { page = 0; summary(); }); scope.addEventListener("change", () => { page = 0; summary(); }); part.addEventListener("change", () => { page = 0; summary(); });
 $("#sheetPrev").addEventListener("click", () => { page -= 1; drawPage(); }); $("#sheetNext").addEventListener("click", () => { page += 1; drawPage(); });
 for (const box of captionInputs) { const key = box.dataset.caption as keyof typeof captions; box.value = captions[key]; box.addEventListener("change", () => { captions[key] = box.value; remember({ captions }); refresh(); }); }
