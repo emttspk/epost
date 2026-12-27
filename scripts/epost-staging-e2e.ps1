@@ -10,6 +10,10 @@ $shell = (Get-Process -Id $PID).Path
 & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-cloudflare-preflight.ps1') -Environment staging -Purpose deploy
 if ($LASTEXITCODE -ne 0) { Write-Host '[STOP] preflight failed'; exit 1 }
 foreach ($purpose in 'read', 'deploy') { & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-isolation-audit.ps1') -Purpose $purpose; if ($LASTEXITCODE -ne 0) { Write-Host '[STOP] isolation audit failed (EPOST-006B); nothing was deployed'; exit 1 } }
+# Staging shares the daily row-write limit of the account with production: never let a test run take the live site down.
+$written = Get-EPostRowsWrittenToday
+Write-Host "[CHECK] rows written in the account today: $written of 100,000 (a run starts only below 50,000)"
+if ($written -lt 0 -or $written -gt 50000) { Write-Host '[STOP] too little of the daily limit is left (or it cannot be read). Nothing was deployed. Run again after 00:00 UTC.'; exit 1 }
 Initialize-EPostNative
 $key = [EPost.CredStore]::Read('ePost/worker-STAGING_KEY-staging')
 if (-not $key) { Write-Host '[STOP] no staging key stored'; exit 1 }

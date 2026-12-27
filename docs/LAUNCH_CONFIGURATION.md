@@ -32,3 +32,8 @@ TXT `firebase=epost-auth` and the SPF record on the apex stay untouched. The dep
 ## Content that needs owner/legal review before a commercial launch
 
 Privacy policy and terms were drafted by the developer and are not legal advice. Contact address/process, retention period for the early-access list and the support contact must be confirmed by the owner.
+
+## Daily database limit (EPOST-006C)
+On the Workers Free plan the whole Cloudflare account may write 100,000 database rows a day. Staging and production share it. Beyond it no Durable Object starts until 00:00 UTC, so sign-in, registration and every saved record on the live site stop. A confirmed dispatch writes about 4 rows, so about 25,000 confirmed dispatches a day use it up for all customers together.
+- `scripts/epost-staging-e2e.ps1` does not start when more than 50,000 rows were written that day.
+- **Before opening the service to more customers, move the account to Workers Paid** (owner decision; 50 million rows a month included).

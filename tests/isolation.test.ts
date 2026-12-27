@@ -88,6 +88,13 @@ describe("fail-closed deployment guards", () => {
       if (at > -1) expect(at, `${change} after the preflight`).toBeGreaterThan(pre);
     }
   });
+  it("never lets a staging run use up the daily row-write limit that production needs", () => {
+    const s = read("scripts/epost-staging-e2e.ps1"), check = s.indexOf("$written = Get-EPostRowsWrittenToday");
+    expect(check).toBeGreaterThan(-1);
+    expect(s.slice(check, check + 400)).toMatch(/if \(\$written -lt 0 -or \$written -gt 50000\) \{[^}]*exit 1/);
+    expect(s.search(/node \$wrangler deploy/)).toBeGreaterThan(check);
+    expect(read("tests/tracking-api.mjs")).toContain("const VOLUME = REMOTE ? 500 : 4000;");
+  });
   it.each(["scripts/epost-deploy.ps1", "scripts/epost-staging-e2e.ps1", "scripts/epost-email-e2e.ps1"])("%s runs the live isolation audit with both credentials before deploying", (file) => {
     const s = read(file);
     const audit = s.indexOf("epost-isolation-audit.ps1");
