@@ -40,7 +40,7 @@ try {
     await page.locator('[name="name"]').fill("Journey Traders");
     await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW); await page.locator('[name="confirm"]').fill(PW);
     await page.locator('[name="terms"]').check(); await page.locator("button[type=submit]").click();
-    await page.locator(".form-status.ok").waitFor();
+    await page.locator("#regDone").waitFor();
     const mails = (await new Client(w.base).req(`/api/_test/outbox?to=${encodeURIComponent(email)}`)).data.messages;
     const link = /https?:\/\/\S+/.exec(mails.find((m) => /Confirm/.test(m.subject)).body)[0];
     await page.goto(new URL(link).pathname + new URL(link).search);

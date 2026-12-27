@@ -108,7 +108,15 @@ async function loadPdf(path, screenshotName) {
   return { pdf, page: pdf.getPage(0), pageCount: pdf.getPageCount(), text, hasRasterImage: operators.fnArray.some((op) => op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject) };
 }
 
+/** Chrome encodes canvas.toBlob() in idle time. A page that draws nothing gets idle time only after a 1 s fallback, so each image takes about 1,040 ms
+ *  instead of 25 ms (measured, EPOST-006D). A 2 px animation keeps frames coming, as a visible page with any movement does. Limits are unchanged. */
+const keepFrames = (page) => page.evaluate(() => {
+  if (window.__keepFrames) return; window.__keepFrames = true;
+  const dot = document.createElement("i"); dot.style.cssText = "position:fixed;right:0;bottom:0;width:2px;height:2px;pointer-events:none"; document.body.append(dot);
+  let n = 0; const frame = () => { n += 1; dot.style.opacity = String(0.5 + (n % 100) / 1000); requestAnimationFrame(frame); }; requestAnimationFrame(frame);
+});
 async function saveGeneratedPdf(page, path, timeout = 300000) {
+  await keepFrames(page);
   assert.equal(await page.locator("#savePdf").isDisabled(), false, `PDF control is disabled: ${await page.locator("body").innerText()}`);
   const downloadEvent = page.waitForEvent("download", { timeout });
   await page.locator("#savePdf").click();
@@ -150,6 +158,7 @@ async function saveMoGeneratedPdf(page, path, expectedPages, kind = "blank") {
 }
 
 async function saveMoLayoutPdf(page, path, expectedPages, timeout = 300000) {
+  await keepFrames(page);
   await page.waitForFunction(() => {
     const button = document.querySelector("#downloadMoLayoutPdf");
     const status = document.querySelector("#moMappingFitError")?.textContent ?? "";

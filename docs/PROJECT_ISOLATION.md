@@ -52,7 +52,7 @@ The label and Money Order printing implementation was migrated from an earlier p
 ## Administrator transfer procedure (verified by `tests/admin-transfer.mjs`)
 
 1. The new administrator registers and confirms an ordinary account on https://epost.pk.
-2. Set `ADMIN_EMAILS` to the new address plus the current one (`scripts/epost-worker-secret.ps1 -Name ADMIN_EMAILS -Environment production -Value ...`).
-3. The new administrator signs in and opens `/admin/`. Only after that works:
-4. Set `ADMIN_EMAILS` to the new address only. The previous address immediately becomes an ordinary customer (admin pages answer 404).
+2. Set `ADMIN_EMAILS` to the new address **first**, then the current one (`scripts/epost-worker-secret.ps1 -Name ADMIN_EMAILS -Environment production -Value ...`).
+3. The new administrator signs in and opens `/admin/`. This proves the access and removes every other address at once (EPOST-006D); the previous one becomes an ordinary customer (admin pages answer 404). The KV key `ops:owner-proven` records the time.
+4. Then set `ADMIN_EMAILS` to the new address only.
 5. Remove the previous administrator's account only if it holds no legitimate customer data and the owner agrees.

@@ -15,17 +15,17 @@ const problem = (row: BatchRow) => rowProblem(row) ?? (!row.senderName ? "Sender
 const amount = (row: BatchRow) => { const result = calculateCommission(row.cod); return result.ok ? `Rs. ${count(result.declaredAmount)}` : row.cod || "—"; };
 function refresh(): void {
   rows = picker.apply(open.rows);
-  const payable = rows.flatMap((row, i) => (isValuePayable(row) ? [i] : [])), ready = new Set(payable.filter((i) => !problem(rows[i])));
+  const payable = rows.flatMap((row, i) => (isValuePayable(row) ? [i] : [])), ready = new Set(payable.filter((i) => open.selection.has(open.rows[i]) && !problem(rows[i])));
   // The projection of the printing protocol decides eligibility; the checks above only explain what is missing.
   const { candidates } = projectMoRecords(rows, { selectedSourceIndexes: ready, requiredFields: [] }), total = candidates.reduce((sum, c) => sum + c.declaredPrincipalRupees, 0);
-  $("#moEligible").textContent = count(candidates.length); $("#moAmount").textContent = `Rs. ${count(total)}`; $("#moFix").textContent = count(payable.length - candidates.length); $("#moOther").textContent = count(rows.length - payable.length);
+  $("#moEligible").textContent = count(candidates.length); $("#moAmount").textContent = `Rs. ${count(total)}`; $("#moFix").textContent = count(payable.filter((i) => problem(rows[i])).length); $("#moOther").textContent = count(rows.length - payable.length);
   $("#moNone").hidden = payable.length > 0; $("#moRecords").hidden = payable.length === 0;
   table.render(); show?.(candidates);
 }
 async function use(next: OpenBatch): Promise<void> {
   open = next; work.hidden = false;
   picker = new SenderPicker($("#senderBox"), next.info, next.rows, refresh); rows = picker.apply(next.rows);
-  table = new RecordsTable($("#moRecords"), { rows: () => rows, include: isValuePayable, problem, amount, label: "Value-payable records", onEdit: (i) => editRecord(next.store, next.info, next.rows, i, refresh, problem(rows[i])) });
+  table = new RecordsTable($("#moRecords"), { rows: () => rows, include: isValuePayable, problem, amount, selection: next.selection, onSelect: refresh, label: "Value-payable records", onEdit: (i) => editRecord(next.store, next.info, next.rows, i, refresh, problem(rows[i])) });
   if (GATE_OPEN && !show) { const { mountMoOutput } = await import("./mo-output"); $("#moGated").hidden = true; $("#moOutput").hidden = false; show = mountMoOutput($("#moOutput")); }
   refresh();
 }

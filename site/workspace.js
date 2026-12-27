@@ -23,7 +23,7 @@ document.addEventListener("keydown", (event) => {
   if (body.classList.contains("ws-open")) { setOpen(false); menuBtn?.focus(); }
 });
 
-const LOCAL_KEYS = ["epost-sender-profiles-v1", "epost-label-templates-v1", "epost-label-mapping-v2", "epost-shipment-notebook-v1", "epost-sync-owner", "epost-sync-pending", "epost-current-batch", "epost-sender-choice"];
+const LOCAL_KEYS = ["epost-sender-profiles-v1", "epost-label-templates-v1", "epost-label-mapping-v2", "epost-shipment-notebook-v1", "epost-sync-owner", "epost-sync-pending", "epost-current-batch", "epost-sender-choice", "epost-label-prefs-v1"];
 document.querySelector("#wsSignout")?.addEventListener("click", async () => {
   try { await fetch("/api/auth/logout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", credentials: "same-origin" }); } catch { /* offline: still clear local copies */ }
   for (const key of LOCAL_KEYS) localStorage.removeItem(key);

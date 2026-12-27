@@ -54,7 +54,7 @@ try {
   await page.locator('[name="password"]').fill(PW1); await page.locator('[name="confirm"]').fill(PW1);
   await page.locator('[name="terms"]').check();
   await page.locator("button[type=submit]").click();
-  await page.locator(".form-status.ok").waitFor({ timeout: 30000 });
+  await page.locator("#regDone").waitFor({ timeout: 30000 }); assert.equal(await page.locator("#regEmail").innerText(), email); assert.equal(await page.locator("#regMail").isHidden(), true);
   ok("P1 registration accepted on production for the approved address");
   // 2 real delivery + confirmation
   const confirm = await delivered(/Confirm your email/);
@@ -64,7 +64,6 @@ try {
   assert.match(await page.locator(".form-status").innerText(), /verify/i);
   ok("P3 sign-in refused until the address is confirmed");
   await page.goto(await linkIn(confirm.id));
-  await page.locator('button[type=submit]').click();
   await page.locator("#verifyNext").waitFor({ state: "visible", timeout: 30000 });
   ok("P4 confirmation link verifies the account");
   await delivered(/Welcome to ePost/);

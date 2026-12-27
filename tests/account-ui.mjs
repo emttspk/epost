@@ -39,8 +39,8 @@ async function journey(name, viewport, email) {
   await audit(page, `${name} register`); await noOverflow(page, `${name} register`);
   await page.locator('[name="terms"]').check();
   await page.locator('button[type=submit]').click();
-  await page.locator(".form-status.ok").waitFor();
-  assert.match(await page.locator(".form-status").innerText(), /confirmation email/);
+  await page.locator("#regDone").waitFor();
+  assert.match(await page.locator("#regDone").innerText(), /Application submitted successfully\. Check your email to verify your ePost account\./); await audit(page, `${name} submitted`); await noOverflow(page, `${name} submitted`);
   // sign-in refused until verified
   await page.goto("/login/");
   await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW);
@@ -68,7 +68,8 @@ async function journey(name, viewport, email) {
   assert.match(await page.locator('.ws-services a[data-service="money-orders"]').innerText(), /Opens after validation/);
   await page.locator("#batchFile").setInputFiles("public/samples/epost-sample.csv"); await page.locator("#importStatus", { hasText: "4 records imported" }).waitFor(); // calibration sheets live in Labels (EPOST-006C)
   await page.goto("/workspace/labels/"); await page.locator("#labelsWork summary", { hasText: "More options" }).click();
-  for (const id of ["A4", "CUSTOM"]) {
+  assert.equal(await page.locator('[data-calibration="CUSTOM"]').isVisible(), false, "custom sheets need a permission (EPOST-006D)");
+  for (const id of ["A4"]) {
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator(`[data-calibration="${id}"]`).click()]);
     const bytes = readFileSync(await download.path());
     assert.equal(bytes.subarray(0, 5).toString(), "%PDF-", `calibration ${id} is a PDF`);
@@ -147,7 +148,7 @@ try {
   // admin console
   const ctxA = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL: w.base });
   const ap = await ctxA.newPage();
-  await ap.goto("/register/"); await ap.locator('[name="name"]').fill("Admin"); await ap.locator('[name="email"]').fill("admin@example.com"); await ap.locator('[name="password"]').fill(PW); await ap.locator('[name="confirm"]').fill(PW); await ap.locator('[name="terms"]').check(); await ap.locator("button[type=submit]").click(); await ap.locator(".form-status.ok").waitFor();
+  await ap.goto("/register/"); await ap.locator('[name="name"]').fill("Admin"); await ap.locator('[name="email"]').fill("admin@example.com"); await ap.locator('[name="password"]').fill(PW); await ap.locator('[name="confirm"]').fill(PW); await ap.locator('[name="terms"]').check(); await ap.locator("button[type=submit]").click(); await ap.locator("#regDone").waitFor();
   await ap.goto(await linkFor("admin@example.com", /Confirm/)); await ap.locator("#verifyNext").waitFor({ state: "visible" });
   await ap.goto("/login/"); await ap.locator('[name="email"]').fill("admin@example.com"); await ap.locator('[name="password"]').fill(PW); await ap.locator("button[type=submit]").click(); await ap.waitForURL("**/workspace/");
   await ap.goto("/admin/"); await ap.locator("#userRows tr").first().waitFor();

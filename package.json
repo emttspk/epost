@@ -26,6 +26,8 @@
     "test:admin-transfer": "node tests/admin-transfer.mjs",
     "test:mo-parity": "node tests/mo-reference-parity.mjs",
     "test:batches-api": "node tests/batches-api.mjs",
+    "test:experience-api": "node tests/experience-api.mjs",
+    "test:experience-ui": "node tests/experience-ui.mjs",
     "test:workspace-flow": "node tests/workspace-flow.mjs",
     "test:workspace-parity": "node tests/workspace-parity.mjs",
     "test:workspace-benchmark": "node tests/workspace-benchmark.mjs"

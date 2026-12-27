@@ -22,8 +22,10 @@ else {
     body.replaceChildren();
     for (const c of data.users ?? []) {
       const tr = el("tr");
-      for (const text of [c.email, c.name, c.type, c.status, c.verified ? "Yes" : "No", new Date(c.createdAt * 1000).toLocaleDateString("en-PK"), c.usage.shipments, c.usage.labels, c.usage.moneyOrders, c.usage.complaints]) tr.append(el("td", { textContent: String(text) }));
+      for (const text of [c.email, c.name, c.type, c.status, c.verified ? "Yes" : "No", new Date(c.createdAt * 1000).toLocaleDateString("en-PK"), c.usage.shipments, c.usage.labels, c.usage.moneyOrders, c.usage.complaints, c.layouts.includes("CUSTOM") ? "A4 + custom" : "A4"]) tr.append(el("td", { textContent: String(text) }));
       const tools = el("div", { className: "row-actions" });
+      const custom = c.layouts.includes("CUSTOM"), size = el("button", { type: "button", className: "small-btn", textContent: custom ? "Remove custom size" : "Allow custom size" });
+      size.addEventListener("click", () => act(c, "layouts", { layouts: custom ? [] : ["CUSTOM"] })); tools.append(size);
       if (c.id === me.data.user.id) tools.append("(you)");
       else if (c.admin) tools.append("(administrator)");
       else {

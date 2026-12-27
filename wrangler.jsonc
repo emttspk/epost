@@ -14,7 +14,7 @@
   "kv_namespaces": [{ "binding": "EPOST_FORMS", "id": "d5a4a16a60a14398b389c1d6cfacc199" }],
   "durable_objects": { "bindings": [{ "name": "DIRECTORY", "class_name": "Directory" }, { "name": "ACCOUNT", "class_name": "Account" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Directory", "Account"] }],
-  "vars": { "APEX_HOST": "epost.pk", "PUBLIC_ORIGIN": "https://staging.epost.pk" },
+  "vars": { "APEX_HOST": "epost.pk", "PUBLIC_ORIGIN": "https://staging.epost.pk", "DAILY_BULK_ROWS": "20000" },
   "env": {
     "production": {
       "name": "epost",
@@ -29,7 +29,7 @@
       "kv_namespaces": [{ "binding": "EPOST_FORMS", "id": "5c583633ed9947e8841f5b246a67226c" }],
       "durable_objects": { "bindings": [{ "name": "DIRECTORY", "class_name": "Directory" }, { "name": "ACCOUNT", "class_name": "Account" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Directory", "Account"] }],
-      "vars": { "APEX_HOST": "epost.pk", "PUBLIC_ORIGIN": "https://epost.pk" }
+      "vars": { "APEX_HOST": "epost.pk", "PUBLIC_ORIGIN": "https://epost.pk", "DAILY_BULK_ROWS": "75000" }
     }
   }
 }

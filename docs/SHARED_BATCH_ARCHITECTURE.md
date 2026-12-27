@@ -9,7 +9,7 @@ Protected document. One spreadsheet is imported once on the workspace dashboard 
 3. **Validation, once.** `buildRows` applies the label engine's rules and stores the result with each record. `rowProblem` is the single "needs correction" rule. A module adds only its own check: label layout, value-payable amount, dispatch date, complaint eligibility.
 4. **Working copy.** IndexedDB `epost-workspace` (`batches`, `rows` in parts of 1,000), tied to the signed-in customer. Another customer's data is deleted when the next customer signs in; sign-out deletes the database. A service outage never deletes anything.
 5. **Account copy, only with consent.** The customer ticks "Save this batch in my account". The server refuses to create a batch without `consent: true`.
-6. **Modules** read the working copy (or load the account copy) and draw only what is visible: 25 records per page, one sheet at a time, PDFs on request.
+6. **Modules** read the working copy (or load the account copy) and draw only what is visible: 10 records per page (or 25/50), one sheet at a time, PDFs on request.
 
 A batch record is a **draft**. Importing a file, printing a label or creating a PDF never records a booking or dispatch. A shipment exists only after the customer confirms the hand-over in Tracking.
 
@@ -71,3 +71,8 @@ Measured by `tests/workspace-benchmark.mjs`, 2026-12-27, Chrome 159, local site,
 | 20,000 | 1.5 s | not possible (limit 5,000) | 137 ms | 512 ms | 0.4 s | 3.6 MB |
 
 An import sends 0 bytes of customer data.
+
+## Selection and label check (EPOST-006D)
+- IndexedDB `epost-workspace` version 2 adds `selection`: the selected record numbers of each batch. A new batch starts with every record selected. It stays in this browser and is deleted with the batch.
+- Tables show 10, 25 or 50 records per page (10 at first) with page, filtered and full selection.
+- `src/workspace/label-check.ts` runs the label engine's own check for every record. The dashboard and Labels both show how many records can be printed and why the others cannot. "Valid" means complete data; it does not mean that the text fits a label.

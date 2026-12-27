@@ -2,7 +2,7 @@
 // their own account; signed-out visitors keep using local storage only (nothing leaves the device). Shared by the label workspace and Tracking.
 const OWNER = "epost-sync-owner";
 export const KEYS = {
-  profiles: "epost-sender-profiles-v1", templates: "epost-label-templates-v1", lastMapping: "epost-label-mapping-v2", shipments: "epost-shipment-notebook-v1",
+  profiles: "epost-sender-profiles-v1", templates: "epost-label-templates-v1", lastMapping: "epost-label-mapping-v2", shipments: "epost-shipment-notebook-v1", labelPrefs: "epost-label-prefs-v1",
 };
 /** Names changed in this browser whose account copy is not confirmed yet. Survives a page change, so a quick switch between modules never loses the change. */
 const PENDING = "epost-sync-pending";

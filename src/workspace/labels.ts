@@ -6,51 +6,55 @@ import { createLabelOutput, type LabelItem } from "../label-output";
 import { DEFAULT_CAPTIONS } from "../sender";
 import { rowProblem, type BatchRow } from "./batch";
 import { count, openBatchBar, type OpenBatch } from "./batch-bar";
+import { allowedLayouts, asPrinted, checkLabels, loadPrefs, missingSender, paperOf, reasonList, savePrefs } from "./label-check";
 import { RecordsTable, editRecord } from "./records";
-import { SenderPicker, remember, remembered } from "./sender";
+import { SenderPicker, remember, remembered, useSender } from "./sender";
 import { drawSheet, sheetScale } from "./sheet-preview";
 
 const PART = 5000; // labels per print job or PDF file
-await startSync(["profiles", "templates", "lastMapping"]).catch(() => null);
-const work = $("#labelsWork"), status = $("#labelsStatus"), size = $<HTMLSelectElement>("#paperPreset"), start = $<HTMLSelectElement>("#startPosition"), safe = $<HTMLInputElement>("#safeArea"), accent = $<HTMLInputElement>("#colorAccent"), scope = $<HTMLSelectElement>("#printScope"), part = $<HTMLSelectElement>("#printPart");
+const user = await startSync(["profiles", "templates", "lastMapping", "labelPrefs"]).catch(() => null);
+const work = $("#labelsWork"), status = $("#labelsStatus"), size = $<HTMLSelectElement>("#paperPreset"), start = $<HTMLSelectElement>("#startPosition"), safe = $<HTMLInputElement>("#safeArea"), accent = $<HTMLInputElement>("#colorAccent"), product = $<HTMLInputElement>("#showProduct"), scope = $<HTMLSelectElement>("#printScope"), part = $<HTMLSelectElement>("#printPart"), leftOut = $("#leftOut");
 const captionInputs = [...document.querySelectorAll<HTMLInputElement>("[data-caption]")], printBtn = $<HTMLButtonElement>("#printLabels"), pdfBtn = $<HTMLButtonElement>("#labelsPdf"), sheetBox = $("#sheet");
+// Label sizes this customer may use: A4 for everybody, others only with the administrator's permission (the account copy is checked by the server too).
+const allowed = allowedLayouts(user), prefs = loadPrefs(allowed);
+if (allowed.includes("CUSTOM")) { size.append(el("option", { value: "CUSTOM", textContent: "190.5 × 254 mm · 63 × 42 mm · 18 per sheet" })); $('[data-calibration="CUSTOM"]').hidden = false; }
+size.value = prefs.layout; safe.checked = prefs.safe; accent.checked = prefs.accent; product.checked = prefs.product; useSender(prefs.sender);
 let open: OpenBatch | undefined, rows: BatchRow[] = [], picker: SenderPicker, table: RecordsTable, zoom = 1, page = 0, busy = false;
-let blockers: Array<string | undefined> = [], checked = 0, checkRun = 0;
-const selected = new Set<number>(), captions = { ...DEFAULT_CAPTIONS, ...remembered().captions };
+let reasons: Array<string | undefined> | undefined, checkRun = 0; // undefined while the layout check runs
+const captions = { ...DEFAULT_CAPTIONS, ...remembered().captions };
 const say = (text: string, bad = false) => { status.textContent = text; status.className = `form-status ${bad ? "err" : "ok"}`; };
-const paper = () => { const preset = getPaperPreset(size.value as PaperPresetId); return preset.safeFrame && !safe.checked ? { ...preset, safeFrame: false } : preset; };
+const paper = () => paperOf(prefs);
 const output = createLabelOutput({
-  get rows() { return rows; }, captions, get zoom() { return zoom; }, get colorAccent() { return accent.checked; }, paper,
+  get rows() { return rows; }, captions, get zoom() { return zoom; }, get colorAccent() { return prefs.accent; }, paper,
   onPrintRequested() { say("Print window opened. Use Actual size / 100% and turn off browser headers and footers."); $("#printedAsk").hidden = false; },
   onPrintBlocked(message) { say(message, true); },
 });
 
-// ---------- layout check: first the visible sheet, then the rest in small slices so the page never freezes ----------
-const missingSender = (row: BatchRow) => !row.senderName || !row.senderAddress;
-const problem = (_: BatchRow, index: number) => { const why = index < checked ? blockers[index] : rowProblem(rows[index]); return why?.startsWith("Sender ") && missingSender(rows[index]) ? "Choose a sender" : why; };
+// ---------- layout check, then exactly the selected printable records ----------
+const problem = (row: BatchRow, index: number) => (reasons ? reasons[index] : rowProblem(row));
 async function check(): Promise<void> {
-  const run = ++checkRun; blockers = new Array(rows.length); checked = 0;
-  while (checked < rows.length && run === checkRun) {
-    const until = performance.now() + 24;
-    while (checked < rows.length && performance.now() < until) { blockers[checked] = output.printBlocker(rows[checked]); if (blockers[checked] && !missingSender(rows[checked])) selected.delete(checked); checked += 1; }
-    $("#checkNote").textContent = checked < rows.length ? `Checking the layout… ${count(checked)} of ${count(rows.length)}` : "";
-    await new Promise((resolve) => setTimeout(resolve));
-  }
-  if (run === checkRun) { summary(); table.render(); }
+  const run = ++checkRun; reasons = undefined; summary();
+  const done = await checkLabels(output, rows, () => run === checkRun, (n) => { $("#checkNote").textContent = n < rows.length ? `Checking the layout… ${count(n)} of ${count(rows.length)}` : ""; });
+  if (done && run === checkRun) { reasons = done; $("#checkNote").textContent = ""; summary(); table.render(); }
 }
-const chosen = (): number[] => scope.value === "selected" ? [...selected].filter((i) => !problem(rows[i], i)).sort((a, b) => a - b) : rows.flatMap((row, i) => (problem(row, i) ? [] : [i]));
+const wanted = (): number[] => rows.flatMap((_, i) => (scope.value === "all" || open!.selection.has(open!.rows[i]) ? [i] : []));
 const items = (list: number[]): LabelItem[] => list.map((index) => ({ row: rows[index], index }));
 let ready: number[] = [], draft: number[] | undefined;
 function summary(): void {
-  ready = chosen(); const position = Number(start.value), parts = Math.max(1, Math.ceil(ready.length / PART));
+  const asked = wanted(); ready = asked.filter((i) => !problem(rows[i], i)); const position = Number(start.value), parts = Math.max(1, Math.ceil(ready.length / PART));
   part.parentElement!.hidden = parts < 2;
   if (part.options.length !== parts) part.replaceChildren(...Array.from({ length: parts }, (_, i) => el("option", { value: String(i), textContent: `Part ${i + 1} of ${parts}` })));
-  const now = inPart(), blocked = rows.reduce((n, row, i) => n + (problem(row, i) ? 1 : 0), 0);
-  printBtn.textContent = `Print ${count(now.length)} label${now.length === 1 ? "" : "s"}`; printBtn.disabled = pdfBtn.disabled = busy || !now.length;
-  // Without a sender nothing can be printed yet; the sheet still shows the imported records.
-  const waiting = now.length ? 0 : rows.reduce((n, row) => n + (missingSender(row) && !rowProblem(row) ? 1 : 0), 0);
-  draft = waiting ? rows.flatMap((row, i) => (rowProblem(row) ? [] : [i])) : undefined;
-  $("#labelsCount").textContent = waiting ? `Choose or add a sender to print ${count(waiting)} label${waiting === 1 ? "" : "s"}.` : `${count(now.length)} label${now.length === 1 ? "" : "s"} · ${count(pagesForCount(now.length, position))} sheet${pagesForCount(now.length, position) === 1 ? "" : "s"}${blocked ? ` · ${count(blocked)} left out until corrected` : ""}`;
+  const now = inPart(), blocked = asked.filter((i) => problem(rows[i], i)), sheets = pagesForCount(now.length, position);
+  printBtn.textContent = `Print ${count(now.length)} label${now.length === 1 ? "" : "s"}`; printBtn.disabled = pdfBtn.disabled = busy || !reasons || !now.length;
+  // Without a sender nothing can be printed yet; the sheet still shows the selected records.
+  const waiting = asked.filter((i) => missingSender(rows[i]) && !rowProblem(rows[i]));
+  draft = !now.length || !reasons ? (waiting.length ? waiting : undefined) : undefined;
+  $("#labelsCount").textContent = draft ? `Choose or add a sender to print ${count(waiting.length)} label${waiting.length === 1 ? "" : "s"}.` : !asked.length ? "No records selected. Tick the records to print in the list below." : `${count(now.length)} label${now.length === 1 ? "" : "s"} · ${count(sheets)} sheet${sheets === 1 ? "" : "s"}`;
+  leftOut.hidden = Boolean(draft) || !reasons || !blocked.length;
+  if (!leftOut.hidden) {
+    const show = el("button", { type: "button", className: "small-btn", textContent: "Show them", onclick: () => { table.show("problems"); $("#labelRecords").scrollIntoView({ block: "start" }); } });
+    leftOut.replaceChildren(el("b", { textContent: `${count(blocked.length)} of ${count(asked.length)} ${scope.value === "all" ? "records" : "selected records"} will not print` }), reasonList(blocked.map((i) => reasons![i])), show);
+  }
   drawPage();
 }
 const inPart = () => { const n = Number(part.value) || 0; return ready.slice(n * PART, (n + 1) * PART); };
@@ -62,29 +66,28 @@ function drawPage(): void {
   drawSheet(sheetBox, output, preset, slots, zoom);
   $("#sheetInfo").textContent = `Sheet ${count(page + 1)} of ${count(pages)}`; $<HTMLButtonElement>("#sheetPrev").disabled = page === 0; $<HTMLButtonElement>("#sheetNext").disabled = page >= pages - 1;
 }
-function refresh(): void { page = 0; summary(); table.render(); void check(); }
+/** New sender, size, captions or corrected data: apply, check again and redraw. The customer's selection is never changed here. */
+function refresh(): void { rows = asPrinted(picker.apply(open!.rows), prefs); page = 0; void check(); table.render(); }
 function use(next: OpenBatch): void {
-  open = next; work.hidden = false; selected.clear();
-  picker = new SenderPicker($("#senderBox"), open.info, open.rows, () => { rows = picker.apply(open!.rows); refresh(); });
-  rows = picker.apply(open.rows);
-  rows.forEach((row, i) => { if (!rowProblem(row)) selected.add(i); });
-  table = new RecordsTable($("#labelRecords"), { rows: () => rows, problem, selection: selected, onSelect: () => { scope.value = "selected"; summary(); }, label: "Records in this batch",
-    onEdit: (index) => editRecord(open!.store, open!.info, open!.rows, index, () => { rows = picker.apply(open!.rows); refresh(); }, blockers[index]) });
+  open = next; work.hidden = false; start.value = "1"; scope.value = "selected"; $("#printedAsk").hidden = true;
+  picker = new SenderPicker($("#senderBox"), open.info, open.rows, (choice) => { if (choice !== prefs.sender) { prefs.sender = choice; savePrefs(prefs); } refresh(); });
+  rows = asPrinted(picker.apply(open.rows), prefs);
+  table = new RecordsTable($("#labelRecords"), { rows: () => rows, problem, selection: open.selection, onSelect: () => { scope.value = "selected"; page = 0; summary(); }, label: "Records in this batch",
+    onEdit: (index) => editRecord(open!.store, open!.info, open!.rows, index, refresh, problem(rows[index], index)) });
   say(""); refresh();
 }
 
 // ---------- output ----------
-async function finishCheck(): Promise<void> { while (checked < rows.length) await new Promise((resolve) => setTimeout(resolve, 50)); }
 printBtn.addEventListener("click", () => {
-  const list = items(inPart()).filter(({ row }) => !output.printBlocker(row));
-  if (!list.length) return say("Select at least one valid record.", true);
+  const list = items(inPart());
+  if (!reasons || !list.length) return say("Select at least one printable record.", true);
   if (!output.openPrintPopup(list, Number(start.value))) say("Allow pop-ups for this site to print.", true);
 });
 pdfBtn.addEventListener("click", async () => {
+  const list = items(inPart()); if (!reasons || !list.length) return;
   busy = true; printBtn.disabled = pdfBtn.disabled = true;
   try {
-    await finishCheck(); summary(); printBtn.disabled = pdfBtn.disabled = true;
-    const list = items(inPart()); let last = 0;
+    let last = 0;
     const blob = await output.makePdf(list, Number(start.value), async (done, pages) => { if (performance.now() - last < 60) return; say(`Preparing PDF… sheet ${count(done + 1)} of ${count(pages)}`); await new Promise((resolve) => setTimeout(resolve)); last = performance.now(); });
     const url = URL.createObjectURL(blob), link = el("a", { href: url, download: `epost-labels-${open!.info.id.slice(0, 8)}${part.options.length > 1 ? `-part-${Number(part.value) + 1}` : ""}.pdf` });
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
@@ -96,8 +99,10 @@ $("#printedNo").addEventListener("click", () => { $("#printedAsk").hidden = true
 
 // ---------- controls ----------
 start.replaceChildren(...Array.from({ length: LABELS_PER_PAGE }, (_, i) => el("option", { value: String(i + 1), textContent: `Label ${i + 1}` })));
-size.addEventListener("change", () => { const note = $("#paperNote"), preset = getPaperPreset(size.value as PaperPresetId); safe.parentElement!.hidden = !preset.safeFrame; note.textContent = preset.marginWarning ?? ""; note.hidden = !preset.marginWarning; refresh(); });
-safe.addEventListener("change", refresh); accent.addEventListener("change", drawPage);
+const paperNote = () => { const note = $("#paperNote"), preset = getPaperPreset(prefs.layout); safe.parentElement!.hidden = !preset.safeFrame; note.textContent = preset.marginWarning ?? ""; note.hidden = !preset.marginWarning; };
+size.addEventListener("change", () => { prefs.layout = size.value as PaperPresetId; savePrefs(prefs); paperNote(); refresh(); }); paperNote();
+safe.addEventListener("change", () => { prefs.safe = safe.checked; savePrefs(prefs); refresh(); }); accent.addEventListener("change", () => { prefs.accent = accent.checked; savePrefs(prefs); drawPage(); });
+product.addEventListener("change", () => { prefs.product = product.checked; savePrefs(prefs); refresh(); });
 start.addEventListener("change", () => { page = 0; summary(); }); scope.addEventListener("change", () => { page = 0; summary(); }); part.addEventListener("change", () => { page = 0; summary(); });
 $("#sheetPrev").addEventListener("click", () => { page -= 1; drawPage(); }); $("#sheetNext").addEventListener("click", () => { page += 1; drawPage(); });
 for (const box of captionInputs) { const key = box.dataset.caption as keyof typeof captions; box.value = captions[key]; box.addEventListener("change", () => { captions[key] = box.value; remember({ captions }); refresh(); }); }

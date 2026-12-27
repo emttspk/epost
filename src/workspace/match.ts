@@ -1,6 +1,6 @@
 /** Automatic column matching for the shared import: the label engine's own names first, then other common, unambiguous names. A name that could mean two things is left for the customer. */
 import { detectMapping } from "../engine";
-import type { ImportMapping } from "../types";
+import type { ImportMapping, Order } from "../types";
 
 const norm = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/gu, "");
 const MORE: Partial<Record<keyof ImportMapping, readonly string[]>> = {
@@ -13,6 +13,16 @@ const MORE: Partial<Record<keyof ImportMapping, readonly string[]>> = {
 };
 const DISPATCH = ["dispatchdate", "datedispatched", "dispatchedon", "bookingdate", "datebooked", "bookedon", "shipdate"];
 const only = (headers: readonly string[], names: readonly string[], taken: ReadonlySet<string>) => { const found = headers.filter((h) => names.includes(norm(h)) && !taken.has(h)); return found.length === 1 ? found[0] : ""; };
+
+const PHONE = /(?:\+?92|0)3\d{9}(?!\d)/u, plain = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Matched columns whose content does not look like the field: phone numbers in a text field, or the delivery address in the product. Such a match is a guess, so the customer decides. */
+export function doubtfulColumns(rows: readonly Order[]): Array<"product" | "landmark" | "city" | "province" | "name"> {
+  return (["product", "landmark", "city", "province", "name"] as const).filter((key) => {
+    const filled = rows.filter((row) => row[key]).slice(0, 500);
+    const odd = filled.filter((row) => { if (PHONE.test(row[key].replace(/[\s()-]/gu, ""))) return true; const address = plain(row.sourceAddress || row.address), value = plain(row[key]); return key === "product" && address.length >= 8 && value.includes(address); }).length;
+    return odd > 0 && odd >= filled.length * 0.2;
+  });
+}
 
 export function matchColumns(headers: string[], duplicates: readonly string[] = []): { mapping: ImportMapping; dispatchColumn: string } {
   const mapping = detectMapping(headers, duplicates), usable = headers.filter((h) => h && !duplicates.includes(h)), taken = new Set(Object.values(mapping).filter(Boolean));

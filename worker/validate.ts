@@ -2,7 +2,9 @@
 import { DEFAULT_BANDS, validBands } from "../site/ship-core.js";
 import { clean } from "./util";
 
-export const BLOB_NAMES = ["business", "profiles", "templates", "lastMapping", "shipments", "settings"] as const;
+export const BLOB_NAMES = ["business", "profiles", "templates", "lastMapping", "shipments", "settings", "labelPrefs"] as const;
+/** Label layouts: A4 is open to everybody; the others need a permission set by the administrator for that customer. */
+export const STANDARD_LAYOUT = "A4", EXTRA_LAYOUTS = ["CUSTOM"] as const;
 export type BlobName = (typeof BLOB_NAMES)[number];
 export class ValidationError extends Error {}
 
@@ -63,6 +65,12 @@ export function validateBlob(name: BlobName, input: unknown): unknown {
     case "lastMapping": {
       if (!isObject(input)) return fail("Invalid mapping.");
       return { mapping: plainJson(input.mapping), binding: plainJson(input.binding), captions: plainJson(input.captions) };
+    }
+    case "labelPrefs": {
+      if (!isObject(input)) return fail("Invalid label preferences.");
+      const layout = input.layout === undefined ? STANDARD_LAYOUT : input.layout;
+      if (layout !== STANDARD_LAYOUT && !EXTRA_LAYOUTS.includes(layout as never)) return fail("Unknown label layout.");
+      return { layout, safe: input.safe !== false, accent: input.accent === true, product: input.product !== false, sender: typeof input.sender === "string" && /^[A-Za-z0-9_-]{0,64}$/u.test(input.sender) ? input.sender : "" };
     }
     case "settings": {
       if (!isObject(input)) return fail("Invalid settings.");

@@ -11,7 +11,8 @@ import { RecordsTable } from "./records";
 
 const box = $("#dispatchBox"), status = $("#dispatchStatus"), button = $<HTMLButtonElement>("#dispatchGo"), date = $<HTMLInputElement>("#dispatchDate"), sure = $<HTMLInputElement>("#dispatchSure"), useFile = $<HTMLInputElement>("#dispatchFromFile"), filters = $<HTMLFormElement>("#filters"), batchFilter = $<HTMLSelectElement>("#filterBatch");
 let open: OpenBatch, state = new Map<string, [string, string]>(), table: RecordsTable | undefined, again: Record<string, unknown>[] = [];
-const picked = new Set<number>();
+/** Selected in the shared batch selection and not yet dispatched. */
+const picked = (): number[] => open.rows.flatMap((row, i) => (open.selection.has(row) && !problem(row) ? [i] : []));
 const say = (text: string, bad = false) => { status.textContent = text; status.className = `form-status ${bad ? "err" : "ok"}`; };
 const bookedOn = (row: BatchRow) => (useFile.checked && row.dispatchDate ? row.dispatchDate : date.value);
 /** The shipment that a confirmation creates: only what Tracking needs. Amounts are followed for value-payable articles only. */
@@ -25,8 +26,8 @@ function render(): void {
   const waiting = open.rows.filter((row) => row.tracking && !state.has(articleKey(row.tracking))).length, confirmed = open.rows.length - waiting;
   $("#dispatchCount").textContent = `${count(confirmed)} dispatched · ${count(waiting)} not dispatched yet`;
   $("#dispatchForm").hidden = waiting === 0;
-  open.rows.forEach((row, i) => { if (problem(row)) picked.delete(i); });
-  button.textContent = `Confirm dispatch of ${count(picked.size)} article${picked.size === 1 ? "" : "s"}`; button.disabled = !picked.size || !sure.checked;
+  const n = picked().length;
+  button.textContent = `Confirm dispatch of ${count(n)} article${n === 1 ? "" : "s"}`; button.disabled = !n || !sure.checked;
   table?.render();
 }
 async function loadState(): Promise<void> {
@@ -34,10 +35,9 @@ async function loadState(): Promise<void> {
 }
 async function use(next: OpenBatch): Promise<void> {
   open = next; box.hidden = false; again = []; $("#dispatchAgain").hidden = true; await loadState();
-  picked.clear(); const dated = next.rows.filter((row) => row.dispatchDate).length;
+  const dated = next.rows.filter((row) => row.dispatchDate).length;
   useFile.checked = dated > 0; useFile.parentElement!.hidden = !dated; $("#dispatchFileNote").textContent = `Use the dispatch date in my file (${count(dated)} record${dated === 1 ? "" : "s"})`;
-  next.rows.forEach((row, i) => { if (!problem(row)) picked.add(i); });
-  table = new RecordsTable($("#dispatchRecords"), { rows: () => open.rows, problem, selection: picked, onSelect: render, label: "Articles in this batch" });
+  table = new RecordsTable($("#dispatchRecords"), { rows: () => open.rows, problem, selection: next.selection, onSelect: render, label: "Articles in this batch" });
   const keep = batchFilter.value !== "" || !batchFilter.dataset.ready; batchFilter.dataset.ready = "1";
   batchFilter.replaceChildren(el("option", { value: "", textContent: "All shipments" }), el("option", { value: next.info.id, textContent: `This batch: ${next.info.name}` }));
   if (keep && state.size) batchFilter.value = next.info.id;
@@ -59,7 +59,7 @@ async function finish(work: () => Promise<string>): Promise<void> {
 }
 $("#dispatchForm").addEventListener("submit", (event) => {
   event.preventDefault();
-  const list = [...picked].sort((a, b) => a - b).map((i) => shipment(open.rows[i]));
+  const list = picked().map((i) => shipment(open.rows[i]));
   if (list.some((s) => !s.booked || daysBetween(todayPK(), s.booked) > 0)) return say("Enter the dispatch date. It cannot be in the future.", true);
   void finish(async () => {
     const r = await send(list, "skip"), other = new Set(r.other.map(articleKey)); again = list.filter((s) => other.has(articleKey(s.article)));
