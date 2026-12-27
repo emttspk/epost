@@ -148,3 +148,7 @@ body.ws{margin:0;background:var(--ws-ivory);color:var(--ws-ink);font-family:Aria
 .ws-main .table-wrap td{white-space:nowrap}.ws-main .table-wrap td .hint{white-space:normal;min-width:170px}
 .ws-filters label,.ws-filters input,.ws-filters select{min-width:0;width:100%;box-sizing:border-box}
 .ws-import .ws-batch-body{margin-top:16px}
+/* single fields inside a complaint card */
+.ws-main .card>label{display:grid;gap:4px;margin:12px 0;font-size:14px;font-weight:650}
+.ws-main .card>label input{min-height:44px;padding:8px 11px;border:1.5px solid #9aa89f;border-radius:9px;background:#fff;color:var(--ws-ink);font:inherit;font-weight:400;width:100%;box-sizing:border-box}
+.ws-main .card>label input[type=date]{width:auto;justify-self:start}
