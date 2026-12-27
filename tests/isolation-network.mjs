@@ -16,12 +16,14 @@ const dist = join(project, "dist");
 const manifest = JSON.parse(readFileSync(join(project, "docs", "PROJECT_ISOLATION.json"), "utf8"));
 const REMOTE = process.env.SITE_URL?.replace(/\/$/, "");
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".woff2": "font/woff2", ".txt": "text/plain" };
-let server;
+let server, signedIn = false; // N01 opens every page as a visitor; N02 uses a fictional signed-in customer
 if (!REMOTE) {
   assert.ok(existsSync(join(dist, "index.html")), "dist missing: run npm run build");
   server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
-    if (path === "/api/me") return res.writeHead(200, { "content-type": "application/json" }).end('{"user":null}');
+    if (path === "/api/me") return res.writeHead(200, { "content-type": "application/json" }).end(signedIn ? '{"user":{"id":"synthetic","email":"synthetic@example.com","name":"Synthetic"}}' : '{"user":null}');
+    if (path === "/api/batches") return res.writeHead(200, { "content-type": "application/json" }).end('{"batches":[]}');
+    if (path.endsWith("/state")) return res.writeHead(200, { "content-type": "application/json" }).end('{"rows":[]}');
     if (path.startsWith("/api/")) return res.writeHead(200, { "content-type": "application/json" }).end("{}");
     let file = join(dist, path);
     if (!file.startsWith(dist)) return res.writeHead(403).end();
@@ -35,7 +37,7 @@ const base = REMOTE ?? "http://127.0.0.1:4198";
 const origin = new URL(base).origin;
 const headers = process.env.STAGING_KEY ? { "x-epost-staging-key": process.env.STAGING_KEY } : {};
 const PUBLIC = ["/", "/labels/", "/money-orders/", "/tracking/", "/complaints/", "/help/", "/privacy/", "/terms/", "/early-access/", "/login/", "/register/", "/forgot/", "/reset/", "/verify/", "/404.html"];
-const PRIVATE = ["/app/", "/admin/", "/workspace/", "/workspace/labels/", "/workspace/money-orders/", "/workspace/tracking/", "/workspace/complaints/", "/workspace/shipments/", "/workspace/payments/", "/workspace/settings/"];
+const PRIVATE = ["/admin/", "/workspace/", "/workspace/labels/", "/workspace/money-orders/", "/workspace/tracking/", "/workspace/complaints/", "/workspace/shipments/", "/workspace/payments/", "/workspace/settings/"];
 const pages = REMOTE ? PUBLIC : [...PUBLIC, ...PRIVATE];
 const external = [], legacy = [], seen = new Set();
 let n = 0;
@@ -58,16 +60,17 @@ try {
   }
   ok(`N01 ${pages.length} pages opened (${REMOTE ? "deployed site, public pages" : "local build, public and private pages"})`);
   if (!REMOTE) {
-    // the label workspace: import a fictional file, map it and render the review/preview
-    await page.goto(`${base}/app/`, { waitUntil: "networkidle" });
-    const note = await page.locator("#app .note-card").innerText();
-    assert.match(note, /stay in this browser only; sign in to keep them in your account/); assert.doesNotMatch(note, /this device only/i); // signed-out wording
-    const csv = ["Order ID,Name,Cell #,Address,Tracking Number,COD,Product,City", "SYN-1,Synthetic Receiver,03000000001,Synthetic Address 1,VPL000001,500,Synthetic Parcel,Synthetic City"].join("\r\n");
-    await page.locator("#workbook").setInputFiles({ name: "isolation.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-    await page.locator("#applyMapping").waitFor({ timeout: 30000 });
-    await page.waitForLoadState("networkidle");
-    ok("N02 label workspace: accurate signed-out storage wording; imported a fictional file locally");
+    // the single import: a fictional file is read in the browser, then used by the modules
+    signedIn = true;
+    await page.goto(`${base}/workspace/`, { waitUntil: "networkidle" });
+    assert.match(await page.locator("#importDrop").innerText(), /read in your browser, the file itself is never uploaded/);
+    const csv = ["Order ID,Name,Cell #,Address,Tracking Number,COD,Product,City,Province", "SYN-1,Synthetic Receiver,03000000001,Synthetic Address 1,VPL000001,500,Synthetic Parcel,Synthetic City,Punjab"].join("\r\n");
+    await page.locator("#batchFile").setInputFiles({ name: "isolation.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await page.locator("#importStatus", { hasText: "1 record" }).waitFor({ timeout: 30000 }); assert.match(await page.locator("#saveNote").innerText(), /stays in this browser until you sign out/);
+    for (const module of ["labels", "money-orders", "tracking"]) { await page.goto(`${base}/workspace/${module}/`, { waitUntil: "networkidle" }); assert.equal(await page.locator("#batchPick option").count(), 1, module); }
+    ok("N02 single import: accurate storage wording; a fictional file read locally and opened by the modules");
   }
+  signedIn = false;
   if (!REMOTE || process.env.CHECK_FORMS) {
     // a visitor submits before the page's script has loaded: nothing may leave the page, least of all in the address bar
     const early = await context.newPage();

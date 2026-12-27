@@ -2,7 +2,7 @@
 // Statuses and payments are exactly what the customer recorded (with source and time); nothing is fetched from postal systems.
 import { $, api, el, money } from "./api.js";
 
-const STATUS = { unverified: "Pending verification", transit: "In transit", delivered: "Delivered", returned: "Returned" };
+const STATUS = { unverified: "Pending verification", transit: "In transit", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
 const PAY = { pending: "Pending", received: "Received", none: "No amount" };
 const PAGE = 25;
 const kind = document.body.dataset.workspace; // "shipments" | "payments"
@@ -56,7 +56,7 @@ async function load() {
   empty.hidden = rows.length > 0;
   if (!rows.length) empty.replaceChildren(...(filtered || (kind === "payments" && s.total)
     ? ["No records match these filters."]
-    : [kind === "payments" ? "No payments to follow yet. Record an amount on a value-payable shipment in " : "No shipments yet. Add or import shipments in ", el("a", { href: "/workspace/tracking/", textContent: "Tracking" }), ", or print labels in ", el("a", { href: "/workspace/labels/", textContent: "Labels" }), "."]));
+    : [kind === "payments" ? "No payments to follow yet. Record an amount on a value-payable shipment in " : "No shipments yet. Import a file on the ", el("a", { href: "/workspace/", textContent: "Dashboard" }), ", then confirm its dispatch in ", el("a", { href: "/workspace/tracking/", textContent: "Tracking" }), "."]));
   const pages = Math.max(1, Math.ceil(total / PAGE));
   $('[data-pager="info"]').textContent = `Page ${page} of ${pages} · ${total} record(s)`;
   $('[data-pager="prev"]').disabled = page <= 1; $('[data-pager="next"]').disabled = page >= pages;

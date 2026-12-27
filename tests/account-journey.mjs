@@ -1,5 +1,5 @@
 // EPOST-005A full customer acquisition journey in a real browser against a LOCAL Worker (registration open in test mode).
-// Homepage -> Create free account -> verify (emailed link) -> sign in -> sender profile in the label workspace -> import fictional CSV -> preview -> PDF -> dashboard.
+// Homepage -> Create free account -> verify (emailed link) -> sign in -> import a fictional CSV on the dashboard -> Labels with a sender profile -> preview -> PDF -> dashboard.
 // Fictional data only. Nothing here touches production or any other project.
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { Client, startWorker } from "./lib/local-worker.mjs";
@@ -48,25 +48,20 @@ try {
     await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW); await page.locator("button[type=submit]").click();
     await page.waitForURL("**/workspace/");
     ok(`${name}-J2 register, confirm by emailed link, sign in`);
-    // J3 sender profile created in the real label workspace form
-    await page.goto("/app/"); await page.waitForSelector(".topbar");
-    await page.locator('[data-view="upload"]').first().click();
-    await page.locator("#workbook").setInputFiles({ name: "fictional.csv", mimeType: "text/csv", buffer: csv([HEAD, rec(1), rec(2), rec(3)]) });
-    await page.locator("#applyMapping").waitFor();
-    await page.locator('[data-view="profiles"]').first().click();
-    for (const [field, value] of Object.entries({ title: "Main shop", senderName: "Journey Sender", address: "5 Sample Road", city: "Lahore" })) await page.locator(`#profileForm [name="${field}"]`).fill(value);
-    await page.locator("#profileForm button.primary").click();
-    await page.locator("#profileBack").click();
-    ok(`${name}-J3 sender profile saved in the label workspace`);
-    // J4 import fictional CSV, preview, PDF
-    await page.locator("#applyMapping").click();
-    await page.locator('[data-view="preview"]').first().click();
-    await page.waitForFunction(() => [...document.querySelectorAll(".sheet canvas[data-barcode]")].every((c) => !c.dataset.source || c.dataset.verified === "true"));
-    assert.equal((await page.locator('.sheet .label[data-label-index="0"] .footer-sender').innerText()).trim(), "Journey Sender");
-    await page.locator('[data-view="print"]').first().click();
-    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120000 }), page.locator("#savePdf").click()]);
+    // J3 one import on the dashboard
+    await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" });
+    await page.locator("#batchFile").setInputFiles({ name: "fictional.csv", mimeType: "text/csv", buffer: csv([HEAD, rec(1), rec(2), rec(3)]) });
+    await page.locator("#importStatus", { hasText: "3 records imported" }).waitFor(); await page.locator('#labelPreview canvas[data-verified="true"]').waitFor();
+    ok(`${name}-J3 fictional CSV imported once on the dashboard with an automatic label preview`);
+    // J4 Labels: sender profile, sheet preview, PDF
+    await page.locator('.ws-services a[data-service="labels"]').click(); await page.waitForURL("**/workspace/labels/"); await page.locator("#senderEdit").click();
+    for (const [field, value] of Object.entries({ title: "Main shop", senderName: "Journey Sender", address: "5 Sample Road", city: "Lahore" })) await page.locator(`#senderForm [name="${field}"]`).fill(value);
+    await page.locator("#senderForm button[type=submit]").click(); await page.locator("#labelsCount", { hasText: "3 labels" }).waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('#sheet canvas[data-verified="true"]').length === 3);
+    assert.equal((await page.locator('#sheet .label[data-label-index="0"] .footer-sender').innerText()).trim(), "Journey Sender");
+    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120000 }), page.locator("#labelsPdf").click()]);
     assert.match(download.suggestedFilename(), /^epost-labels-/);
-    ok(`${name}-J4 CSV imported, labels previewed with the saved sender, PDF produced`);
+    ok(`${name}-J4 sender profile saved, labels previewed with the saved sender, PDF produced`);
     // J5 dashboard reflects profile + label activity (counts only)
     await page.waitForTimeout(1500);
     await page.goto("/dashboard/");

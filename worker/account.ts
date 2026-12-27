@@ -3,11 +3,12 @@
 // That makes cross-account access structurally impossible: a request can only ever reach its own session's object.
 import { DurableObject } from "cloudflare:workers";
 import * as core from "../site/ship-core.js";
+import { BatchStore } from "./batches";
 import { ShipStore } from "./shipments";
 import { BLOB_NAMES, MAX_BLOB_BYTES, type BlobName } from "./validate";
 
 const now = () => Math.floor(Date.now() / 1000);
-export const ACTIVITY_TYPES = ["labels_printed", "labels_pdf", "profile_saved", "mapping_saved", "shipment_added", "shipment_removed", "business_saved", "login", "shipments_imported", "shipments_exported", "complaint_prepared", "complaint_recorded", "money_orders_printed", "summary_emailed"] as const;
+export const ACTIVITY_TYPES = ["labels_printed", "labels_pdf", "profile_saved", "mapping_saved", "shipment_added", "shipment_removed", "business_saved", "login", "shipments_imported", "shipments_exported", "complaint_prepared", "complaint_recorded", "money_orders_printed", "summary_emailed", "money_orders_pdf"] as const;
 
 export type Tracking = ReturnType<typeof core.summarize> & { bandNames: string[]; bands4: number[]; complaints: Record<string, number>; followUpsDue: number };
 export type Dashboard = {
@@ -23,11 +24,13 @@ export type Dashboard = {
 export class Account extends DurableObject {
   private sql: SqlStorage;
   private store: ShipStore;
+  private batches: BatchStore;
   private ready = false;
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
     this.sql = ctx.storage.sql;
     this.store = new ShipStore(this.sql);
+    this.batches = new BatchStore(this.sql);
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS blobs(name TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, type TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0);`);
@@ -92,15 +95,23 @@ export class Account extends DurableObject {
   async shipList(query: Record<string, unknown>) { this.ensure(); return { ...this.store.list(query, core.todayPK(), await this.bands()), bands: await this.bands() }; }
   async shipExport(query: Record<string, unknown>) { this.ensure(); await this.addActivity("shipments_exported", 1); return this.store.exportRows(query, core.todayPK(), await this.bands()); }
   async shipAdd(raw: unknown, allowReforward: boolean) { this.ensure(); const r = this.store.add(raw, core.todayPK(), allowReforward); if (r.ok) await this.addActivity("shipment_added", 1); return r; }
-  async shipImport(rows: unknown[], opts: { onDuplicate: string; onReforward: string; dryRun: boolean }) { this.ensure(); const r = this.store.import(rows, core.todayPK(), opts); if (!opts.dryRun && r.added) await this.addActivity("shipments_imported", r.added); return r; }
+  async shipImport(rows: unknown[], opts: { onDuplicate: string; onReforward: string; dryRun: boolean; batch?: string }) { this.ensure(); const r = this.store.import(rows, core.todayPK(), opts); if (!opts.dryRun && r.added) await this.addActivity("shipments_imported", r.added); return r; }
   async shipUpdate(id: string, patch: Record<string, unknown>) { this.ensure(); return this.store.update(id, patch, core.todayPK()); }
   async shipRemove(id: string) { this.ensure(); const ok = this.store.remove(id); if (ok) await this.addActivity("shipment_removed", 1); return ok; }
   async shipStatusImport(updates: { article: string; status: string; asOf: string; booked: string }[], dryRun: boolean) { this.ensure(); return this.store.statusImport(updates, core.todayPK(), dryRun); }
+  async batchState(batch: string) { this.ensure(); return this.store.batchState(batch); }
+  // ---- saved import batches (only with the customer's consent; draft records, no dispatch is implied) ----
+  async batchList() { return this.batches.list(); }
+  async batchPut(id: string, input: Record<string, unknown>) { return this.batches.put(id, input); }
+  async batchPutChunk(id: string, seq: number, rows: unknown) { return this.batches.putChunk(id, seq, rows); }
+  async batchRead(id: string, from: number, count?: number) { return this.batches.read(id, from, count); }
+  async batchRemove(id: string) { return this.batches.remove(id); }
   // ---- complaints ----
+  async complaintEligible(query: Record<string, unknown>) { this.ensure(); return this.store.eligible(query, core.todayPK(), await this.bands()); }
   async complaintList() { this.ensure(); const list = this.store.complaints(); return { complaints: list, due: core.complaintsDue(list as never, core.todayPK()).length }; }
   async complaintCreate(input: { kind: string; shipmentIds: string[]; reason: string }) { this.ensure(); const r = this.store.complaintCreate(input, core.todayPK()); if (r.ok) await this.addActivity("complaint_prepared", 1); return r; }
   async complaintEdit(id: string, patch: Record<string, unknown>) { this.ensure(); return this.store.complaintEdit(id, patch, core.todayPK()); }
-  async complaintApprove(id: string) { this.ensure(); return this.store.complaintApprove(id); }
+  async complaintApprove(id: string) { this.ensure(); return this.store.complaintApprove(id, core.todayPK()); }
   async complaintRecord(id: string, input: Record<string, unknown>) { this.ensure(); const r = this.store.complaintRecord(id, input); if (r.ok) await this.addActivity("complaint_recorded", 1); return r; }
   async complaintClose(id: string, note: string) { this.ensure(); return this.store.complaintClose(id, note); }
   async complaintDelete(id: string) { this.ensure(); return this.store.complaintDelete(id); }
@@ -109,7 +120,7 @@ export class Account extends DurableObject {
     this.ensure();
     const n = (types: string[]) => Number(this.sql.exec(`SELECT COALESCE(SUM(count),0) n FROM activity WHERE type IN (${types.map(() => "?").join(",")})`, ...types).one().n);
     const last = this.sql.exec("SELECT MAX(at) at FROM activity").toArray()[0]?.at;
-    return { shipments: this.store.count(), shipmentsImported: n(["shipments_imported"]), labelsPrepared: n(["labels_printed", "labels_pdf"]), moneyOrdersPrepared: n(["money_orders_printed"]), complaints: this.store.complaintCounts(), complaintsPrepared: n(["complaint_prepared"]), summariesEmailed: n(["summary_emailed"]), lastActivityAt: last === null || last === undefined ? null : Number(last) };
+    return { shipments: this.store.count(), shipmentsImported: n(["shipments_imported"]), labelsPrepared: n(["labels_printed", "labels_pdf"]), moneyOrdersPrepared: n(["money_orders_printed", "money_orders_pdf"]), complaints: this.store.complaintCounts(), complaintsPrepared: n(["complaint_prepared"]), summariesEmailed: n(["summary_emailed"]), lastActivityAt: last === null || last === undefined ? null : Number(last) };
   }
   /** Account deletion: removes every stored row of this customer. */
   async wipe(): Promise<void> { await this.ctx.storage.deleteAll(); }
@@ -120,6 +131,7 @@ export class Account extends DurableObject {
     this.ensure();
     out.shipmentRecords = this.store.all();
     out.complaints = this.store.complaints();
+    out.savedBatches = this.batches.exportAll();
     out.activity = this.sql.exec("SELECT at,type,count FROM activity ORDER BY id").toArray();
     return out;
   }

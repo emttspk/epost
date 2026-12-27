@@ -26,19 +26,31 @@
       <div class="ws-account-menu" hidden><p id="wsEmail"></p><a href="/workspace/settings/">Account settings</a><a href="/admin/" id="wsAdmin" hidden>Administration</a><a href="/">ePost.pk home</a><button type="button" id="wsSignout">Sign out</button></div></div>
   </header>
   <main id="ws-main" class="ws-main">
-<p class="ws-note"><span id="acctType"></span> · Your own records only. New accounts start at zero; nothing here is sample data.</p>
-<h2 id="hello" style="font:700 24px Georgia,serif;margin:0 0 14px;color:#062e23">Welcome</h2>
+<p class="ws-note"><b id="hello">Welcome</b> · <span id="acctType"></span></p>
+<section class="ws-panel ws-import" aria-labelledby="importTitle">
+<h2 id="importTitle">Import shipments</h2>
+<div class="ws-drop" id="importDrop"><label class="ws-btn gold ws-upload" for="batchFile">Upload Excel or CSV</label><input class="ws-sr" type="file" id="batchFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled>
+<span class="ws-note">or drop the file here · up to 20,000 records · read in your browser, the file itself is never uploaded</span></div>
+<div class="ws-import-more"><span>Sample file: <a href="/samples/epost-sample.xlsx" download>Excel</a> · <a href="/samples/epost-sample.csv" download>CSV</a></span><label hidden>Existing batch <select id="batchPick"></select></label></div>
+<p class="form-status" id="importStatus" role="status"></p>
+<div id="matchPanel" hidden></div>
+<div id="batchPanel" hidden>
+<div class="ws-batch-head"><b id="batchName" dir="auto"></b><span id="batchCount"></span><span class="ws-pill delivered" id="countValid"></span><span class="ws-pill returned" id="countInvalid" hidden></span><button class="small-btn" type="button" id="deleteBatch">Delete batch</button></div>
+<label class="ws-check"><input type="checkbox" id="saveBatch"><span>Save this batch in my account: names, addresses, phone numbers, articles and amounts. <small id="saveNote"></small></span></label>
+</div>
 <nav class="ws-services" aria-label="Services" data-service-order>
 <a class="ws-service" data-service="labels" href="/workspace/labels/"><img src="/assets/icons/printer-green.png" alt="" width="28" height="28"><span>Labels<small>Single and bulk printing</small></span></a>
 <a class="ws-service" data-service="money-orders" href="/workspace/money-orders/"><img src="/assets/icons/coins-amber.png" alt="" width="28" height="28"><span>Money Orders<small>Opens after validation</small></span></a>
 <a class="ws-service" data-service="tracking" href="/workspace/tracking/"><img src="/assets/icons/map-pin-green.png" alt="" width="28" height="28"><span>Tracking<small>Bulk shipment follow-up</small></span></a>
-<a class="ws-service" data-service="complaints" href="/workspace/complaints/"><img src="/assets/icons/message-square-green.png" alt="" width="28" height="28"><span>Complaints<small>Prepare and lodge complaints</small></span></a>
+<a class="ws-service" data-service="complaints" href="/workspace/complaints/"><img src="/assets/icons/message-square-green.png" alt="" width="28" height="28"><span>Complaints<small>Pending deliveries only</small></span></a>
 </nav>
+<div class="ws-batch-body" id="batchDetail" hidden><div id="batchRecords"></div><div class="ws-first-label"><div id="labelPreview"></div><p class="ws-note" id="previewNote"></p></div></div>
+</section>
 <div class="ws-metrics" aria-live="polite"><article class="ws-metric ws-t-green" id="mShip"><img src="/assets/icons/package-green.png" alt="" width="40" height="40"><div><span>Shipments</span><strong>0</strong><small></small></div></article><article class="ws-metric ws-t-green" id="mRecv"><img src="/assets/icons/coins-green.png" alt="" width="40" height="40"><div><span>Payments received</span><strong>0</strong><small></small></div></article><article class="ws-metric ws-t-gold" id="mPend"><img src="/assets/icons/file-text-green.png" alt="" width="40" height="40"><div><span>Money orders pending</span><strong>0</strong><small></small></div></article><article class="ws-metric ws-t-red" id="mFollow"><img src="/assets/icons/triangle-alert-red.png" alt="" width="40" height="40"><div><span>Needs follow-up</span><strong>0</strong><small></small></div></article></div>
 <div class="ws-lower">
   <section class="ws-panel" aria-labelledby="recentShip"><h2 id="recentShip"><img src="/assets/icons/package-green.png" alt="" width="22" height="22">Latest shipments</h2>
     <div class="ws-table" tabindex="0" role="region" aria-label="Latest shipments"><table><thead><tr><th scope="col">Article number</th><th scope="col">Age</th><th scope="col">Shipment status</th><th scope="col">Payment status</th><th scope="col" class="num">Amount (PKR)</th></tr></thead><tbody id="dashRows"></tbody></table></div>
-    <div class="ws-empty" id="dashEmpty" hidden>No shipments yet. Print labels in <a href="/workspace/labels/">Labels</a>, or add and import shipments in <a href="/workspace/tracking/">Tracking</a>.</div>
+    <div class="ws-empty" id="dashEmpty" hidden>No shipments yet. Import a file above, then confirm its dispatch in <a href="/workspace/tracking/">Tracking</a>.</div>
     <p><a href="/workspace/shipments/" style="color:#0d4e38;font-weight:700;text-decoration:underline">All shipments</a></p></section>
   <div class="ws-side-panels">
     <article class="ws-panel" id="pAging"><h3><img src="/assets/icons/clock-green.png" alt="" width="22" height="22">Shipment aging</h3><strong>No open shipments</strong><div class="ws-warn" hidden><img src="/assets/icons/triangle-alert-amber.png" alt="" width="16" height="16"><span></span></div><p>Your own reminder levels, not official delivery times.</p></article>
@@ -49,12 +61,11 @@
 <div id="trackDash" aria-live="polite"></div>
 <h2>Labels and profiles</h2>
 <div class="dash-grid" aria-live="polite"><div class="stat" id="sLabels"></div><div class="stat" id="sProfiles"></div><div class="stat" id="sTotal"></div></div>
-<h2>Calibration sheets</h2><p>Print one on plain paper at 100% and check it against your labels before using real stock.</p><div class="cta-row"><button class="small-btn" type="button" data-calibration="A4">A4 · 65 × 44 mm sheet</button><button class="small-btn" type="button" data-calibration="CUSTOM">Custom 190.5 × 254 mm sheet</button></div>
 <h2>Recent activity</h2><ul id="recent" class="activity"></ul>
   </main>
 </div>
 <script type="module" src="/site/workspace.js"></script>
+<script type="module" src="/src/workspace/importer.ts"></script>
 <script type="module" src="/site/dashboard.js"></script>
-<script type="module" src="/site/calibration.js"></script>
 </body>
 </html>

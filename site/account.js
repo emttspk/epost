@@ -20,8 +20,8 @@ else {
   pwForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const status = $(".form-status", pwForm);
-    if (pwForm.elements.next.value !== pwForm.elements.again.value) return setStatus(status, "The new passwords do not match.");
-    const r = await api("me/password", "POST", { current: pwForm.elements.current.value, next: pwForm.elements.next.value });
+    if (pwForm.elements.next_password.value !== pwForm.elements.again.value) return setStatus(status, "The new passwords do not match.");
+    const r = await api("me/password", "POST", { current: pwForm.elements.current.value, next: pwForm.elements.next_password.value });
     setStatus(status, r.ok ? r.data.message : r.data.error, r.ok);
     if (r.ok) pwForm.reset();
   });

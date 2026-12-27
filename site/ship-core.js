@@ -3,8 +3,8 @@
 // a delivery status or a complaint reference; statuses come only from the customer or from an authorised source and always carry a source.
 
 export const DAY = 86400000;
-export const STATUSES = ["unverified", "transit", "delivered", "returned"];
-export const STATUS_LABEL = { unverified: "Pending verification", transit: "In transit", delivered: "Delivered", returned: "Returned" };
+export const STATUSES = ["unverified", "transit", "delivered", "returned", "cancelled"];
+export const STATUS_LABEL = { unverified: "Pending verification", transit: "In transit", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
 export const PAYMENTS = ["pending", "received", "none"];
 export const SERVICES = ["", "RGL", "UMS", "VPL", "VPP", "PARCEL", "EMS", "OTHER"];
 export const SERVICE_LABEL = { "": "Not set", RGL: "Registered (RGL)", UMS: "Urgent Mail (UMS)", VPL: "Value Payable Letter (VPL)", VPP: "Value Payable Parcel (VPP)", PARCEL: "Parcel", EMS: "Express / courier", OTHER: "Other" };
@@ -51,9 +51,9 @@ export function validBands(bands) {
 }
 /** 0-7 Normal, 8-14 Attention, 15-21 Delayed, 22-30 Urgent, >30 Critical with the defaults. Returns 0..4. */
 export const bandIndex = (age, bands = DEFAULT_BANDS) => { for (let i = 0; i < bands.length; i++) if (age <= bands[i]) return i; return bands.length; };
-export const isOpen = (status) => status !== "delivered" && status !== "returned";
+export const isOpen = (status) => status !== "delivered" && status !== "returned" && status !== "cancelled";
 export const ageOf = (record, today) => Math.max(0, daysBetween(record.booked, today));
-/** Internal business alert level for one record. Closed (delivered/returned) shipments never alert. These are the customer's own reminders, not official delivery commitments. */
+/** Internal business alert level for one record. Closed (delivered/returned/cancelled) shipments never alert. These are the customer's own reminders, not official delivery commitments. */
 export function aging(record, today, bands = DEFAULT_BANDS) {
   const age = ageOf(record, today);
   if (!isOpen(record.status)) return { age, band: -1, name: "Closed", alert: false };
@@ -68,7 +68,7 @@ export function bandRanges(bands = DEFAULT_BANDS) {
 }
 
 // ---------- status ----------
-const NEXT = { unverified: ["transit", "delivered", "returned"], transit: ["unverified", "delivered", "returned"], delivered: [], returned: [] };
+const NEXT = { unverified: ["transit", "delivered", "returned", "cancelled"], transit: ["unverified", "delivered", "returned", "cancelled"], delivered: [], returned: [], cancelled: [] };
 /** A closed shipment can only be changed as an explicit correction; open ones can move forward or be reset to "pending verification". */
 export function canTransition(from, to, correction = false) {
   if (!STATUSES.includes(from) || !STATUSES.includes(to)) return false;
@@ -114,6 +114,7 @@ export function normalizeStatusWord(value) {
   const s = String(value ?? "").trim().toLowerCase();
   if (["delivered", "delivery", "deliver", "received by addressee"].includes(s)) return "delivered";
   if (["returned", "return", "rts", "return to sender", "returned to sender"].includes(s)) return "returned";
+  if (["cancelled", "canceled", "cancel", "void", "voided"].includes(s)) return "cancelled";
   if (["transit", "in transit", "in-transit", "dispatched", "booked", "out for delivery", "pending delivery", "awaiting delivery"].includes(s)) return "transit";
   if (["unverified", "pending verification", "not checked", "not checked yet", "unknown", "pending"].includes(s)) return "unverified";
   return "";
@@ -176,6 +177,7 @@ export function filterRecords(records, query = {}, today = todayPK(), bands = DE
   return records.filter((r) => {
     if (q && !(articleKey(r.article).includes(qKey) && qKey) && ![r.recipient, r.destination, r.notes].some((v) => String(v ?? "").toLowerCase().includes(q))) return false;
     if (query.status && r.status !== query.status) return false;
+    if (query.batch && r.batch !== query.batch) return false;
     if (query.service && r.service !== query.service) return false;
     if (query.payment && r.payment !== query.payment) return false;
     if (query.from && r.booked < query.from) return false;
@@ -194,15 +196,15 @@ export function sortRecords(records, sort = "booked", dir = "desc") {
   return [...records].sort((a, b) => (dir === "asc" ? 1 : -1) * cmp(a, b) || a.article.localeCompare(b.article));
 }
 export function summarize(records, today = todayPK(), bands = DEFAULT_BANDS) {
-  const s = { total: records.length, awaiting: 0, delivered: 0, returned: 0, pendingVerification: 0, inTransit: 0, bands: Array(BAND_NAMES.length).fill(0), alerts: 0, reforwarded: 0, outstanding: { count: 0, amount: 0 }, received: { count: 0, amount: 0 } };
+  const s = { total: records.length, awaiting: 0, delivered: 0, returned: 0, cancelled: 0, pendingVerification: 0, inTransit: 0, bands: Array(BAND_NAMES.length).fill(0), alerts: 0, reforwarded: 0, outstanding: { count: 0, amount: 0 }, received: { count: 0, amount: 0 } };
   for (const r of records) {
-    if (r.status === "delivered") s.delivered++; else if (r.status === "returned") s.returned++; else { s.awaiting++; if (r.status === "unverified") s.pendingVerification++; else s.inTransit++; }
+    if (r.status === "delivered") s.delivered++; else if (r.status === "returned") s.returned++; else if (r.status === "cancelled") s.cancelled++; else { s.awaiting++; if (r.status === "unverified") s.pendingVerification++; else s.inTransit++; }
     const a = aging(r, today, bands);
     if (a.band >= 0) s.bands[a.band]++;
     if (a.alert) s.alerts++;
     if (r.dispatchNo > 1) s.reforwarded++;
-    // payment is tracked independently of the shipment status
-    if ((r.amount ?? 0) > 0) { if (r.payment === "pending") { s.outstanding.count++; s.outstanding.amount += r.amount; } else if (r.payment === "received") { s.received.count++; s.received.amount += r.amount; } }
+    // payment is tracked independently of the shipment status (a cancelled dispatch is not a payment to follow)
+    if ((r.amount ?? 0) > 0 && r.status !== "cancelled") { if (r.payment === "pending") { s.outstanding.count++; s.outstanding.amount += r.amount; } else if (r.payment === "received") { s.received.count++; s.received.amount += r.amount; } }
   }
   s.outstanding.amount = Math.round(s.outstanding.amount * 100) / 100; s.received.amount = Math.round(s.received.amount * 100) / 100;
   return s;
@@ -343,6 +345,20 @@ export function shipmentRows(records, today = todayPK(), bands = DEFAULT_BANDS) 
 export const COMPLAINT_KINDS = { delay: "Delay in delivery", nodelivery: "Marked delivered but not received", payment: "Payment or money order not received", damaged: "Damaged or opened parcel", conduct: "Staff conduct", other: "Other" };
 export const COMPLAINT_STATUSES = ["draft", "approved", "submitted", "closed"];
 export const COMPLAINT_CHANNELS = ["official-web", "phone", "post-office", "email", "other"];
+/** Complaint statuses that keep an article "in complaint": no second complaint can be prepared for the same dispatch meanwhile. */
+export const ACTIVE_COMPLAINT = ["draft", "approved", "submitted"];
+export const COMPLAINT_BLOCK = { undispatched: "Not dispatched yet", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled", active: "Already in an active complaint" };
+/**
+ * EPOST-006C rule, applied by the page and again by the server: only a confirmed dispatch whose delivery is still unresolved can go into a
+ * complaint, and only once at a time. Batch records that were never confirmed as dispatched have no shipment record, so they cannot qualify.
+ * `activeIds` = shipment ids inside complaints that are draft, approved or submitted. Returns "" when eligible, otherwise a COMPLAINT_BLOCK key.
+ */
+export function complaintBlock(record, activeIds, today = todayPK()) {
+  if (!record || !record.booked || daysBetween(record.booked, today) < 0) return "undispatched";
+  if (!isOpen(record.status)) return record.status;
+  return activeIds.has(record.id) ? "active" : "";
+}
+export const activeComplaintIds = (complaints, exceptId = "") => new Set(complaints.filter((c) => ACTIVE_COMPLAINT.includes(c.status) && c.id !== exceptId).flatMap((c) => (c.articles ?? []).map((a) => a.id)));
 /** Plain-text draft the customer reviews and submits themselves. */
 export function buildComplaintDraft({ kind = "delay", shipments = [], reason = "", today = todayPK() }) {
   const lines = ["Complaint draft (prepared by the sender; review before submitting)", `Type: ${COMPLAINT_KINDS[kind] ?? COMPLAINT_KINDS.other}`, `Prepared on: ${today}`, `Number of articles: ${shipments.length}`, ""];

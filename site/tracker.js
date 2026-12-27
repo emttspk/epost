@@ -7,7 +7,7 @@ import { KEYS } from "./sync.js";
 const LOCAL_KEY = KEYS.shipments, PAGE = 50;
 const rows = $("#trackRows"), msg = $("#trackMsg"), note = $("#actionMsg");
 let user = null, page = 1, data = { rows: [], total: 0, summary: null, bands: core.DEFAULT_BANDS }, mode = "local";
-const selected = new Set();
+const selected = new Map(); // id -> why the article cannot go into a complaint ("" = it can)
 const say = (node, text, ok = true) => { if (node) { node.className = `form-status ${ok ? "ok" : "err"}`; node.textContent = text; } };
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" }) : "");
 const rs = (n) => `Rs. ${Number(n).toLocaleString("en-PK")}`;
@@ -100,9 +100,10 @@ function render() {
   rows.replaceChildren();
   $("#trackEmpty").hidden = data.total > 0 || Boolean(Object.keys(filters()).length);
   for (const r of data.rows) {
+    if (selected.has(r.id)) selected.set(r.id, r.block ?? "");
     const tr = el("tr");
     const pick = el("input", { type: "checkbox", checked: selected.has(r.id) }); pick.setAttribute("aria-label", `Select ${r.article}`);
-    pick.addEventListener("change", () => { pick.checked ? selected.add(r.id) : selected.delete(r.id); syncSelection(); });
+    pick.addEventListener("change", () => { pick.checked ? selected.set(r.id, r.block ?? "") : selected.delete(r.id); syncSelection(); });
     const art = el("td", {}, el("b", { textContent: r.article }));
     if (r.dispatchNo > 1) art.append(" ", el("span", { className: "flag", textContent: `Re-forwarded · dispatch ${r.dispatchNo}` }));
     if (r.service) art.append(el("div", { className: "hint", textContent: core.SERVICE_LABEL[r.service] }));
@@ -126,9 +127,11 @@ function render() {
   $("#prevPage").disabled = page <= 1; $("#nextPage").disabled = page >= pages;
   syncSelection();
 }
+const eligible = () => [...selected].filter(([, block]) => !block).map(([id]) => id);
 function syncSelection() {
-  const btn = $("#makeComplaint"); btn.textContent = selected.size ? `Prepare complaint for ${selected.size} selected` : "Prepare complaint for selected";
-  btn.disabled = mode !== "remote" || selected.size === 0 || selected.size > 50;
+  const n = eligible().length, btn = $("#makeComplaint"); btn.textContent = selected.size ? `Prepare complaint for ${n} pending deliver${n === 1 ? "y" : "ies"}` : "Prepare complaint for selected";
+  btn.title = selected.size > n ? `${selected.size - n} selected article(s) are delivered, returned, cancelled or already in an active complaint and are left out.` : "";
+  btn.disabled = mode !== "remote" || n === 0 || n > 50;
   $("#selPage").checked = data.rows.length > 0 && data.rows.every((r) => selected.has(r.id));
 }
 async function refresh() {
@@ -145,9 +148,9 @@ async function setStatus(r, status) {
 // ---------- add one ----------
 const submitBtn = $("#trackForm button[type=submit]"); if (submitBtn) submitBtn.disabled = true; // enabled once we know whether the customer is signed in
 $("#trackForm")?.addEventListener("submit", async (event) => {
-  event.preventDefault();
+  event.preventDefault(); const form = event.currentTarget; // read before waiting: the event is over afterwards
   await ready;
-  const form = event.currentTarget; if (!form.reportValidity()) return;
+  if (!form.reportValidity()) return;
   const raw = Object.fromEntries(new FormData(form).entries()); if (!raw.amount) raw.payment = "none";
   let res = await store().add(raw, false);
   if (!res.ok && res.code === "reforward" && confirm("This article number is already recorded with a different dispatch date. Add it as a separate re-forwarded dispatch record?")) res = await store().add(raw, true);
@@ -182,8 +185,8 @@ async function previewImport() {
   go.disabled = agg.added + agg.updated === 0;
 }
 $("#importFile")?.addEventListener("change", async (event) => {
+  const file = event.currentTarget.files?.[0]; if (!file) return; // read before waiting: the event is over afterwards
   await ready;
-  const file = event.currentTarget.files?.[0]; if (!file) return;
   const box = $("#importPreview"); $("#importMap").hidden = false; box.textContent = "Reading the file…";
   try { parsed = await readTable(file); } catch (e) { box.textContent = e.message; return; }
   if (parsed.rows.length < 2) { box.textContent = "The file needs a header row and at least one data row."; return; }
@@ -210,8 +213,8 @@ $("#importGo")?.addEventListener("click", async () => {
 // ---------- customer-supplied tracking file ----------
 let pendingUpdates = [];
 $("#statusFile")?.addEventListener("change", async (event) => {
+  const file = event.currentTarget.files?.[0]; if (!file) return; // read before waiting: the event is over afterwards
   await ready;
-  const file = event.currentTarget.files?.[0]; if (!file) return;
   const box = $("#statusPreview"), go = $("#statusGo"); box.hidden = false; go.hidden = true;
   try {
     const t = await readTable(file), b = core.buildStatusUpdates(t.rows); pendingUpdates = b.updates;
@@ -232,14 +235,14 @@ let timer; $("#filters")?.addEventListener("input", () => { clearTimeout(timer);
 $("#filters")?.addEventListener("submit", (e) => e.preventDefault());
 $("#prevPage")?.addEventListener("click", () => { page--; refresh(); });
 $("#nextPage")?.addEventListener("click", () => { page++; refresh(); });
-$("#selPage")?.addEventListener("change", (e) => { for (const r of data.rows) e.currentTarget.checked ? selected.add(r.id) : selected.delete(r.id); render(); });
+$("#selPage")?.addEventListener("change", (e) => { for (const r of data.rows) e.currentTarget.checked ? selected.set(r.id, r.block ?? "") : selected.delete(r.id); render(); });
 $("#trackExport")?.addEventListener("click", async () => {
   try { const csv = await store().exportCsv(filters()); const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); const a = el("a", { href: url, download: "epost-shipments.csv" }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); say(note, "Exported. In Excel, import the article column as Text to keep leading zeros."); }
   catch { say(note, "Export failed. Please try again.", false); }
 });
 $("#trackClear")?.addEventListener("click", () => { if (mode === "remote") return say(note, "Your records are stored in your account. Remove them one by one, or delete your account in Help.", false); if (confirm("Remove all shipment records from this browser?")) { localStorage.removeItem(LOCAL_KEY); refresh(); } });
 $("#makeComplaint")?.addEventListener("click", async () => {
-  const r = await api("complaints", "POST", { kind: "delay", shipmentIds: [...selected], reason: "" });
+  const r = await api("complaints", "POST", { kind: "delay", shipmentIds: eligible(), reason: "" });
   if (!r.ok) return say(note, r.data.error ?? "Could not prepare the complaint.", false);
   location.href = `/workspace/complaints/#${r.data.complaint.id}`;
 });
@@ -253,9 +256,9 @@ $("#bandsForm")?.addEventListener("submit", async (e) => {
 async function start() {
   const me = await api("me"); user = me.ok ? me.data.user : null;
   mode = user ? "remote" : "local";
-  $("#modeNote").textContent = user ? "Signed in: your shipment records are stored in your own ePost.pk account." : "Not signed in: records stay in this browser only. Sign in to store them in your account, import large files and manage complaints.";
+  if ($("#modeNote")) $("#modeNote").textContent = user ? "Signed in: your shipment records are stored in your own ePost.pk account." : "Not signed in: records stay in this browser only. Sign in to store them in your account, import large files and manage complaints.";
   if (user) {
-    $("#trackClear").hidden = true; $("#settingsBox").hidden = false;
+    if ($("#trackClear")) $("#trackClear").hidden = true; $("#settingsBox").hidden = false;
     const s = (await api("data/settings")).data.value; const bands = s?.bands ?? core.DEFAULT_BANDS; [0, 1, 2, 3].forEach((i) => { $("#bandsForm")[`b${i}`].value = bands[i]; });
     const legacy = localLoad();
     if (legacy.length) { // earlier browser notebook: offer to move it into the account (never automatic, never to a different customer)

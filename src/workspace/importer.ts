@@ -1,0 +1,189 @@
+/** Dashboard import: one file, read once, validated once, then used by all four services. */
+import { $, el } from "../../site/api.js";
+import { startSync } from "../../site/sync.js";
+import { detectMapping, findAmbiguousMappings } from "../engine";
+import { mergeTemplate } from "../sender";
+import { FIELDS, type ImportMapping } from "../types";
+import type { LabelOutput } from "../label-output";
+import { Batches, isValuePayable, rowProblem, type BatchInfo, type BatchRow } from "./batch";
+import { batchLabel, count } from "./batch-bar";
+import type { ImportRequest } from "./import.worker";
+import { matchColumns } from "./match";
+import { RecordsTable, editRecord } from "./records";
+import { remember, remembered } from "./sender";
+
+const ERRORS: Record<string, string> = {
+  FILE_SIZE_LIMIT_25MB: "The file is larger than 25 MB.", ROW_LIMIT_20000: "A batch holds up to 20,000 records. Split the file and import the parts.",
+  NO_ROWS_FOUND: "The file needs a header row and at least one record.", CSV_UNCLOSED_QUOTE: "The CSV file has an unclosed quotation mark.",
+};
+type ReadReply = { headers: string[]; duplicates: string[]; sheets: string[]; sheetIndex: number; total: number; ms: number };
+
+class FileReaderWorker {
+  private worker = new Worker(new URL("./import.worker.ts", import.meta.url), { type: "module" }); private id = 0;
+  call<T>(message: Omit<Extract<ImportRequest, { type: "read" }>, "id"> | Omit<Extract<ImportRequest, { type: "build" }>, "id">): Promise<T> {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      const listen = ({ data }: MessageEvent) => { if (data.id !== id) return; this.worker.removeEventListener("message", listen); if (data.ok) resolve(data); else reject(new Error(data.error)); };
+      this.worker.addEventListener("message", listen); this.worker.onerror = () => reject(new Error("IMPORT_FAILED")); this.worker.postMessage({ ...message, id });
+    });
+  }
+  stop() { this.worker.terminate(); }
+}
+
+const panel = $("#batchPanel"), status = $("#importStatus"), input = $<HTMLInputElement>("#batchFile"), drop = $("#importDrop"), pick = $<HTMLSelectElement>("#batchPick"), match = $("#matchPanel");
+let reader: FileReaderWorker | undefined, read: ReadReply | undefined, mapping: ImportMapping = detectMapping([]), dispatchColumn = "", fileName = "";
+let info: BatchInfo | undefined, built: BatchInfo | undefined, fingerprint = "", rows: BatchRow[] = [], table: RecordsTable | undefined, generation = 0;
+const say = (text: string, bad = false) => { status.textContent = text; status.className = `form-status ${bad ? "err" : "ok"}`; };
+const message = (error: unknown) => { const code = error instanceof Error ? error.message : ""; return ERRORS[code] ?? (/^[A-Z0-9_]+$/u.test(code) || !code ? "This file could not be read. Save it as .xlsx or CSV and try again." : code); };
+const time = (name: string, started: number) => performance.measure(`epost:${name}`, { start: started, end: performance.now() });
+
+const syncing = startSync(["profiles", "templates", "lastMapping"]).catch(() => null);
+const opening = syncing.then(() => Batches.open());
+
+// ---------- reading a file ----------
+async function importFile(file: File, sheet = 0): Promise<void> {
+  const mine = ++generation, started = performance.now();
+  if (!/\.(xlsx|csv)$/iu.test(file.name)) return say(/\.xls$/iu.test(file.name) ? "Old .xls files are not supported. Save the sheet as .xlsx or CSV and try again." : "Choose an Excel (.xlsx) or CSV file.", true);
+  say(`Reading ${file.name}…`); match.hidden = true;
+  reader?.stop(); reader = new FileReaderWorker(); built = undefined;
+  try {
+    // The same file again opens the batch it already created (with its corrections) instead of a second copy.
+    fingerprint = await fingerprintOf(file, sheet);
+    const known = (await (await opening).list()).find((b) => b.fingerprint === fingerprint);
+    if (mine !== generation) return;
+    if (known) { await openBatch(known.id); return say(`${file.name} was imported before, so its existing batch is open.`); }
+    const [reply] = await Promise.all([reader.call<ReadReply>({ type: "read", file, sheet }), syncing]);
+    if (mine !== generation) return;
+    time("parse", started); read = reply; fileName = file.name; currentFile = file;
+    const found = matchColumns(reply.headers, reply.duplicates); dispatchColumn = found.dispatchColumn;
+    mapping = mergeTemplate(found.mapping, remembered().mapping ?? {}, reply.headers);
+    if (!reply.total) { renderMatch("This worksheet has no records. Choose another worksheet."); return say("This worksheet has no records.", true); }
+    const open = openFields();
+    if (open.some((field) => field.key === "tracking")) { renderMatch(); return say("Choose the column that holds the article / tracking number.", true); }
+    await build(mine);
+    renderMatch(open.length ? undefined : "");
+  } catch (error) { if (mine === generation) say(message(error), true); }
+}
+let currentFile: File | undefined;
+async function fingerprintOf(file: File, sheet: number): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return `${sheet}:${[...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+/** Required label columns that are still unmatched, or matched by more than one column of the file. */
+function openFields() {
+  const unclear = new Set(findAmbiguousMappings(read!.headers).filter(({ key }) => !mapping[key]).map(({ key }) => key));
+  return FIELDS.filter(({ key, required }) => (required && !mapping[key]) || unclear.has(key));
+}
+async function build(mine = ++generation): Promise<void> {
+  const started = performance.now(), store = await opening;
+  const reply = await reader!.call<{ rows: BatchRow[] }>({ type: "build", mapping, dispatchColumn });
+  if (mine !== generation) return;
+  time("validate", started);
+  const next: BatchInfo = built ?? { id: crypto.randomUUID(), owner: store.owner, name: fileName, createdAt: Date.now(), updatedAt: Date.now(), total: 0, invalid: 0, saved: false, local: true, senderInFile: false };
+  next.fingerprint = fingerprint; info = built = next; rows = reply.rows;
+  await show(started);
+  try { await store.store(next, rows); store.currentId = next.id; } catch { say("The records are shown, but this browser could not keep them. Free some disk space and import the file again.", true); return; }
+  if (next.saved) await save();
+  await listBatches();
+  say(`${count(next.total)} record${next.total === 1 ? "" : "s"} imported from ${fileName}.`);
+}
+
+// ---------- column matching: only what could not be matched automatically ----------
+function renderMatch(notice?: string): void {
+  const open = new Set(openFields().map(({ key }) => key)), headers = read!.headers;
+  const field = ({ key, label, required }: (typeof FIELDS)[number]) => {
+    const select = el("select", { name: key }, el("option", { value: "", textContent: "Not in my file" }), ...headers.filter(Boolean).map((h) => el("option", { value: h, textContent: h, selected: mapping[key] === h }))); select.dataset.match = key;
+    return el("label", {}, `${label}${required ? " *" : ""}`, select);
+  };
+  const form = el("form", { id: "matchForm" }) as HTMLFormElement;
+  if (read!.sheets.length > 1) { const s = el("select", { id: "sheetPick" }, ...read!.sheets.map((name, i) => el("option", { value: String(i), textContent: name, selected: i === read!.sheetIndex }))) as HTMLSelectElement; s.addEventListener("change", () => currentFile && importFile(currentFile, Number(s.value))); form.append(el("div", { className: "ws-fields" }, el("label", {}, "Worksheet", s))); }
+  const needed = FIELDS.filter(({ key }) => open.has(key)), rest = FIELDS.filter(({ key }) => !open.has(key));
+  if (needed.length) form.append(el("p", { className: "ws-note", textContent: "These columns were not recognised. Match them once; ePost.pk remembers your choice." }), el("div", { className: "ws-fields" }, ...needed.map(field)));
+  const date = el("select", { name: "dispatchColumn" }, el("option", { value: "", textContent: "Not in my file" }), ...headers.filter(Boolean).map((h) => el("option", { value: h, textContent: h, selected: dispatchColumn === h })));
+  const use = el("div", { className: "ws-actions" }, el("button", { className: "ws-btn primary", type: "submit", textContent: "Use these columns" }));
+  form.append(el("details", { open: Boolean(notice) }, el("summary", { textContent: "All column matches" }), el("div", { className: "ws-fields" }, ...rest.map(field), el("label", {}, "Dispatch date", date)), ...(needed.length ? [] : [use])), ...(needed.length ? [use] : []));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    for (const { key } of FIELDS) mapping[key] = String(data.get(key) ?? "");
+    dispatchColumn = String(data.get("dispatchColumn") ?? "");
+    if (!mapping.tracking) return say("Choose the column that holds the article / tracking number.", true);
+    remember({ mapping });
+    try { await build(); renderMatch(""); } catch (error) { say(message(error), true); }
+  });
+  match.replaceChildren(form); match.hidden = false;
+  const collapse = notice === "" && !needed.length && read!.sheets.length < 2;
+  match.classList.toggle("ws-quiet", collapse);
+}
+
+// ---------- the current batch ----------
+async function show(started = performance.now()): Promise<void> {
+  const batch = info!; panel.hidden = $("#batchDetail").hidden = false;
+  $("#batchName").textContent = batch.name; $("#batchCount").textContent = `${count(rows.length)} record${rows.length === 1 ? "" : "s"}`;
+  counts();
+  const edit = async (index: number) => editRecord(await opening, batch, rows, index, () => { counts(); table!.render(); void preview(); });
+  table = new RecordsTable($("#batchRecords"), { rows: () => rows, onEdit: edit, label: "Imported records" }, rows.some((row) => rowProblem(row)) ? "problems" : "all");
+  consent();
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+  time("first-table", started);
+  await preview(); time("first-preview", started);
+}
+function counts(): void {
+  const bad = rows.reduce((n, row) => n + (rowProblem(row) ? 1 : 0), 0), good = rows.length - bad;
+  const payable = rows.filter(isValuePayable), ready = payable.filter((row) => !rowProblem(row)).length, tracked = rows.filter((row) => row.tracking).length;
+  $("#countValid").textContent = `${count(good)} valid`; const badPill = $("#countInvalid"); badPill.textContent = `${count(bad)} need correction`; badPill.hidden = !bad;
+  const note = (service: string, text: string) => { const node = document.querySelector(`[data-service="${service}"] small`); if (node) node.textContent = text; };
+  note("labels", good ? `${count(good)} ready to print` : "Records need correction"); note("money-orders", payable.length ? `${count(ready)} value-payable` : "No VPL/VPP in this batch");
+  note("tracking", `${count(tracked)} articles`); note("complaints", "Pending deliveries only");
+}
+let output: LabelOutput | undefined;
+async function preview(): Promise<void> {
+  const box = $("#labelPreview"), index = rows.findIndex((row) => !rowProblem(row));
+  box.parentElement!.hidden = index < 0; if (index < 0) return;
+  const [{ createLabelOutput }, { drawLabel }, { SenderPicker }, { getPaperPreset }, { DEFAULT_CAPTIONS }] = await Promise.all([import("../label-output"), import("./sheet-preview"), import("./sender"), import("../engine"), import("../sender")]);
+  const picker = new SenderPicker(document.createElement("div"), info!, rows, () => {}), shown = picker.apply([rows[index]])[0], view: BatchRow[] = []; view[index] = shown;
+  output = createLabelOutput({ get rows() { return view; }, captions: { ...DEFAULT_CAPTIONS, ...remembered().captions }, zoom: 1, colorAccent: false, paper: () => getPaperPreset("A4"), onPrintRequested() {}, onPrintBlocked() {} });
+  drawLabel(box, output, { row: shown, index });
+  $("#previewNote").textContent = shown.senderName && shown.senderAddress ? `Record ${index + 1}, as it prints.` : `Record ${index + 1}. Add your sender details in Labels.`;
+}
+function consent(): void {
+  const box = $<HTMLInputElement>("#saveBatch"), note = $("#saveNote"), batch = info!;
+  box.checked = batch.saved; box.disabled = batch.saved;
+  note.textContent = batch.saved ? "Saved in your account. Delete the batch to remove it there." : "Off: this batch stays in this browser until you sign out.";
+  box.onchange = () => { if (box.checked) void save(); };
+}
+async function save(): Promise<void> {
+  const box = $<HTMLInputElement>("#saveBatch"), note = $("#saveNote"); box.disabled = true;
+  try { await (await opening).saveToAccount(info!, rows, (sent) => { note.textContent = `Saving… ${count(sent)} of ${count(rows.length)}`; }); } catch (error) { box.checked = false; box.disabled = false; note.textContent = (error as Error).message; return; }
+  consent();
+}
+async function listBatches(): Promise<void> {
+  const list = await (await opening).list(), wrap = pick.closest("label")!;
+  wrap.hidden = !list.length;
+  pick.replaceChildren(el("option", { value: "", textContent: "Choose a batch…" }), ...list.map((b) => el("option", { value: b.id, textContent: batchLabel(b) + (b.saved ? " · in your account" : ""), selected: b.id === info?.id })));
+}
+async function openBatch(id: string): Promise<void> {
+  const store = await opening, chosen = await store.info(id), started = performance.now(), mine = ++generation; if (!chosen) return;
+  say(`Opening ${chosen.name}…`);
+  try { const loaded = await store.rows(chosen); if (mine !== generation) return; info = chosen; rows = loaded; store.currentId = id; reader?.stop(); reader = undefined; match.hidden = true; await show(started); say(`${chosen.name} is the current batch.`); } catch (error) { say((error as Error).message, true); }
+}
+
+// ---------- controls ----------
+input.addEventListener("click", () => { input.value = ""; });
+input.addEventListener("change", () => { const file = input.files?.[0]; if (file) void importFile(file); });
+for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, (event) => { event.preventDefault(); drop.classList.add("ws-over"); });
+for (const type of ["dragleave", "drop"]) drop.addEventListener(type, () => drop.classList.remove("ws-over"));
+drop.addEventListener("drop", (event) => { event.preventDefault(); const file = (event as DragEvent).dataTransfer?.files?.[0]; if (file) void importFile(file); });
+pick.addEventListener("change", () => { if (pick.value) void openBatch(pick.value); });
+$("#deleteBatch").addEventListener("click", async () => {
+  if (!info || !confirm(`Delete ${info.name} (${count(info.total)} records)${info.saved ? " from this browser and your account" : " from this browser"}? Shipments you confirmed as dispatched stay in Tracking.`)) return;
+  try { await (await opening).remove(info); } catch (error) { return say((error as Error).message, true); }
+  info = undefined; rows = []; panel.hidden = $("#batchDetail").hidden = true; match.hidden = true; await listBatches(); say("Batch deleted.");
+});
+input.disabled = false;
+try {
+  const store = await opening;
+  await listBatches();
+  if (!info && store.currentId && !generation) { const current = await store.info(store.currentId); if (current && !generation) await openBatch(current.id); }
+} catch (error) { say(message(error), true); }
+export {};

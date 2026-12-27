@@ -90,4 +90,19 @@ function Add-EPostCheck($Report, [string]$Name, [bool]$Ok, [string]$Detail = '')
 }
 function Test-EPostReport($Report) { @($Report | Where-Object { -not $_.Ok }).Count -eq 0 }
 
-Export-ModuleMember -Function Initialize-EPostNative, Get-EPostIdentity, Get-EPostCredentialTarget, Get-EPostSecret, Set-EPostSecret, Remove-EPostSecret, New-EPostReport, Add-EPostCheck, Test-EPostReport
+# Rows written today (UTC) by every Durable Object of the ePost account. The Workers Free plan allows 100,000 a day for staging AND production together;
+# beyond it no data object starts until 00:00 UTC, so sign-in on the live site stops too (happened on 2026-12-26 after repeated staging runs).
+# Returns -1 when the figure cannot be read.
+function Get-EPostRowsWrittenToday {
+    $identity = Get-EPostIdentity
+    $day = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+    $query = 'query{viewer{accounts(filter:{accountTag:"' + $identity.CfAccountId + '"}){durableObjectsPeriodicGroups(limit:10,filter:{date_geq:"' + $day + '"}){sum{rowsWritten}}}}}'
+    try {
+        $reply = Invoke-RestMethod -Method Post -Uri 'https://api.cloudflare.com/client/v4/graphql' -Headers @{ Authorization = "Bearer $(Get-EPostSecret 'cf-read')" } -ContentType 'application/json' -Body (@{ query = $query } | ConvertTo-Json)
+        if ($reply.errors) { return -1 }
+        $total = 0; foreach ($group in @($reply.data.viewer.accounts[0].durableObjectsPeriodicGroups)) { if ($group) { $total += [long]$group.sum.rowsWritten } }
+        return $total
+    } catch { return -1 }
+}
+
+Export-ModuleMember -Function Get-EPostRowsWrittenToday, Initialize-EPostNative, Get-EPostIdentity, Get-EPostCredentialTarget, Get-EPostSecret, Set-EPostSecret, Remove-EPostSecret, New-EPostReport, Add-EPostCheck, Test-EPostReport

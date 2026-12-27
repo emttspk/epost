@@ -1,5 +1,5 @@
 // Loose declarations for the plain-JavaScript shared core (site/ship-core.js) so the Worker can import it under `strict`.
-export type ShipRecord = { id?: string; article: string; dispatchNo?: number; booked: string; recipient: string; destination: string; service: string; amount: number | null; payment: string; notes: string; status: string; statusSource?: string; statusAt?: string | null };
+export type ShipRecord = { id?: string; article: string; dispatchNo?: number; booked: string; recipient: string; destination: string; service: string; amount: number | null; payment: string; notes: string; status: string; statusSource?: string; statusAt?: string | null; batch?: string };
 export const STATUSES: string[]; export const PAYMENTS: string[]; export const SERVICES: string[]; export const DEFAULT_BANDS: number[]; export const BAND_NAMES: string[];
 export const MAX_SHIPMENTS: number; export const IMPORT_BATCH: number; export const OFFICIAL_TRACK: string; export const OFFICIAL_COMPLAINTS: string;
 export const COMPLAINT_KINDS: Record<string, string>; export const COMPLAINT_CHANNELS: string[]; export const SHIPMENT_HEADER: string[]; export const STATUS_LABEL: Record<string, string>;
@@ -12,8 +12,11 @@ export function normalizeInput(raw: unknown, o?: { today?: string; requireDate?:
 export function planImport(existing: ShipRecord[], incoming: ShipRecord[], o?: { onDuplicate?: string; onReforward?: string }): { add: ShipRecord[]; update: { id: string; record: ShipRecord }[]; duplicates: { article: string; booked: string; existingId: string | null }[]; reforwards: { article: string; booked: string; previous: string[] }[]; skipped: number };
 export function filterRecords(r: ShipRecord[], q?: Record<string, unknown>, today?: string, bands?: number[]): ShipRecord[];
 export function sortRecords(r: ShipRecord[], sort?: string, dir?: string): ShipRecord[];
-export function summarize(r: ShipRecord[], today?: string, bands?: number[]): { total: number; awaiting: number; delivered: number; returned: number; pendingVerification: number; inTransit: number; bands: number[]; alerts: number; reforwarded: number; outstanding: { count: number; amount: number }; received: { count: number; amount: number } };
+export function summarize(r: ShipRecord[], today?: string, bands?: number[]): { total: number; awaiting: number; delivered: number; returned: number; cancelled: number; pendingVerification: number; inTransit: number; bands: number[]; alerts: number; reforwarded: number; outstanding: { count: number; amount: number }; received: { count: number; amount: number } };
 export function toCsv(header: string[], rows: unknown[][]): string; export function shipmentRows(r: ShipRecord[], today?: string, bands?: number[]): unknown[][];
 export function buildComplaintDraft(o: { kind?: string; shipments?: Partial<ShipRecord>[]; reason?: string; today?: string }): string;
+export const COMPLAINT_BLOCK: Record<string, string>; export const ACTIVE_COMPLAINT: string[]; export const COMPLAINT_STATUSES: string[];
+export function complaintBlock(r: { id?: string; booked: string; status: string } | null | undefined, activeIds: ReadonlySet<string>, today?: string): string;
+export function activeComplaintIds(complaints: { id?: string; status: string; articles?: { id: string }[] }[], exceptId?: string): Set<string>;
 export function complaintMove(c: Record<string, unknown>, to: string, input?: Record<string, unknown>): { ok: boolean; error?: string; reference?: string; submittedAt?: string; channel?: string };
 export function complaintsDue(c: { status: string; followUp?: string }[], today?: string): unknown[];

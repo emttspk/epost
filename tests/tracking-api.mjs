@@ -109,9 +109,10 @@ try {
   assert.ok(c.data.complaint.history.length >= 3);
   const cl = (await alice.req("/api/complaints")).data; assert.equal(cl.due, 1); assert.equal((await alice.req("/api/dashboard")).data.dashboard.tracking.followUpsDue, 1);
   assert.equal((await alice.req(`/api/complaints/${cid}`, { method: "DELETE" })).status, 409, "submitted complaints are kept");
+  const again = await alice.req("/api/complaints", { method: "POST", body: { kind: "nodelivery", shipmentIds: ids } }); assert.equal(again.status, 409, "no second active complaint for the same dispatch (EPOST-006C)"); assert.equal(again.data.code, "ineligible");
+  assert.equal((await alice.req(`/api/complaints/${cid}/close`, { method: "POST", body: { note: "Resolved" } })).data.complaint.status, "closed");
   const draft2 = (await alice.req("/api/complaints", { method: "POST", body: { kind: "nodelivery", shipmentIds: ids } })).data.complaint.id;
   assert.equal((await alice.req(`/api/complaints/${draft2}`, { method: "DELETE" })).status, 200);
-  assert.equal((await alice.req(`/api/complaints/${cid}/close`, { method: "POST", body: { note: "Resolved" } })).data.complaint.status, "closed");
   ok("T08 complaints: drafts from selected shipments, approval, a real reference + date required to record a submission, follow-up reminders, history, closing");
 
   // T09 isolation
@@ -165,18 +166,20 @@ try {
   const bobExport = (await bob.req("/api/me/export")).data.data; assert.equal(bobExport.shipmentRecords.length, 1); assert.ok(Array.isArray(bobExport.complaints));
   const big = await login(`big-${RUN}@example.com`);
   const t0 = Date.now(); let added = 0;
-  for (let b = 0; b < 8; b++) { // 4000 rows locally (the unit test covers 20,000 in the shared core)
+  // 4000 rows locally (the unit test covers 20,000 in the shared core). 500 on staging: it shares the account's daily row-write limit with production.
+  const VOLUME = REMOTE ? 500 : 4000;
+  for (let b = 0; b < VOLUME / 500; b++) {
     const res = await big.req("/api/shipments/import", { method: "POST", body: { rows: Array.from({ length: 500 }, (_, i) => ({ article: `${String(b * 500 + i).padStart(10, "0")}`, booked: day(i % 60), recipient: `R ${i}`, destination: `City ${i % 40}`, amount: i % 3 ? "" : "1500" })) } });
     assert.equal(res.status, 200); added += res.data.result.added;
   }
-  assert.equal(added, 4000); const t1 = Date.now() - t0;
-  const q0 = Date.now(); const page = (await big.req("/api/shipments?q=0000003999&size=50")).data; const qMs = Date.now() - q0;
-  assert.equal(page.total, 1); assert.equal(page.summary.total, 4000); assert.equal(page.rows[0].article, "0000003999");
+  assert.equal(added, VOLUME); const t1 = Date.now() - t0;
+  const q0 = Date.now(); const page = (await big.req(`/api/shipments?q=${String(VOLUME - 1).padStart(10, "0")}&size=50`)).data; const qMs = Date.now() - q0;
+  assert.equal(page.total, 1); assert.equal(page.summary.total, VOLUME); assert.equal(page.rows[0].article, String(VOLUME - 1).padStart(10, "0"));
   assert.ok(t1 < 90_000, `import took ${t1} ms`); assert.ok(qMs < 5000, `search took ${qMs} ms`);
-  console.log(`   (4000-row import ${t1} ms, search+summary ${qMs} ms)`);
+  console.log(`   (${VOLUME}-row import ${t1} ms, search+summary ${qMs} ms)`);
   const gone = await login(`gone-${RUN}@example.com`); await add(gone, { article: "GONE-0001" });
   assert.equal((await gone.req("/api/me/delete", { method: "POST", body: { password: PW } })).status, 200);
   const gone2 = await login(`gone-${RUN}@example.com`); assert.equal((await gone2.req("/api/shipments")).data.total, 0);
-  ok("T13 export includes the new records, deletion removes them, 4000-row import and search stay fast");
+  ok(`T13 export includes the new records, deletion removes them, ${VOLUME}-row import and search stay fast`);
   console.log(`TRACKING API: ${n} checks passed`);
 } catch (error) { console.error("FAIL", error); process.exitCode = 1; } finally { w.stop(); }

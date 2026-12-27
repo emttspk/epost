@@ -67,19 +67,35 @@ describe("unified workspace shell", () => {
       expect(html).toMatch(new RegExp(`data-ws="${id}" title="[^"]+" aria-current="page"`, "u"));
     }
   });
-  it("embeds the existing label engine (same entry) without the legacy standalone chrome or Garden Shop branding", () => {
+  it("serves Labels as a native workspace module; the earlier label application is a development harness only (EPOST-006C)", () => {
     const labels = HTML["/workspace/labels/"] as string;
-    expect(labels).toContain('<div id="app"></div>'); expect(labels).toContain('src="/src/boot.ts"');
-    expect(labels).not.toContain("/site/site.css"); // the engine keeps its own stylesheet; the shell CSS is namespaced
-    expect(HTML["/app/"]).toBe(labels);
-    const main = readFileSync("src/main.ts", "utf8");
-    expect(main).not.toContain("← ePost.pk home"); expect(main).not.toContain("INDEPENDENT TOOL / NO ORDER SYSTEM CONNECTION"); expect(main).not.toContain("Local-only mode");
+    expect(labels).toContain('src="/src/workspace/labels.ts"'); expect(labels).toContain("/site/workspace.css");
+    for (const part of ['<div id="app">', "boot.ts", "src/main.ts", 'type="file"']) expect(labels, part).not.toContain(part);
+    for (const id of ["batchBar", "senderBox", "paperPreset", "startPosition", "printScope", "printLabels", "labelsPdf", "sheet", "labelRecords"]) expect(labels, id).toContain(`id="${id}"`);
+    expect(HTML["/app/"]).toContain('src="/src/boot.ts"'); expect(HTML["/app/"]).toContain("noindex");
+    expect(readFileSync("vite.config.ts", "utf8")).toMatch(/app\/index\.html[^\n]*NOT an input/u); // never part of a build (tests/workspace-ui.mjs W10 checks dist)
+    const module = readFileSync("src/workspace/labels.ts", "utf8"), harness = readFileSync("src/main.ts", "utf8");
+    for (const source of [module, harness]) expect(source).toMatch(/import \{[^}]*createLabelOutput[^}]*\} from "\.\.?\/label-output"/u); // one printing engine
+    expect(harness).not.toContain("← ePost.pk home"); expect(harness).not.toContain("INDEPENDENT TOOL / NO ORDER SYSTEM CONNECTION"); expect(harness).not.toContain("Local-only mode");
     for (const html of Object.values(HTML)) expect(html as string).not.toMatch(/garden\s*shop|free\s*seeds|MO-51/iu);
+  });
+  it("has exactly one place to upload a file: the dashboard; every module starts from the shared batch", () => {
+    const dashboard = HTML["/workspace/"] as string;
+    expect(dashboard.match(/type="file"/gu)).toHaveLength(1); expect(dashboard).toContain('id="batchFile"');
+    for (const part of ["/samples/epost-sample.xlsx", "/samples/epost-sample.csv", 'id="batchPick"', 'id="batchCount"', 'id="countInvalid"', 'id="batchRecords"', 'id="labelPreview"', 'id="saveBatch"']) expect(dashboard, part).toContain(part);
+    expect(dashboard).not.toMatch(/id="saveBatch"[^>]*checked/u); // storing in the account is the customer's choice
+    for (const path of ["labels", "money-orders", "tracking"]) expect(HTML[`/workspace/${path}/`], path).toContain('id="batchBar"');
+    for (const path of ["labels", "money-orders", "complaints", "shipments", "payments"]) expect(HTML[`/workspace/${path}/`], path).not.toContain('type="file"');
+    expect((HTML["/workspace/tracking/"] as string).match(/type="file"/gu)).toHaveLength(1); // only the optional status file; no second shipment import
+    expect(HTML["/workspace/tracking/"]).toContain('id="statusFile"'); expect(HTML["/workspace/tracking/"]).not.toContain('id="importFile"');
   });
   it("keeps Money Orders gated in the workspace unless the build enables them", () => {
     if (process.env.VITE_ENABLE_MONEY_ORDERS === "true") return;
     const mo = HTML["/workspace/money-orders/"] as string;
-    expect(mo).toContain('id="moGated"'); expect(mo).toContain("Coming soon"); expect(mo).not.toContain("Import a file in Labels");
+    expect(mo).toContain('id="moGated"'); expect(mo).toMatch(/coming soon/iu); expect(mo).toMatch(/id="moOutput"[^>]*hidden/u);
+    const source = readFileSync("src/workspace/money-orders.ts", "utf8");
+    expect(source).toContain('import.meta.env.DEV || import.meta.env.VITE_ENABLE_MONEY_ORDERS === "true"'); expect(source).toMatch(/if \(GATE_OPEN && !show\)/u);
+    expect(source).not.toMatch(/^import [^;]*mo-output/mu); // the form and its print code load only behind the gate
   });
   it("routes registration and sign-in into the workspace (no detour through the label page)", () => {
     expect(HTML["/"]).toMatch(/hero-actions hero-account">\s*<a class="button hero-primary" href="\/register\/"/u);

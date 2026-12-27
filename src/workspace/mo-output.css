@@ -1,0 +1,4 @@
+/* The PDF library measures the text baseline with a 1px inline image placed directly in the page. The site's "img{display:block}" would move that
+   baseline and print every line about 2px too low, so the browser default applies to that probe (tests/workspace-parity.mjs guards the result). */
+body > div > img[width="1"][height="1"] { display: inline; max-width: none; height: 1px; }
+.ws-mo-faces iframe { display: block; }

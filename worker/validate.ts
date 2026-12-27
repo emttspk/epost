@@ -12,7 +12,7 @@ const fail = (message: string): never => { throw new ValidationError(message); }
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
 export const PROFILE_KEYS = ["businessName", "senderName", "address", "city", "district", "province", "postalCode", "telephone", "email"] as const;
-export const STATUSES = ["unverified", "transit", "delivered", "returned"] as const;
+export const STATUSES = ["unverified", "transit", "delivered", "returned", "cancelled"] as const;
 export const PAYMENTS = ["pending", "received", "none"] as const;
 
 function plainJson(value: unknown, depth = 0): unknown {

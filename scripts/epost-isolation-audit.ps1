@@ -17,6 +17,8 @@ $headers = @{ Authorization = "Bearer $token" }
 $api = 'https://api.cloudflare.com/client/v4'
 $acct = $identity.CfAccountId
 function Get-All($path) {
+    # The Pages API refuses the per_page parameter.
+    if ($path -match '/pages/projects') { return @((Invoke-RestMethod -Uri "$api$path" -Headers $headers).result) }
     $items = @(); $page = 1
     do {
         $r = Invoke-RestMethod -Uri "$api$path$(if ($path -match '\?') { '&' } else { '?' })per_page=100&page=$page" -Headers $headers

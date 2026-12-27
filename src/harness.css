@@ -1,0 +1,15 @@
+/* Development-only print regression page (/app/). Never part of a build. Compact sidebar so the A4 sheet preview stays centred and renders
+   pixel-identically to the approved baseline, test-evidence/approved-label-layout.png (EPOST-006A). */
+@media (min-width:861px) and (max-width:1499px){
+  body[data-workspace="labels"]{--ws-side:76px}
+  body[data-workspace="labels"] .ws-side{padding:16px 10px}
+  body[data-workspace="labels"] .ws-brand{padding:0 0 14px;overflow:hidden}
+  body[data-workspace="labels"] .ws-brand img{width:52px;height:44px;object-fit:cover;object-position:left center}
+  body[data-workspace="labels"] .ws-nav a{font-size:0;gap:0;justify-content:center;padding:12px 0}
+  body[data-workspace="labels"] .ws-nav .ws-soon,body[data-workspace="labels"] .ws-side-foot{display:none}
+}
+/* label engine inside the shell: its step bar sits under the workspace top bar */
+body.ws .topbar.module-steps{top:62px;height:52px;justify-content:flex-start;padding:0 clamp(14px,3vw,32px);background:#fffdf8;overflow-x:auto}
+body.ws .topbar.module-steps nav{gap:2px}
+body.ws .module-foot{margin:0;padding:12px clamp(14px,3vw,32px);font-size:11px;color:var(--ws-muted);border-top:1px solid var(--ws-line)}
+@media print{body.ws .module-foot{display:none!important}}

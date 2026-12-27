@@ -127,3 +127,20 @@ describe("project isolation and ownership protocols (EPOST-006B)", () => {
     for (const path of ["/docs/PROJECT_ISOLATION.md", "/docs/PROJECT_ISOLATION.json", "/scripts/epost-isolation-audit.ps1", "/tests/isolation.test.ts", "/tests/isolation-network.mjs", "/tests/admin-transfer.mjs", "/tests/fixtures/mo-reference/", "/worker/api.ts"]) expect(owners).toContain(path);
   });
 });
+
+describe("single upload and shared batch protocols (EPOST-006C)", () => {
+  it("records the one-upload, consent, draft and complaint rules", () => {
+    const rules = read("AGENTS.md"), pointer = read("rules.md"), doc = read("docs/SHARED_BATCH_ARCHITECTURE.md");
+    for (const phrase of ["customers import a file only on the dashboard", "only after the customer ticks the consent box", "importing or printing never creates a shipment", "One active complaint per dispatch", "Credentials never in an address"]) expect(rules).toContain(phrase);
+    expect(pointer).toContain("docs/SHARED_BATCH_ARCHITECTURE.md");
+    for (const phrase of ["consent: true", "never records a booking or dispatch", "append only, never reorder", "Administrators see counts only"]) expect(doc).toContain(phrase);
+  });
+  it("documents the schema exactly as it is in the code", async () => {
+    const { BATCH_FIELDS } = await import("../site/batch-schema.js");
+    expect(read("docs/SHARED_BATCH_ARCHITECTURE.md")).toContain(BATCH_FIELDS.join(", "));
+  });
+  it("keeps the new guards owner-reviewed", () => {
+    const owners = read(".github/CODEOWNERS");
+    for (const path of ["/docs/SHARED_BATCH_ARCHITECTURE.md", "/site/batch-schema.js", "/src/label-output.ts", "/worker/batches.ts", "/tests/shared-batch.test.ts", "/tests/workspace-parity.mjs"]) expect(owners).toContain(path);
+  });
+});
