@@ -11,7 +11,7 @@ import type { ImportMapping, Order } from "../types";
 import { Selection } from "./selection";
 
 export type BatchRow = Order & { dispatchDate: string };
-export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; senderInFile: boolean; fingerprint?: string };
+export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; senderInFile: boolean; /** The customer's choice for this batch: "fit" prints records without a product that does not fit, "off" prints none. */ product?: "fit" | "off"; fingerprint?: string };
 export type User = { id: string; email: string; name: string };
 
 export const CURRENT_KEY = "epost-current-batch";
@@ -113,6 +113,8 @@ export class Batches {
     const save = async (ids: number[]) => { (await db()).transaction("selection", "readwrite").objectStore("selection").put({ batch: info.id, ids }); };
     return new Selection(rows, saved?.ids, (ids) => void save(ids).catch(() => {}));
   }
+  /** Keeps a choice about the batch itself (not its records) on this device. */
+  async keep(info: BatchInfo): Promise<void> { const tx = (await db()).transaction("batches", "readwrite"); tx.objectStore("batches").put({ ...info }); await done(tx); }
   /** Writes the working copy on this device. */
   async store(info: BatchInfo, rows: BatchRow[]): Promise<BatchInfo> {
     Object.assign(info, { local: true, total: rows.length, invalid: rows.reduce((n, row) => n + (rowProblem(row) ? 1 : 0), 0), updatedAt: Date.now() });

@@ -12,7 +12,7 @@ export function remember(patch: Remembered): void {
   const old = remembered();
   localStorage.setItem(LAST_MAPPING_STORAGE_KEY, JSON.stringify({ mapping: patch.mapping ?? old.mapping ?? detectMapping([]), binding: { ...defaultBinding(detectMapping([])), ...old.binding, ...patch.binding }, captions: { ...DEFAULT_CAPTIONS, ...old.captions, ...patch.captions } }));
 }
-const FILE = "file", store = () => localProfileStore(window.localStorage), CHOICE_KEY = "epost-sender-choice";
+const FILE = "file", NEW = "new", store = () => localProfileStore(window.localStorage), CHOICE_KEY = "epost-sender-choice";
 
 /** Applies the sender choice remembered in the account; a choice already made in this browser wins. */
 export const useSender = (choice: string): void => { if (choice && localStorage.getItem(CHOICE_KEY) === null) localStorage.setItem(CHOICE_KEY, choice); };
@@ -39,14 +39,14 @@ export class SenderPicker {
     if (this.info.senderInFile) select.append(el("option", { value: FILE, textContent: "Sender columns in this file" }));
     for (const p of this.state.profiles) select.append(el("option", { value: p.id, textContent: p.title || p.senderName || "Sender profile" }));
     if (!select.options.length) select.append(el("option", { value: "", textContent: "No sender profile yet" }));
+    if (this.state.profiles.length || this.info.senderInFile) select.append(el("option", { value: NEW, textContent: "Add a sender…" }));
     select.value = this.choice;
-    select.addEventListener("change", () => { this.choice = select.value; localStorage.setItem(CHOICE_KEY, select.value); if (select.value !== FILE) { this.state.activeId = select.value; store().save(this.state); } this.changed(this.choice); });
-    const edit = el("button", { type: "button", className: "small-btn", id: "senderEdit", textContent: this.profile ? "Edit profile" : "Add profile" });
+    select.addEventListener("change", () => { if (select.value === NEW) { select.value = this.choice; return this.edit(emptyProfile(crypto.randomUUID(), "")); } this.choice = select.value; localStorage.setItem(CHOICE_KEY, select.value); if (select.value !== FILE) { this.state.activeId = select.value; store().save(this.state); } this.changed(this.choice); });
+    const edit = el("button", { type: "button", className: "small-btn", id: "senderEdit", textContent: this.profile ? "Edit" : "Add sender" });
     edit.addEventListener("click", () => this.edit(this.profile ?? emptyProfile(crypto.randomUUID())));
-    const add = el("button", { type: "button", className: "small-btn", id: "senderAdd", textContent: "New profile" });
-    add.hidden = !this.profile; add.addEventListener("click", () => this.edit(emptyProfile(crypto.randomUUID(), "")));
-    this.root.replaceChildren(el("label", {}, "Sender", select), edit, add);
-    select.addEventListener("change", () => { edit.textContent = this.profile ? "Edit profile" : "Add profile"; add.hidden = !this.profile; });
+    const show = () => { edit.textContent = this.profile ? "Edit" : "Add sender"; edit.hidden = this.choice === FILE; }; show();
+    this.root.replaceChildren(el("label", {}, "Sender", select), edit);
+    select.addEventListener("change", show);
   }
   private edit(profile: SenderProfile) {
     const field = (name: string, label: string, value: string, max = 160) => el("label", {}, label, el("input", { name, value, maxLength: max, dir: "auto", autocomplete: "off" }));

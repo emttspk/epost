@@ -8,7 +8,7 @@ import type { LabelOutput } from "../label-output";
 import { Batches, isValuePayable, rowProblem, type BatchInfo, type BatchRow } from "./batch";
 import { batchLabel, count } from "./batch-bar";
 import type { ImportRequest } from "./import.worker";
-import { allowedLayouts, asPrinted, checkLabels, loadPrefs, paperOf, reasonList } from "./label-check";
+import { allowedLayouts, asPrinted, batchPrefs, checkLabels, loadPrefs, paperOf, reasonList } from "./label-check";
 import { doubtfulColumns, matchColumns } from "./match";
 import type { Selection } from "./selection";
 import { RecordsTable, editRecord } from "./records";
@@ -163,7 +163,7 @@ async function preview(check = true): Promise<void> {
   box.parentElement!.hidden = index < 0; if (index < 0) return;
   const [{ createLabelOutput }, { drawLabel }, { SenderPicker }, { DEFAULT_CAPTIONS }] = await Promise.all([import("../label-output"), import("./sheet-preview"), import("./sender"), import("../sender")]);
   const user = await syncing; if (stale()) return;
-  const prefs = loadPrefs(allowedLayouts(user)); useSender(prefs.sender);
+  const prefs = batchPrefs(loadPrefs(allowedLayouts(user)), batch); useSender(prefs.sender);
   const picker = new SenderPicker(document.createElement("div"), batch, list, () => {}), shown = asPrinted(picker.apply([list[index]]), prefs)[0], view: BatchRow[] = []; view[index] = shown;
   output = createLabelOutput({ get rows() { return view; }, captions: { ...DEFAULT_CAPTIONS, ...remembered().captions }, zoom: 1, colorAccent: prefs.accent, paper: () => paperOf(prefs), onPrintRequested() {}, onPrintBlocked() {} });
   drawLabel(box, output, { row: shown, index });
@@ -173,7 +173,7 @@ async function preview(check = true): Promise<void> {
 let checks = 0;
 async function checkAll(engine: LabelOutput, printed: BatchRow[], started: number): Promise<void> {
   const mine = ++checks, batch = info, list = rows; noSender = printed.length > 0 && printed.every((row) => !row.senderName || !row.senderAddress);
-  const done = noSender ? printed.map(() => undefined) : await checkLabels(engine, printed, () => mine === checks && batch === info && list === rows);
+  const done = noSender ? printed.map(() => undefined) : await checkLabels(engine, printed, () => mine === checks && batch === info && list === rows, () => {}, batch?.product === "fit");
   if (!done || mine !== checks || batch !== info || list !== rows) return;
   reasons = done; counts(); table?.render(); if (reasons.some(Boolean) && started === previews) void preview(false); time("label-check", 0);
 }

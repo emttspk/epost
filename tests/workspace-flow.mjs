@@ -62,12 +62,11 @@ async function run(label, viewport) {
   assert.match(await page.locator("#sheet .label").first().innerText(), /Flow Sender/u);
   const pdf = async () => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator("#labelsPdf").click()]); return PDFDocument.load(readFileSync(await d.path())); };
   assert.equal((await pdf()).getPageCount(), 1);
-  await page.locator("#startPosition").selectOption("17"); await page.locator("#labelsCount", { hasText: "2 sheets" }).waitFor(); assert.equal((await pdf()).getPageCount(), 2);
+  await page.locator("#labelsWork details").evaluate((d) => { d.open = true; }); await page.locator("#startPosition").selectOption("17"); await page.locator("#labelsCount", { hasText: "2 sheets" }).waitFor(); assert.equal((await pdf()).getPageCount(), 2);
   await page.locator('[data-pick="0"]').uncheck(); await page.locator("#labelsCount", { hasText: "3 labels" }).waitFor(); assert.equal(await page.locator("#printScope").inputValue(), "selected");
   const [popup] = await Promise.all([page.waitForEvent("popup"), page.locator("#printLabels").click()]); await popup.waitForSelector(".label"); assert.equal(await popup.locator(".label").count(), 3);
   await popup.waitForFunction(() => window.__printed === 1, null, { timeout: 15000 }); assert.ok(await popup.evaluate(() => [...document.querySelectorAll(".label .tracking-value")].every((e) => e.style.fontSize)), "the text is fitted before the print dialog opens"); await popup.close();
   await page.locator("#printedAsk").waitFor(); await page.locator("#printedNo").click(); await page.locator('[data-pick="0"]').check(); await page.locator("#labelsCount", { hasText: "4 labels" }).waitFor(); // the selection is shared by all modules
-  await page.locator("details summary", { hasText: "More options" }).click();
   for (const id of ["A4"]) { const [d] = await Promise.all([page.waitForEvent("download"), page.locator(`[data-calibration="${id}"]`).click()]); assert.equal(readFileSync(await d.path()).subarray(0, 5).toString(), "%PDF-"); }
   await audit(page, `${label} labels`); await page.screenshot({ path: `${evidence}/${label}-2-labels.png`, fullPage: true });
   assert.equal(await shipments(page), 0, "printing a label does not record a dispatch");
