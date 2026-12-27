@@ -93,9 +93,9 @@ describe("CSV, XLSX and column mapping", () => {
     expect(core.suggestMapping(["foo", "bar"]).article).toBe(-1);
   });
   it("builds records, keeping leading zeros and reporting bad rows with their row numbers", () => {
-    const rows = [["Article", "Date", "Amount"], ["00123456", "05/12/2026", "1,500"], ["", "05/12/2026", ""], ["ABC123", "31/02/2026", ""], ["VPL999", "2026-12-20", "x"]];
+    const rows = [["Article", "Date", "Amount"], ["RGL00123456", "05/12/2026", "1,500"], ["", "05/12/2026", ""], ["RGL00000123", "31/02/2026", ""], ["VPL00000999", "2026-12-20", "x"]];
     const out = core.buildRecords(rows, core.suggestMapping(rows[0]), { today: T });
-    expect(out.valid).toHaveLength(1); expect(out.valid[0].record).toMatchObject({ article: "00123456", booked: "2026-12-05", amount: 1500 });
+    expect(out.valid).toHaveLength(1); expect(out.valid[0].record).toMatchObject({ article: "RGL00123456", booked: "2026-12-05", amount: 1500 });
     expect(out.errors.map((e: { row: number }) => e.row)).toEqual([3, 4, 5]);
   });
   const zip = (files: Record<string, string>) => {
@@ -145,7 +145,7 @@ describe("query, summary, export", () => {
   });
   it("large-file performance: parse, map, validate, plan and summarise 20,000 rows quickly", () => {
     const lines = ["Tracking No,Dispatch Date,Receiver,City,COD Amount"];
-    for (let i = 0; i < 20000; i++) lines.push(`${String(i).padStart(9, "0")},${iso(i % 60)},Name ${i},City ${i % 50},${i % 4 ? "" : 1500}`);
+    for (let i = 0; i < 20000; i++) lines.push(`RGL${String(i).padStart(8, "0")},${iso(i % 60)},Name ${i},City ${i % 50},${i % 4 ? "" : 1500}`);
     const t0 = performance.now();
     const rows = core.parseCsv(lines.join("\n"));
     const built = core.buildRecords(rows, core.suggestMapping(rows[0]), { today: T });
@@ -153,7 +153,7 @@ describe("query, summary, export", () => {
     const all = plan.add; const sum = core.summarize(all, T); const page = core.sortRecords(core.filterRecords(all, { q: "name 19999" }, T), "booked").slice(0, 50);
     const ms = performance.now() - t0;
     expect(rows).toHaveLength(20001); expect(built.errors).toHaveLength(0); expect(plan.add).toHaveLength(20000); expect(sum.total).toBe(20000); expect(page.length).toBe(1);
-    expect(plan.add[0].article).toBe("000000000");
+    expect(plan.add[0].article).toBe("RGL00000000");
     expect(ms).toBeLessThan(3000);
   });
 });

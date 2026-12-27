@@ -50,14 +50,14 @@ function xlsx(files) { // minimal real .xlsx container (deflate), enough for the
 const serial = (o) => Math.floor((Date.now() - o * 864e5) / 864e5) + 25569;
 const sheet = (rows) => `<worksheet><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => typeof c === "number" ? `<c r="${"ABCDE"[j]}${i + 1}"><v>${c}</v></c>` : `<c r="${"ABCDE"[j]}${i + 1}" t="inlineStr"><is><t>${c}</t></is></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`;
 const wb = (rows) => xlsx({ "xl/workbook.xml": "<workbook/>", "xl/worksheets/sheet1.xml": sheet(rows) });
-const xlsxText = join(tmp, "text.xlsx"); writeFileSync(xlsxText, wb([["Article Number", "Dispatch Date", "Consignee"], ["0077001", serial(5), "XL Receiver 1"], ["0077002", serial(6), "XL Receiver 2"]]));
+const xlsxText = join(tmp, "text.xlsx"); writeFileSync(xlsxText, wb([["Article Number", "Dispatch Date", "Consignee"], ["RGL00077001", serial(5), "XL Receiver 1"], ["RGL00077002", serial(6), "XL Receiver 2"]]));
 const xlsxNum = join(tmp, "numeric.xlsx"); writeFileSync(xlsxNum, wb([["Article Number", "Dispatch Date"], [77003, serial(4)]]));
 const csvLines = ["Sr,Tracking No,Dispatch Date,Receiver Name,Delivery City,Service Type,COD Amount,Remarks"];
-for (let i = 0; i < 1200; i++) csvLines.push(`${i},${String(1000 + i).padStart(11, "0")},${dmy(i % 45)},Receiver ${i},City ${i % 30},${i % 4 ? "RGL" : "VPL"},${i % 5 ? "" : "1,250"},fictional`);
-csvLines.push(`9999,00000001000,${dmy(2)},Dup Row,Lahore,RGL,,dup of first`); // same article as row 1 but different date => reforward candidate
+for (let i = 0; i < 1200; i++) csvLines.push(`${i},RGL${String(1000 + i).padStart(8, "0")},${dmy(i % 45)},Receiver ${i},City ${i % 30},${i % 4 ? "RGL" : "VPL"},${i % 5 ? "" : "1,250"},fictional`);
+csvLines.push(`9999,RGL00001000,${dmy(2)},Dup Row,Lahore,RGL,,dup of first`); // same article as row 1 but different date => reforward candidate
 csvLines.push(`9998,,${dmy(1)},No Article,Lahore,RGL,,bad`); csvLines.push(`9997,BAD<>,${dmy(1)},Bad Chars,Lahore,RGL,,bad`);
 const csvFile = join(tmp, "bulk.csv"); writeFileSync(csvFile, csvLines.join("\r\n"));
-const statusFile = join(tmp, "status.csv"); writeFileSync(statusFile, `Article Number,Delivery Status,Checked\r\n00000001001,Delivered,${dmy(1)}\r\n00000001002,Returned,\r\nNOT-IN-MY-RECORDS,Delivered,\r\n00000001003,mystery,\r\n`);
+const statusFile = join(tmp, "status.csv"); writeFileSync(statusFile, `Article Number,Delivery Status,Checked\r\nRGL00001001,Delivered,${dmy(1)}\r\nRGL00001002,Returned,\r\nNOT-IN-MY-RECORDS,Delivered,\r\nRGL00001003,mystery,\r\n`);
 
 async function publicImport(label, viewport) {
   const ctx = await browser.newContext({ viewport, baseURL: w.base }), page = await ctx.newPage(); await page.goto("/tracking/");
@@ -81,10 +81,10 @@ async function publicImport(label, viewport) {
     await page.locator("#importFile").setInputFiles(xlsxText); await page.locator("#importPreview", { hasText: "2 valid row" }).waitFor();
     assert.doesNotMatch(await page.locator("#importPreview").innerText(), /leading zeros may already be lost/);
     await page.locator("#importGo").click(); await page.locator("#importPreview", { hasText: "Imported 2 new" }).waitFor();
-    await page.locator("#importFile").setInputFiles(xlsxNum); await page.locator("#importPreview", { hasText: "1 valid row" }).waitFor();
-    assert.match(await page.locator("#importPreview").innerText(), /leading zeros may already be lost/);
+    await page.locator("#importFile").setInputFiles(xlsxNum); await page.locator("#importPreview", { hasText: "0 valid row" }).waitFor();
+    assert.match(await page.locator("#importPreview").innerText(), /1 row\(s\) with problems[\s\S]*8 digits/); assert.match(await page.locator("#importPreview").innerText(), /leading zeros may already be lost/);
     await page.locator("#importCancel").click();
-    await page.locator("#filters [name=q]").fill("0077001"); await page.locator("#trackRows tr", { hasText: "0077001" }).waitFor(); assert.match(await page.locator("#trackRows").innerText(), /XL Receiver 1/); await page.locator("#filters [name=q]").fill("");
+    await page.locator("#filters [name=q]").fill("RGL00077001"); await page.locator("#trackRows tr", { hasText: "RGL00077001" }).waitFor(); assert.match(await page.locator("#trackRows").innerText(), /XL Receiver 1/); await page.locator("#filters [name=q]").fill("");
     ok("desktop-V3b Excel (.xlsx) import: text articles keep their leading zeros, numeric article cells are warned about");
     await page.locator("#tTotal b", { hasText: "1203" }).waitFor();
   }
@@ -102,14 +102,14 @@ async function run(label, viewport) {
 
   // single entry with leading zeros + official link
   await page.locator("details:has(#trackForm) > summary").click();
-  await page.locator('input[name="article"]').fill("000123456"); await page.locator('input[name="booked"]').fill(day(30)); await page.locator('input[name="amount"]').fill("900");
+  await page.locator('input[name="article"]').fill("RGL00123456"); await page.locator('input[name="booked"]').fill(day(30)); await page.locator('input[name="amount"]').fill("900");
   await page.locator('input[name="recipient"]').fill("Test Receiver");
   await page.locator("#trackForm button[type=submit]").click();
-  const one = page.locator("#trackRows tr", { hasText: "000123456" }); await one.waitFor();
-  assert.equal(await one.locator("a", { hasText: "Official tracking" }).getAttribute("href"), "https://ep.gov.pk/emtts/EPTrack_Live.aspx?ArticleIDz=000123456");
+  const one = page.locator("#trackRows tr", { hasText: "RGL00123456" }); await one.waitFor();
+  assert.equal(await one.locator("a", { hasText: "Official tracking" }).getAttribute("href"), "https://ep.gov.pk/emtts/EPTrack_Live.aspx?ArticleIDz=RGL00123456");
   assert.match(await one.innerText(), /30 days · Urgent|31 days · Critical|30 days/); assert.match(await one.innerText(), /Pending verification/);
   ok(`${label}-V2 single entry keeps leading zeros, shows aging level, pending verification and the official link`);
-  await page.locator('input[name="article"]').fill("000123456"); await page.locator('input[name="booked"]').fill(day(30)); await page.locator("#trackForm button[type=submit]").click();
+  await page.locator('input[name="article"]').fill("RGL00123456"); await page.locator('input[name="booked"]').fill(day(30)); await page.locator("#trackForm button[type=submit]").click();
   await page.locator("#trackMsg.err").waitFor(); assert.match(await page.locator("#trackMsg").innerText(), /already recorded/);
 
   // bulk: the file is imported once on the dashboard; Tracking confirms the dispatch with the dates of the file
@@ -124,7 +124,7 @@ async function run(label, viewport) {
   await page.locator("#filterBatch").selectOption(""); await page.locator("#tTotal b", { hasText: "1202" }).waitFor();
   ok(`${label}-V3 one dashboard import, dispatch confirmed with the file's own dates: 1,200 shipments, the repeated article is asked for and added as its own dispatch, 2 bad rows left out`);
   await until(async () => (await page.locator("#trackRows tr").count()) === 50, "paged at 50 rows");
-  await page.locator("#filters [name=q]").fill("00000001000"); await page.locator("#trackRows tr", { hasText: "dispatch 2" }).waitFor();
+  await page.locator("#filters [name=q]").fill("RGL00001000"); await page.locator("#trackRows tr", { hasText: "dispatch 2" }).waitFor();
   assert.equal(await page.locator("#trackRows tr").count(), 2); assert.match(await page.locator("#trackRows").innerText(), /Re-forwarded · dispatch 2/);
   await page.locator("#filters [name=q]").fill(""); await page.locator("#filters [name=band]").selectOption("4"); await until(async () => { const c = await page.locator("#trackRows tr td:nth-child(4)").allInnerTexts(); return c.length > 0 && c.every((x) => /Critical/.test(x)); }, "Critical-only rows");
   await page.locator("#filters [name=band]").selectOption(""); await until(async () => /Normal|Attention/.test(await page.locator("#trackRows").innerText()), "all levels again");
@@ -132,7 +132,7 @@ async function run(label, viewport) {
   ok(`${label}-V4 search, aging filter, re-forwarded rows and paging`);
 
   // status: manual + tracking file
-  await page.locator("#filters [name=q]").fill("00000001005"); await until(async () => (await page.locator("#trackRows tr").count()) === 1 && /00000001005/.test(await page.locator("#trackRows").innerText()), "single search result");
+  await page.locator("#filters [name=q]").fill("RGL00001005"); await until(async () => (await page.locator("#trackRows tr").count()) === 1 && /RGL00001005/.test(await page.locator("#trackRows").innerText()), "single search result");
   await page.locator("#trackRows tr select").first().selectOption("delivered");
   await page.locator("#actionMsg", { hasText: "Delivered" }).waitFor();
   await page.locator("#trackRows tr", { hasText: "Delivered · Recorded by you" }).waitFor();
@@ -142,12 +142,12 @@ async function run(label, viewport) {
   await page.locator("#statusBox summary").click(); await page.locator("#statusFile").setInputFiles(statusFile);
   await page.locator("#statusPreview", { hasText: "would change" }).waitFor(); assert.match(await page.locator("#statusPreview").innerText(), /2 shipment\(s\) would change; 0 already match; 1 not in your records/);
   await page.locator("#statusGo").click(); await page.locator("#statusPreview", { hasText: "Updated 2" }).waitFor();
-  await page.locator("#filters [name=q]").fill("00000001001"); await page.locator("#trackRows tr", { hasText: "Your tracking import" }).waitFor(); await page.locator("#filters [name=q]").fill("");
+  await page.locator("#filters [name=q]").fill("RGL00001001"); await page.locator("#trackRows tr", { hasText: "Your tracking import" }).waitFor(); await page.locator("#filters [name=q]").fill("");
   ok(`${label}-V5 manual status shows source; closed shipment needs a confirmed correction; customer tracking file updates only matching records`);
 
   // export
   const dl = page.waitForEvent("download"); await page.locator("#trackExport").click(); const file = await (await dl).path();
-  const csv = readFileSync(file, "utf8"); assert.match(csv, /"00000001000"/); assert.match(csv, /EPTrack_Live\.aspx\?ArticleIDz=00000001000/); assert.ok(csv.split("\r\n").length >= 1203);
+  const csv = readFileSync(file, "utf8"); assert.match(csv, /"RGL00001000"/); assert.match(csv, /EPTrack_Live\.aspx\?ArticleIDz=RGL00001000/); assert.ok(csv.split("\r\n").length >= 1203);
   ok(`${label}-V6 CSV export of all matching records`);
 
   // complaint from selected delayed shipments
@@ -184,7 +184,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL: w.base }); const page = await ctx.newPage();
   await signIn(page, "admin@example.com"); await page.goto("/admin/");
   await page.locator("#userRows tr").first().waitFor(); await page.locator("#auditRows tr").first().waitFor();
-  const text = await page.locator("body").innerText(); assert.match(text, /Shipments recorded/); assert.match(text, /Administrator log/); assert.match(text, /view_users/); assert.doesNotMatch(text, /000123456|TEST-REF-4411|Test Receiver/);
+  const text = await page.locator("body").innerText(); assert.match(text, /Shipments recorded/); assert.match(text, /Administrator log/); assert.match(text, /view_users/); assert.doesNotMatch(text, /RGL00123456|TEST-REF-4411|Test Receiver/);
   await audit(page, "admin"); await noOverflow(page, "admin"); await page.screenshot({ path: `${evidence}/admin.png`, fullPage: true });
   ok("V9 admin console shows counts and the administrator log, never customer shipment or complaint content");
   console.log(`TRACKING UI: ${n} checks passed`);

@@ -192,7 +192,7 @@ export function normalizeRows(headers: string[], rows: unknown[][], mapping: Imp
       return column === undefined ? "" : textValue(cells[column]);
     };
     const order: Order = {
-      rowNumber: index + 2, serial: value("serial"), orderId: value("orderId"), orderDate: sourceIsCsv ? value("orderDate") : monthStamp(cells[headerIndex.get(mapping.orderDate) ?? -1], date1904), name: value("name"), email: value("email"), phone: value("phone"),
+      rowNumber: index + 2, serial: value("serial"), orderId: value("orderId"), orderDate: sourceIsCsv ? value("orderDate") : monthStamp(cells[headerIndex.get(mapping.orderDate) ?? -1], date1904), name: value("name"), email: value("email"), phone: value("phone"), mobile2: value("mobile2"), whatsapp: value("whatsapp"),
       address: normalizeAddressText(value("address")), sourceAddress: value("address"), facebookName: value("facebookName"), tracking: value("tracking"), cod: value("cod"),
       product: value("product"), city: value("city"), province: value("province"), landmark: value("landmark"),
       senderName: value("senderName"), senderAddress: value("senderAddress"), warnings: [],

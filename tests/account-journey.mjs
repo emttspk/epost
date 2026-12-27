@@ -15,7 +15,7 @@ const PW = "Correct-horse-9";
 const EMAIL = "journey@example.com";
 const csv = (rows) => Buffer.from(rows.map((row) => row.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\r\n"));
 const HEAD = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Near by"];
-const rec = (i) => [`00${i}`, `Receiver ${i}`, `0300000000${i}`, `${i} Example Road`, `RGL00000${i}`, "", `Item ${i}`, "Multan", "Punjab", "Park"];
+const rec = (i) => [`00${i}`, `Receiver ${i}`, `0300000000${i}`, `${i} Example Road`, `RGL0000000${i}`, "", `Item ${i}`, "Multan", "Punjab", "Park"];
 let n = 0;
 const ok = (id) => console.log(`PASS ${id}`) || n++;
 try {

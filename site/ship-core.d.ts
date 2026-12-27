@@ -1,7 +1,7 @@
 // Loose declarations for the plain-JavaScript shared core (site/ship-core.js) so the Worker can import it under `strict`.
 export type ShipRecord = { id?: string; article: string; dispatchNo?: number; booked: string; recipient: string; destination: string; service: string; amount: number | null; payment: string; notes: string; status: string; statusSource?: string; statusAt?: string | null; batch?: string };
 export const STATUSES: string[]; export const PAYMENTS: string[]; export const SERVICES: string[]; export const DEFAULT_BANDS: number[]; export const BAND_NAMES: string[];
-export const MAX_SHIPMENTS: number; export const IMPORT_BATCH: number; export const OFFICIAL_TRACK: string; export const OFFICIAL_COMPLAINTS: string;
+export const ARTICLE_FORMAT: RegExp; export const ARTICLE_RULE: string; export const MAX_SHIPMENTS: number; export const IMPORT_BATCH: number; export const OFFICIAL_TRACK: string; export const OFFICIAL_COMPLAINTS: string;
 export const COMPLAINT_KINDS: Record<string, string>; export const COMPLAINT_CHANNELS: string[]; export const SHIPMENT_HEADER: string[]; export const STATUS_LABEL: Record<string, string>;
 export function todayPK(now?: number): string; export function parseDate(v: unknown): string; export function daysBetween(a: string, b: string): number;
 export function articleKey(v: unknown): string; export function suggestService(v: unknown): string; export function officialTrackUrl(a: string): string;

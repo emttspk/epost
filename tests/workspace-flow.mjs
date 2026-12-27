@@ -107,24 +107,24 @@ async function run(label, viewport) {
 
   // F07 unknown columns are matched once and remembered; F08 correction
   await page.goto("/workspace/"); await status(page, "is the current batch");
-  const odd = ["Ref", "Buyer Title", "Mob", "Full Location", "Town", "Region", "Barcode Value", "To Collect", "Goods"], rows = [["01", "Receiver A", "03001234567", "1 Example Road", "Lahore", "Punjab", "RGL000012345", "", "Item"], ["02", "Receiver B", "", "2 Example Road", "Multan", "Punjab", "VPP00000777", "900", "Item"]];
+  const odd = ["Ref", "Buyer Title", "Mob", "Full Location", "Town", "Region", "Barcode Value", "To Collect", "Goods"], rows = [["01", "Receiver A", "03001234567", "1 Example Road", "Lahore", "Punjab", "RGL00012345", "", "Item"], ["02", "Receiver B", "", "2 Example Road", "Multan", "Punjab", "VPP00000777", "900", "Item"]];
   await upload(page, "odd.csv", [odd, ...rows]); await status(page, "Choose the column that holds the article");
   const to = { orderId: "Ref", name: "Buyer Title", phone: "Mob", address: "Full Location", city: "Town", province: "Region", tracking: "Barcode Value", cod: "To Collect", product: "Goods" };
   if (!(await page.locator('[data-match="orderId"]').isVisible())) await page.locator("#matchPanel summary").click();
   for (const [key, header] of Object.entries(to)) await page.locator(`[data-match="${key}"]`).selectOption(header);
-  await page.locator("#matchForm button[type=submit]").click(); await status(page, "2 records imported from odd.csv"); assert.match(await page.locator("#batchRecords").innerText(), /RGL000012345|VPP00000777/u);
+  await page.locator("#matchForm button[type=submit]").click(); await status(page, "2 records imported from odd.csv"); assert.match(await page.locator("#batchRecords").innerText(), /RGL00012345|VPP00000777/u);
   await upload(page, "odd-2.csv", [odd, ["03", "Receiver C", "03001234569", "3 Example Road", "Lahore", "Punjab", "RGL00000888", "", "Item"]]); await status(page, "1 record");
   assert.equal(await page.locator("#matchPanel .ws-fields:visible").count(), 0, "remembered columns need no second match");
   ok(`${label}-F07 unknown column names are matched once and remembered for the next file`);
   await page.locator("#batchPick").selectOption({ index: 2 }); await status(page, "odd.csv is the current batch"); await page.locator("#countInvalid", { hasText: "1 need correction" }).waitFor();
   await page.locator('[data-edit-record="1"]').click(); await page.locator('#recordForm [name="phone"]').fill("03007654321"); await page.locator("#recordForm button[type=submit]").click(); await page.locator("#countValid", { hasText: "2 valid" }).waitFor();
-  await page.goto("/workspace/labels/"); await page.locator("#labelsCount", { hasText: "2 labels" }).waitFor(); assert.match(await page.locator("#labelRecords").innerText(), /RGL000012345/u);
+  await page.goto("/workspace/labels/"); await page.locator("#labelsCount", { hasText: "2 labels" }).waitFor(); assert.match(await page.locator("#labelRecords").innerText(), /RGL00012345/u);
   ok(`${label}-F08 a corrected record is corrected everywhere; leading zeros stay`);
 
   // F09 account copy with consent, second device, sign-out, other customer on the same browser
   await page.goto("/workspace/"); await status(page, "is the current batch"); await page.locator("#saveBatch").check(); await page.locator("#saveNote", { hasText: "Saved in your account" }).waitFor();
   const other = await context(), far = await other.newPage(); await signIn(far, email); await far.locator("#batchPick option").nth(1).waitFor({ state: "attached" }); assert.equal(await far.locator("#batchPick option").count(), 2, "only the saved batch follows the account");
-  await far.goto("/workspace/labels/"); await far.locator("#labelsCount", { hasText: "2 labels" }).waitFor(); assert.match(await far.locator("#labelRecords").innerText(), /RGL000012345[\s\S]*VPP00000777/u); assert.match(await far.locator("#labelRecords").innerText(), /Valid/u); await other.close();
+  await far.goto("/workspace/labels/"); await far.locator("#labelsCount", { hasText: "2 labels" }).waitFor(); assert.match(await far.locator("#labelRecords").innerText(), /RGL00012345[\s\S]*VPP00000777/u); assert.match(await far.locator("#labelRecords").innerText(), /Valid/u); await other.close();
   await page.locator(".ws-account > button").click(); await page.locator("#wsSignout").click(); await page.waitForURL((u) => u.pathname === "/");
   assert.ok(!(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).includes("epost-workspace"), "sign-out deletes the batches in this browser"); assert.equal(await page.evaluate(() => localStorage.getItem("epost-current-batch")), null);
   ok(`${label}-F09 a saved batch opens on another device exactly as corrected; unsaved ones stay on their device; sign-out clears the browser`);

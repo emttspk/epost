@@ -31,6 +31,8 @@ export function reviseOrder(rows: Order[], index: number, values: Partial<OrderT
       !warning.startsWith("VPL amount") &&
       !warning.startsWith("Declared VPL amount") &&
       !warning.startsWith("Declared VPP amount") &&
+      !warning.startsWith("Declared COD amount") &&
+      !warning.startsWith("Enter a positive declared") &&
       !warning.startsWith("Unsupported tracking prefix") &&
       !warning.startsWith("Destination city or province") &&
       !warning.startsWith("Text does not fit") &&

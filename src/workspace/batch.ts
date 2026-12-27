@@ -6,8 +6,9 @@
 import { BATCH_CHUNK, BATCH_FIELDS, packRecord, unpackRecord } from "../../site/batch-schema.js";
 import { api } from "../../site/api.js";
 import { detectMapping, normalizeRows } from "../engine";
-import { classifyTrackingPrefix } from "../tracking-rules";
+import { classifyTrackingPrefix, labelPrefix } from "../tracking-rules";
 import type { ImportMapping, Order } from "../types";
+import { checkRecord } from "./rules";
 import { Selection } from "./selection";
 
 export type BatchRow = Order & { dispatchDate: string };
@@ -23,11 +24,13 @@ const LOCAL_CHUNK = 1000;
 const NOTES = ["Phone cell was numeric", "Exact contact match", "Duplicate contact number", "Sender ", "Text does not fit", "Generated barcode"];
 /** The first reason this record needs correcting, or undefined when its own data is complete. */
 export const rowProblem = (row: Order): string | undefined => row.warnings.find((warning) => !NOTES.some((note) => warning.startsWith(note)));
+/** Amount collected on delivery: value-payable and cash-on-delivery articles. */
+export const collectsAmount = (row: Order) => ["VPL", "VPP", "COD"].includes(labelPrefix(row.tracking));
 export const isValuePayable = (row: Order) => { const prefix = classifyTrackingPrefix(row.tracking); return prefix === "VPL" || prefix === "VPP"; };
 export function buildRows(headers: string[], cells: unknown[][], mapping: ImportMapping, csv: boolean, date1904: boolean, dispatchColumn: number, parseDate: (value: unknown) => string): BatchRow[] {
   const rows = normalizeRows(headers, cells, { ...mapping, senderName: "", senderAddress: "" }, csv, date1904) as BatchRow[];
   rows.forEach((row, i) => {
-    row.warnings = row.warnings.filter((warning) => !warning.startsWith("Sender "));
+    row.warnings = row.warnings.filter((warning) => !warning.startsWith("Sender ")); checkRecord(row);
     const raw = dispatchColumn < 0 ? "" : cells[i][dispatchColumn];
     row.dispatchDate = parseDate(raw instanceof Date ? raw.toISOString() : raw);
   });
@@ -94,7 +97,7 @@ export class Batches {
     if (info.local) {
       const chunks = await wait((await db()).transaction("rows").objectStore("rows").getAll(rowRange(info.id))) as { rows: BatchRow[] }[];
       const rows = chunks.flatMap((chunk) => chunk.rows);
-      if (rows.length === info.total) return rows;
+      if (rows.length === info.total) { rows.forEach(checkRecord); info.invalid = rows.filter(rowProblem).length; return rows; } // also batches stored before a rule existed
     }
     const packed: string[][] = [];
     for (let from: number | null = 0; from !== null;) {

@@ -39,7 +39,7 @@ export function printReason(row: BatchRow, blocker: string | undefined): string 
  *  replaced in `rows` by a copy without it. Resolves with undefined when a newer check replaced this one. */
 export async function checkLabels(output: LabelOutput, rows: BatchRow[], current: () => boolean, step: (checked: number) => void = () => {}, fit = false): Promise<Array<string | undefined> | undefined> {
   await document.fonts.ready;
-  const reasons = new Array<string | undefined>(rows.length), test = (row: BatchRow) => printReason(row, output.printBlocker(row) ?? rowProblem(row));
+  const reasons = new Array<string | undefined>(rows.length), test = (row: BatchRow) => rowProblem(row) ?? printReason(row, output.printBlocker(row));
   for (let i = 0; i < rows.length;) {
     const until = performance.now() + 24;
     while (i < rows.length && performance.now() < until) {

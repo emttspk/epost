@@ -4,6 +4,7 @@ import { DEFAULT_CAPTIONS, LAST_MAPPING_STORAGE_KEY, PROFILE_FIELDS, defaultBind
 import { detectMapping } from "../engine";
 import type { ImportMapping } from "../types";
 import type { BatchRow } from "./batch";
+import { contactOf } from "./rules";
 
 export type Remembered = { mapping?: Partial<ImportMapping>; binding?: Partial<SenderBinding>; captions?: Partial<LabelCaptions> };
 /** The customer's approved column matches, sender details and captions (kept in the account when signed in). */
@@ -19,11 +20,11 @@ export class SenderPicker {
   private state: ProfileState = store().load();
   constructor(private root: HTMLElement, private changed: () => void, private manage = false) { this.render(); }
   get profile(): SenderProfile | undefined { return this.state.profiles.find(({ id }) => id === this.state.activeId) ?? this.state.profiles[0]; }
-  /** Copies of the records with the chosen sender. The shared batch itself is never changed by a sender choice. */
+  /** Copies of the records as they print: with the chosen sender and the first contact number given. The shared batch itself is never changed by a sender choice. */
   apply(rows: readonly BatchRow[]): BatchRow[] {
     const mapping = detectMapping([]), binding: SenderBinding = { ...defaultBinding(mapping), ...remembered().binding, nameSource: "PROFILE_FIELD", addressSource: "PROFILE_FIELD" };
     const sender = resolveSender({ senderName: "", senderAddress: "" }, mapping, binding, this.profile);
-    return rows.map((row) => ({ ...row, senderName: sender.name, senderAddress: sender.address, warnings: [...row.warnings] }));
+    return rows.map((row) => ({ ...row, senderName: sender.name, senderAddress: sender.address, phone: contactOf(row), warnings: [...row.warnings] }));
   }
   private render() {
     const { profiles } = this.state, title = (p: SenderProfile) => p.title || p.senderName || "Sender profile", parts: Node[] = [];

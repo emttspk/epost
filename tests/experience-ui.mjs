@@ -137,6 +137,14 @@ async function run(label, viewport) {
   await page.locator("#senderManage").click(); await page.waitForURL("**/workspace/settings/#senders"); await page.locator("#senderEdit").click(); await page.locator('#senderForm [name="senderName"]').fill("Changed Sender"); await page.locator("#senderForm button[type=submit]").click(); await page.locator("#senderStatus", { hasText: "Saved" }).waitFor(); await audit(page, `${label} settings`); await shot("9-settings-senders");
   await page.goto("/workspace/labels/"); await page.locator("#labelsCount", { hasText: "2 labels" }).waitFor({ timeout: 30000 }); assert.match(await pdf(), /Changed Sender/u); ok(`${label}-E16 sender columns in a file are ignored; Labels offers no sender editing; a change in Settings is used on the next labels`);
 
+  // E17 article and contact numbers follow the owner's rules; the first contact number given is printed; a correction clears the problem
+  const HEAD3 = ["Order ID", "Name", "Mobile 1", "Mobile 2", "WhatsApp Number", ...HEAD.slice(3)], three = (i, one, two, wa, t, amount = "") => [`00${i}`, `Receiver ${i}`, one, two, wa, `House ${i} Example Street`, "Lahore", "Punjab", t, amount, "Seeds"];
+  await page.goto("/workspace/"); await status("is the current batch"); await upload("rules.csv", [three(1, "0300-0000201", "", "", "PAR00000201"), three(2, "", "", "0300-0000202", "COD00000202", "1500"), three(3, "", "", "", "RGL00000203"), three(4, "0300-0000204", "", "", "RGL000000204")], HEAD3); await status("4 records"); await page.locator("#countInvalid", { hasText: "2 need" }).waitFor();
+  assert.match(await text("#batchRecords"), /Contact number is missing: enter Mobile 1, Mobile 2 or a WhatsApp number/u); assert.match(await text("#batchRecords"), /8 digits/u);
+  await page.locator('[data-edit-record="3"]').click(); await page.locator('#recordForm [name="tracking"]').fill("rgl 0000 0204"); await page.locator("#recordForm button[type=submit]").click(); await page.locator("#recordForm").waitFor({ state: "detached" });
+  await page.locator('[data-edit-record="2"]').click(); await page.locator('#recordForm [name="mobile2"]').fill("0300-12"); await page.locator("#recordForm button[type=submit]").click(); await page.locator("#recordForm .form-status", { hasText: "Mobile 2 must be 03XX-XXXXXXX" }).waitFor(); await audit(page, `${label} edit`); await shot("10-edit-record"); await page.locator('#recordForm [name="mobile2"]').fill("0300-0000203"); await page.locator("#recordForm button[type=submit]").click(); await page.locator("#recordForm").waitFor({ state: "detached" });
+  await page.goto("/workspace/labels/"); await page.locator("#labelsCount", { hasText: "4 labels" }).waitFor({ timeout: 30000 }); const ruled = await pdf(); for (const value of ["PAR00000201", "COD00000202", "RGL00000204", "03000000202", "03000000203"]) assert.ok(ruled.includes(value), value); assert.match(ruled, /1500/u); assert.doesNotMatch(ruled, /\+(75|100)/u); await shot("11-par-cod-labels"); ok(`${label}-E17 PAR and COD print, wrong article and contact numbers are named and can be corrected, any one of three contact numbers is enough`);
+
   // E12 a second file while the first one is still being previewed and checked
   await page.goto("/workspace/"); await status("is the current batch");
   for (let i = 0; i < 3; i++) { await upload(`quick-${i}-a.csv`, Array.from({ length: 30 }, (_, k) => row(200 + i * 40 + k, k < 29 ? {} : { p: "" }))); await status("30 records imported"); if (i) await page.locator('.ws-services a[data-service="labels"] small', { hasText: "29 of 30" }).waitFor(); await upload(`quick-${i}-b.csv`, [row(500 + i)]); await status(`1 record imported from quick-${i}-b.csv`); }
@@ -155,5 +163,5 @@ async function run(label, viewport) {
 try {
   const results = await Promise.allSettled([run("desktop", { width: 1280, height: 900 }), run("mobile", { width: 390, height: 844 })]);
   for (const r of results) if (r.status === "rejected") { console.error("FAIL", r.reason); process.exitCode = 1; }
-  console.log(`EXPERIENCE UI: ${n}/${admin ? 32 : 30} passed${REMOTE ? " (staging)" : ""}`);
+  console.log(`EXPERIENCE UI: ${n}/${admin ? 34 : 32} passed${REMOTE ? " (staging)" : ""}`);
 } finally { await browser.close(); w.stop(); }
