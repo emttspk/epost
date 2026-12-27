@@ -68,7 +68,10 @@ export default {
     if (url.pathname === "/api/contact") return handleForm(request, env, "contact");
     if (url.pathname.startsWith("/api/")) {
       if (!env.DIRECTORY || !env.ACCOUNT) return json({ error: "Not found." }, 404);
-      return handleApi(request, env as ApiEnv, url);
+      // A failure outside our rules (for example the daily database limit of the account) becomes a clear message instead of an empty error.
+      // The technical reason is shown on private staging only; it is never logged.
+      try { return await handleApi(request, env as ApiEnv, url); }
+      catch (error) { return json({ error: "The service is temporarily unavailable. Please try again later.", ...(env.STAGING_KEY ? { detail: String(error).slice(0, 300) } : {}) }, 503); }
     }
     const bare = url.pathname.replace(/\/+$/u, "").replace(/\/index\.html$/u, "") || "/";
     const legacy = LEGACY_REDIRECTS[bare];

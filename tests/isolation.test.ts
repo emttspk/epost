@@ -88,6 +88,12 @@ describe("fail-closed deployment guards", () => {
       if (at > -1) expect(at, `${change} after the preflight`).toBeGreaterThan(pre);
     }
   });
+  it("answers an unexpected failure with a clear message and shows the technical reason on private staging only", () => {
+    const s = read("worker/index.ts");
+    expect(s).toMatch(/try \{ return await handleApi\(/);
+    expect(s).toMatch(/\(env\.STAGING_KEY \? \{ detail: String\(error\)/);
+    expect(s).not.toMatch(/console\./);
+  });
   it("never lets a staging run use up the daily row-write limit that production needs", () => {
     const s = read("scripts/epost-staging-e2e.ps1"), check = s.indexOf("$written = Get-EPostRowsWrittenToday");
     expect(check).toBeGreaterThan(-1);
