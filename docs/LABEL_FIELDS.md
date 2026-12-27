@@ -7,10 +7,10 @@ What an approved label shows, where each value comes from and what happens when 
 | Article number and barcode | file: Tracking Number | does not print, reason shown |
 | Postal service box (VPL, VPP, COD) | prefix of the article number | unknown prefix does not print |
 | Payable amount | file: COD | VPL, VPP and COD do not print without a valid amount; RGL, UMS and PAR show none |
-| Commission | calculated, VPL and VPP only | COD has no confirmed rate, so none is shown |
+| Commission | calculated, VPL and VPP only | COD has none: the full amount is printed alone (permanent owner rule, EPOST-006F) |
 | City, province | file | does not print, reason shown |
 | Order ID with caption | file | optional: value and caption stay away |
-| Contact number (one place) | file: Mobile 1, else Mobile 2, else WhatsApp | at least one is required; the others stay with the record |
+| Contact number (one place) | file: Mobile 1, else Mobile 2, else WhatsApp | at least one is required; the others stay with the record and are never printed (owner, EPOST-006F) |
 | Receiver name, address | file | does not print, reason shown |
 | Near by with caption | file | optional |
 | Product with caption | file | optional; see below |

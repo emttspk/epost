@@ -4,10 +4,12 @@ import { describe, expect, it } from "vitest";
 import { BATCH_CHUNK, BATCH_FIELDS, cleanChunk, packRecord, unpackRecord } from "../site/batch-schema.js";
 import { activeComplaintIds, complaintBlock, parseDate } from "../site/ship-core.js";
 import { parseWorkbook } from "../src/import-file";
-import { buildRows, isValuePayable, rowProblem } from "../src/workspace/batch";
+import * as core from "../site/ship-core.js";
+import { projectMoRecords } from "../src/mo/adapter";
+import { buildRows, collectsAmount, isValuePayable, rowProblem } from "../src/workspace/batch";
 import { matchColumns } from "../src/workspace/match";
 import { checkRecord, contactOf } from "../src/workspace/rules";
-import { trackingLabelDisplay } from "../src/tracking-rules";
+import { moneyOrderCommission, trackingLabelDisplay } from "../src/tracking-rules";
 import worker, { CREDENTIAL_PARAMS, type Env } from "../worker/index";
 
 const HEAD = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Dispatch Date"];
@@ -63,6 +65,21 @@ describe("owner rules for article and contact numbers", () => {
   it("prints a COD amount without a commission and PAR without an amount", () => {
     expect(trackingLabelDisplay("COD12345678", "1,250")).toMatchObject({ prefix: "COD", showAmountBox: true, declaredAmount: 1250 }); expect(trackingLabelDisplay("COD12345678", "1250").commission).toBeUndefined(); expect(trackingLabelDisplay("COD12345678", "").error).toMatch(/COD amount/u);
     expect(trackingLabelDisplay("PAR12345678", "")).toMatchObject({ prefix: "PAR", showAmountBox: false }); expect(isValuePayable(build([good({ "Tracking Number": "COD12345678" })])[0])).toBe(false);
+  });
+  it("EPOST-006F: a mixed batch keeps every amount in full; commission exists for VPL and VPP only", () => {
+    const cases: [string, string, number | undefined, number][] = [["COD00000001", "75", 75, 0], ["COD00000002", "9,999", 9999, 0], ["COD00000003", "20000", 20000, 0], ["COD00000004", "100000", 100000, 0], ["VPL00000005", "9999", 9999, 75], ["VPL00000006", "10000", 10000, 100], ["VPP00000007", "20000", 20000, 100], ["VPP00000008", "45500", 45500, 275], ["VPP00000009", "100000", 100000, 500], ["RGL00000010", "500", undefined, 0], ["UMS00000011", "500", undefined, 0], ["PAR00000012", "500", undefined, 0]];
+    const rows = build(cases.map(([article, cod]) => good({ "Tracking Number": article, COD: cod })));
+    cases.forEach(([article, cod, amount, commission], i) => {
+      const display = trackingLabelDisplay(rows[i].tracking, rows[i].cod);
+      expect(rowProblem(rows[i]), article).toBeUndefined(); expect(rows[i].cod, article).toBe(cod); expect(display.declaredAmount, article).toBe(amount); expect(display.commission ?? 0, article).toBe(commission); expect(moneyOrderCommission(article, cod), article).toBe(commission); expect(collectsAmount(rows[i]), article).toBe(amount !== undefined);
+    });
+    const { candidates } = projectMoRecords(rows, { selectedSourceIndexes: new Set(rows.keys()), requiredFields: [] }); expect(candidates.map((c) => c.prefix)).toEqual(["VPL", "VPL", "VPP", "VPP", "VPP"]); // no Money Order for COD
+  });
+  it("EPOST-006F: shipment records and payment totals hold the full COD amount", () => {
+    const record = (article: string, amount: string, service = "") => { const r = core.normalizeInput({ article, booked: "2026-01-05", amount, service }, { today: "2026-02-01" }); if (!r.ok) throw new Error(r.errors.join()); return r.record; };
+    const list = [record("COD00000001", "20000"), record("VPL00000002", "20000"), record("RGL00000003", "")]; expect(list.map((r) => [r.service, r.amount, r.payment])).toEqual([["COD", 20000, "pending"], ["VPL", 20000, "pending"], ["RGL", null, "none"]]);
+    const total = (records: unknown) => core.summarize(records as Parameters<typeof core.summarize>[0], "2026-02-01"); expect(total(list).outstanding).toEqual({ count: 2, amount: 40000 }); expect(total([{ ...list[0], payment: "received" }]).received).toEqual({ count: 1, amount: 20000 });
+    for (const word of ["COD", "Cash on Delivery", core.SERVICE_LABEL.COD]) expect(record("COD00000001", "10", word).service, word).toBe("COD"); expect(record("VPP00000001", "10", "Value Payable Parcel").service).toBe("VPP");
   });
   it("keeps the new fields in the account copy and reads copies stored without them", () => {
     const packed = packRecord({ ...build([good()])[0], mobile2: "03011234567" }); expect(unpackRecord(packed, 1).mobile2).toBe("03011234567"); expect(cleanChunk([packed.slice(0, 15)])![0]).toHaveLength(BATCH_FIELDS.length); expect(unpackRecord(packed.slice(0, 15), 1).whatsapp).toBe("");
