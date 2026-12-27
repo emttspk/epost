@@ -41,4 +41,4 @@ On the Workers Free plan the whole Cloudflare account may write 100,000 database
 ### Protection (EPOST-006D)
 - `DAILY_BULK_ROWS` (production 75,000, staging 20,000): large imports beyond it are refused completely with a clear message until 00:00 UTC. Sign-in, registration and single records keep the rest. On staging every write counts, four times.
 - `scripts/epost-quota.ps1` shows today's usage. At 50 % no staging test starts; at 80 % the owner is told.
-- Workers Paid (checked 2026-12-27): at least USD 5 a month for the account, 50 million rows written a month included, then USD 1 per million. The daily limit no longer applies. It is a recurring paid service: only the owner can approve it.
+- Workers Paid (checked 2026-12-27): at least USD 5 a month for the account, 50 million rows written a month included, then USD 1 per million. The daily limit no longer applies. Owner decision 2026-12-27: stay on the free plan for now and move to Workers Paid when traffic grows. Tell the owner when `epost-quota.ps1` shows 50 % or more without test traffic.
