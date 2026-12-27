@@ -28,7 +28,13 @@ try {
     Write-Host '[STEP] staging -> test mode'
     & node $wrangler deploy --env="" --var MAIL_MODE:outbox --var ADMIN_EMAILS:admin@example.com | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'deploy (test mode) failed' }
-    Start-Sleep -Seconds 20
+    # Edge propagation can take a while: start only after test mode has answered three times in a row (up to about 2 minutes).
+    Start-Sleep -Seconds 20; $ready = 0
+    for ($i = 0; $i -lt 24 -and $ready -lt 3; $i++) {
+        try { $null = Invoke-WebRequest -UseBasicParsing -Uri 'https://staging.epost.pk/api/_test/outbox?to=x@example.com' -Headers @{ 'x-epost-staging-key' = $key }; $ready++ } catch { $ready = 0 }
+        Start-Sleep -Seconds 4
+    }
+    if ($ready -lt 3) { throw 'staging did not switch to test mode in time' }
     $env:TARGET_URL = 'https://staging.epost.pk'; $env:STAGING_KEY = $key
     $code = 0
     if ($Suites -eq 'all') { & node tests/account-api.mjs; $code = $LASTEXITCODE }
