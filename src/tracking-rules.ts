@@ -19,7 +19,7 @@ export type TrackingLabelDisplay = {
   showAmountBox: boolean;
   expandDestination: boolean;
   declaredAmount?: number;
-  /** Known for VPL and VPP only; a COD label shows the amount alone. */
+  /** VPL and VPP only; a COD label shows the full amount alone (moneyOrderCommission). */
   commission?: number;
   error?: string;
 };
@@ -77,6 +77,15 @@ export function calculateCommission(value: string | number): CommissionCalculati
   };
 }
 
+/**
+ * The Money Order commission of an article: VPL and VPP only. Permanent owner rule (2026-12-27, EPOST-006F): a COD shipment has none; its full
+ * amount is printed, recorded and followed, and nothing is added or deducted. Labels, records and any later reconciliation use this function.
+ */
+export function moneyOrderCommission(tracking: string, amount: string | number): number {
+  const prefix = labelPrefix(tracking); if (prefix !== "VPL" && prefix !== "VPP") return 0;
+  const result = calculateCommission(amount); return result.ok ? result.commission : 0;
+}
+
 function amountError(error: CommissionError, prefix: "VPL" | "VPP" | "COD"): string {
   if (error === "AMOUNT_TOO_HIGH") return `Declared ${prefix} amount exceeds Rs. 100,000; edit the amount before printing.`;
   if (error === "AMOUNT_MISSING") return `Enter a positive declared ${prefix} amount up to Rs. 100,000 before printing.`;
@@ -109,12 +118,13 @@ export function trackingLabelDisplay(tracking: string, amount: string): Tracking
       error: amountError(calculation.error, prefix),
     };
   }
+  const commission = moneyOrderCommission(tracking, amount);
   return {
     prefix,
     normalizedTracking,
     showAmountBox: true,
     expandDestination: false,
     declaredAmount: calculation.declaredAmount,
-    ...(prefix === "COD" ? {} : { commission: calculation.commission }),
+    ...(commission ? { commission } : {}),
   };
 }

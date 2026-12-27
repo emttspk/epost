@@ -14,23 +14,25 @@ import { chromium } from "playwright-core";
 
 const project = resolve(fileURLToPath(new URL("..", import.meta.url))), evidence = evidenceFor("label-fields"), PORT = 4321, BASE = `http://127.0.0.1:${PORT}`;
 const { getDocument } = await import(pathToFileURL(join(project, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.mjs")).href);
-const { calculateCommission } = await import(pathToFileURL(join(project, "src", "tracking-rules.ts")).href);
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], { cwd: project, stdio: "ignore", env: { ...process.env, VITE_MONITOR_URL: "" }, windowsHide: true });
 const csv = (rows) => Buffer.from("\ufeff" + rows.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\r\n"));
 const HEAD = ["Order ID", "Name", "Mobile 1", "Mobile 2", "WhatsApp Number", "Address", "City", "Province", "Nearby Landmark", "Tracking Number", "COD", "Product", "Sender", "S.Address"];
 const SERVICES = ["VPL", "VPP", "RGL", "UMS", "COD", "PAR"], AMOUNTS = [1250, 9999, 10000, 20000, 45500, 100000];
+/** The approved VPL/VPP commission, written out so that the test does not repeat the code it checks. COD has none (owner, EPOST-006F). */
+const COMMISSION = { 1250: 75, 9999: 75, 10000: 100, 20000: 100, 45500: 275, 100000: 500 };
 /** 24 fictional records shaped like the owner's file: all six services, wrong and right products in one column, Urdu, missing optional fields, one to three contact numbers. */
 const records = Array.from({ length: 24 }, (_, i) => {
   const n = i + 1, id = String(n).padStart(2, "0"), service = SERVICES[i % 6], urdu = n % 8 === 0, wrong = n % 5 === 0, address = urdu ? "مکان نمبر 12 گلی نمبر 5 ماڈل ٹاؤن" : `House ${id} Street ${id} Block ${id}`;
-  const mobile = [`0300-00001${id}`, `0301-00001${id}`, `0302-00001${id}`], given = [i % 3 !== 2, i % 3 === 1, i % 3 !== 0];
-  return { order: n % 7 === 0 ? "" : `ORD-${id}`, name: urdu ? "محمد علی خان" : `Receiver Name ${id}`, phone: given[0] ? mobile[0] : "", mobile2: given[1] ? mobile[1] : "", whatsapp: given[2] ? mobile[2] : "", address, city: urdu ? "ساہیوال" : ["Lahore", "Multan", "Karachi"][i % 3], province: ["Punjab", "Punjab", "Sindh"][i % 3], landmark: n % 4 === 0 ? "" : `Landmark ${id}`, tracking: `${service}${String(70000000 + n)}`, cod: ["VPL", "VPP", "COD"].includes(service) ? String(AMOUNTS[(i * 5) % 6]) : "", product: wrong ? `${address}, : ${mobile[0].replace("-", "")}` : n % 9 === 0 ? "" : `Product item ${id}`, wrong };
+  const mobile = [`0300-00001${id}`, `0301-00001${id}`, `0302-00001${id}`], given = [[1, 1, 1], [1, 0, 0], [0, 1, 1], [0, 0, 1]][(i + Math.floor(i / 6)) % 4];
+  return { order: n % 7 === 0 ? "" : `ORD-${id}`, name: urdu ? "محمد علی خان" : `Receiver Name ${id}`, phone: given[0] ? mobile[0] : "", mobile2: given[1] ? mobile[1] : "", whatsapp: given[2] ? mobile[2] : "", address, city: urdu ? "ساہیوال" : ["Lahore", "Multan", "Karachi"][i % 3], province: ["Punjab", "Punjab", "Sindh"][i % 3], landmark: n % 4 === 0 ? "" : `Landmark ${id}`, tracking: `${service}${String(70000000 + n)}`, cod: ["VPL", "VPP", "COD"].includes(service) ? String(AMOUNTS[(i + Math.floor(i / 6)) % 6]) : "", product: wrong ? `${address}, : ${mobile[0].replace("-", "")}` : n % 9 === 0 ? "" : `Product item ${id}`, wrong };
 });
 const cells = (list) => [HEAD, ...list.map((r) => [r.order, r.name, r.phone, r.mobile2, r.whatsapp, r.address, r.city, r.province, r.landmark, r.tracking, r.cod, r.product, "File Sender", "File Road, 0300-9999999"])];
 /** What the approved label must show for a record: field -> text. An empty value means that the field and its caption stay away. */
 const expected = (r) => {
-  const contact = r.phone || r.mobile2 || r.whatsapp, service = r.tracking.slice(0, 3), money = r.cod ? calculateCommission(r.cod) : undefined;
-  return { article: r.tracking, service: money ? service : "", amount: money ? String(money.declaredAmount) : "", commission: money && service !== "COD" ? `+${money.commission}` : "", city: r.city, province: r.province, order: r.order, contact: contact.replace("-", ""), receiver: r.name, address: r.address, landmark: r.landmark, product: r.wrong ? "" : r.product, sender: TEST_SENDER.senderName, senderAddress: `${TEST_SENDER.address}, ${TEST_SENDER.city}, ${TEST_SENDER.telephone}` };
+  const contact = r.phone || r.mobile2 || r.whatsapp, service = r.tracking.slice(0, 3), money = r.cod;
+  return { article: r.tracking, service: money ? service : "", amount: r.cod, commission: money && service !== "COD" ? `+${COMMISSION[r.cod]}` : "", city: r.city, province: r.province, order: r.order, contact: contact.replace("-", ""), receiver: r.name, address: r.address, landmark: r.landmark, product: r.wrong ? "" : r.product, sender: TEST_SENDER.senderName, senderAddress: `${TEST_SENDER.address}, ${TEST_SENDER.city}, ${TEST_SENDER.telephone}` };
 };
+const unprinted = (r) => [r.phone, r.mobile2, r.whatsapp].filter(Boolean).slice(1).map((v) => v.replace("-", ""));
 const SELECTOR = { article: ".tracking-value", service: ".vpl-prefix", amount: ".vpl-declared", commission: ".vpl-commission", city: ".city-text", province: ".province-text", order: ".printed-reference", contact: ".contact-number", receiver: ".receiver-name", address: ".address-text", landmark: ".landmark", product: ".product-value", sender: ".footer-sender", senderAddress: ".footer-address" };
 const FIELDS = Object.keys(SELECTOR), squash = (s) => String(s).normalize("NFKC").replace(/[\s\u200c-\u200f\u202a-\u202e]+/gu, "");
 /** Reads every label in a page: field text, and whether that text is really visible. */
@@ -43,6 +45,8 @@ function compare(where, label, record) {
     if (want[field]) assert.ok(got.seen, `${where}: ${field} of ${record.tracking} is not visible`);
     const cell = (matrix.get(field)[where] ??= { filled: 0, empty: 0 }); if (want[field]) cell.filled += 1; else cell.empty += 1; compared += 1;
   }
+  // one contact place: the other numbers stay with the record (owner, EPOST-006F)
+  const printed = squash(Object.values(label).map((v) => v.text).join(" ")).replaceAll("-", ""); for (const other of unprinted(record)) assert.ok(!printed.includes(other), `${where}: ${other} must not print on ${record.tracking}`);
   assert.equal(Boolean(label.caption.text), Boolean(want.product), `${where}: product caption of ${record.tracking}`);
 }
 /** PDF text by label position. Urdu is drawn as a picture (the engine's approved way), so its cells are checked by ink in the parity audits and only listed here. */
@@ -58,6 +62,7 @@ async function comparePdf(page, bytes, list, start = 1) {
       const cell = (matrix.get(field).PDF ??= { filled: 0, empty: 0, picture: 0 }); if (/[\u0600-\u06ff]/u.test(want[field])) { cell.picture += 1; continue; }
       assert.ok(all.includes(squash(want[field])), `PDF: ${field} “${want[field]}” of ${record.tracking} in ${all}`); if (want[field]) cell.filled += 1; else cell.empty += 1; compared += 1;
     }
+    for (const other of unprinted(record)) assert.ok(!all.includes(other), `PDF: ${other} must not print on ${record.tracking}`);
     if (record.wrong) assert.ok(!all.includes("Product:"), `PDF: no product caption for ${record.tracking}`);
   });
   return doc.numPages;

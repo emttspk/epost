@@ -136,7 +136,8 @@ export function normalizeService(value) {
   if (s.startsWith("REGISTER")) return "RGL";
   if (s.startsWith("URGENT")) return "UMS";
   if (s.startsWith("VALUEPAYABLELETTER")) return "VPL";
-  if (s.startsWith("VALUEPAYABLE") || s === "COD") return "VPP";
+  if (s.startsWith("VALUEPAYABLE")) return "VPP";
+  if (s.startsWith("CASHONDELIVERY")) return "COD";
   if (s.startsWith("PARCEL")) return "PARCEL";
   if (s.startsWith("EXPRESS") || s.startsWith("COURIER")) return "EMS";
   return "OTHER";
