@@ -66,7 +66,7 @@ try {
     await page.locator('.hero-actions a[data-journey="register"]').click(); await page.waitForURL("**/register/");
     await page.locator('[name="name"]').fill(`WS ${name}`); await page.locator('[name="email"]').fill(email);
     await page.locator('[name="password"]').fill(PW); await page.locator('[name="confirm"]').fill(PW); await page.locator('[name="terms"]').check();
-    await page.locator("button[type=submit]").click(); await page.locator(".form-status.ok").waitFor();
+    await page.locator("button[type=submit]").click(); await page.locator("#regDone").waitFor();
     const link = /https?:\/\/\S+/.exec((await outbox(email)).find((m) => /Confirm/.test(m.subject)).body)[0];
     await page.goto(new URL(link).pathname + new URL(link).search);
     await page.locator(".form-status.ok").waitFor(); // the confirmation request must finish before leaving the page

@@ -37,13 +37,14 @@ export async function sendMail(env: MailEnv, message: Message): Promise<{ ok: bo
   if (sendReally) {
     ok = false;
     if (env.RESEND_API_KEY && env.MAIL_FROM) {
+      // A provider that cannot be reached is a failed delivery, not a failed request.
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
         body: JSON.stringify({ from: env.MAIL_FROM, to: [message.to], subject: message.subject, text: message.text, html: message.html }),
-      });
-      ok = response.ok;
-      if (ok) id = ((await response.json().catch(() => ({}))) as { id?: string }).id;
+      }).catch(() => null);
+      ok = response?.ok === true;
+      if (ok && response) id = ((await response.json().catch(() => ({}))) as { id?: string }).id;
     }
   }
   if (testOutbox(env)) await env.DIRECTORY.get(env.DIRECTORY.idFromName("main")).outboxPut(message.to, message.subject, message.text, id);

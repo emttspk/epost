@@ -37,3 +37,8 @@ Privacy policy and terms were drafted by the developer and are not legal advice.
 On the Workers Free plan the whole Cloudflare account may write 100,000 database rows a day. Staging and production share it. Beyond it no Durable Object starts until 00:00 UTC, so sign-in, registration and every saved record on the live site stop. A confirmed dispatch writes about 4 rows, so about 25,000 confirmed dispatches a day use it up for all customers together.
 - `scripts/epost-staging-e2e.ps1` does not start when more than 50,000 rows were written that day.
 - **Before opening the service to more customers, move the account to Workers Paid** (owner decision; 50 million rows a month included).
+
+### Protection (EPOST-006D)
+- `DAILY_BULK_ROWS` (production 75,000, staging 20,000): large imports beyond it are refused completely with a clear message until 00:00 UTC. Sign-in, registration and single records keep the rest. On staging every write counts, four times.
+- `scripts/epost-quota.ps1` shows today's usage. At 50 % no staging test starts; at 80 % the owner is told.
+- Workers Paid (checked 2026-12-27): at least USD 5 a month for the account, 50 million rows written a month included, then USD 1 per million. The daily limit no longer applies. It is a recurring paid service: only the owner can approve it.

@@ -38,6 +38,9 @@ function withoutCredentials(url: URL): string | undefined {
   const next = url.searchParams.get("next");
   return url.pathname + (next && /^\/(workspace|admin)(\/[a-z-]*)*$/u.test(next) ? `?next=${encodeURIComponent(next)}` : "");
 }
+/** Shown when the account database cannot answer (for example the daily limit): a clear page instead of an error, and nobody is signed out. */
+const unavailable = () => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Temporarily unavailable | ePost.pk</title><link rel="stylesheet" href="/site/site.css"></head><body><main id="main"><div class="page"><h1>Temporarily unavailable</h1><p class="lede">Your workspace cannot be opened right now. Your records and any batch in this browser are safe, and you stay signed in.</p><div class="cta-row"><a class="button btn-green" href="">Try again</a><a class="button btn-line" href="/">ePost.pk home</a></div></div></main></body></html>`,
+  { status: 503, headers: { "content-type": "text/html; charset=utf-8", "retry-after": "600", "x-robots-tag": "noindex, nofollow", ...SECURITY_HEADERS } });
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
 
 async function stagingGate(request: Request, env: Env, url: URL): Promise<Response | undefined> {
@@ -77,10 +80,11 @@ export default {
     const legacy = LEGACY_REDIRECTS[bare];
     if (legacy) return redirect(legacy + url.search);
     const hasSession = /(?:^|;\s*)__Host-epost_session=/u.test(request.headers.get("cookie") ?? "");
-    if (SERVICE_PAGES[bare] && hasSession && env.DIRECTORY && env.ACCOUNT && (await principal(request, env as ApiEnv))) return redirect(SERVICE_PAGES[bare]);
+    if (SERVICE_PAGES[bare] && hasSession && env.DIRECTORY && env.ACCOUNT && (await principal(request, env as ApiEnv).catch(() => null))) return redirect(SERVICE_PAGES[bare]);
     const privatePage = privateKind(bare);
     if (privatePage) {
-      const who = env.DIRECTORY && env.ACCOUNT ? await principal(request, env as ApiEnv) : null;
+      let who: Awaited<ReturnType<typeof principal>> = null;
+      try { if (env.DIRECTORY && env.ACCOUNT) who = await principal(request, env as ApiEnv); } catch { return unavailable(); }
       if (!who) return redirect(`/login/?next=${encodeURIComponent(bare === "/workspace" || bare.startsWith("/workspace/") ? `${bare}/` : url.pathname)}`);
       if (privatePage === "admin" && who.user.role !== "admin") return env.ASSETS.fetch(new Request(new URL("/404.html", url), request)).then((r) => new Response(r.body, { status: 404, headers: r.headers }));
     }

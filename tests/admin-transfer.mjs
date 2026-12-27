@@ -40,6 +40,13 @@ try {
   assert.equal(await role(newC), "admin"); assert.ok(await adminOpen(newC)); assert.equal(await role(oldC), "admin"); ok("T03 transition: new owner's existing session opens the console (verified before removal)");
   const listed = (await newC.req("/api/admin/users")).data.users;
   assert.ok(listed.find((u) => u.email === NEW).admin && listed.find((u) => u.email === OLD).admin); ok("T04 both administrators shown as administrators during the transition");
+  // EPOST-006D: the transfer completes itself the moment the owner (first address) really opens the console
+  assert.equal((await oldC.req("/api/admin/overview")).status, 200); assert.equal(await role(oldC), "admin"); ok("T04a the previous administrator opening the console does not complete the transfer");
+  assert.equal((await newC.req("/api/admin/overview")).status, 200);
+  assert.equal(await role(oldC), "customer"); assert.ok(await adminHidden(oldC)); assert.equal(await role(newC), "admin"); assert.ok(await adminOpen(newC));
+  assert.ok((await newC.req("/api/admin/audit")).data.entries.some((e) => e.action === "ownership_confirmed" && e.admin === NEW)); ok("T04b the owner opening the console removes the previous administrator at once and is logged");
+  assert.ok((await oldC.req("/api/me")).data.user.id); assert.equal((await oldC.req("/api/dashboard")).status, 200); ok("T04c the previous administrator keeps the ordinary customer account and records");
+  await start(`${NEW},${OLD}`, true); assert.equal(await role(oldC), "customer"); assert.equal(await role(newC), "admin"); ok("T04d the completed transfer survives a restart even while both addresses are still listed");
 
   // 3. after: the previous administrator is removed from ADMIN_EMAILS
   await start(NEW, true);
@@ -59,7 +66,7 @@ try {
   const u = client(); await u.req("/api/auth/register", { method: "POST", body: { email: "unconfirmed@example.com", password: PW, type: "individual", name: "U", terms: true } });
   assert.equal((await u.req("/api/auth/login", { method: "POST", body: { email: "unconfirmed@example.com", password: PW } })).status, 403);
   assert.equal((await u.req("/api/admin/stats")).status, 401); assert.equal((await u.req("/admin/", { raw: true })).status, 302); assert.equal(await role(u), undefined); ok("T11 a listed but unconfirmed address cannot open the console");
-  console.log(`ADMIN TRANSFER: ${n}/11 passed`);
+  console.log(`ADMIN TRANSFER: ${n}/15 passed`);
 } catch (error) {
   console.error(error); console.error(w?.log().slice(-1500)); process.exitCode = 1;
 } finally { w?.stop(); }

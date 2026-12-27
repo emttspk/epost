@@ -14,10 +14,13 @@ export function remember(patch: Remembered): void {
 }
 const FILE = "file", store = () => localProfileStore(window.localStorage), CHOICE_KEY = "epost-sender-choice";
 
+/** Applies the sender choice remembered in the account; a choice already made in this browser wins. */
+export const useSender = (choice: string): void => { if (choice && localStorage.getItem(CHOICE_KEY) === null) localStorage.setItem(CHOICE_KEY, choice); };
+
 export class SenderPicker {
   private state: ProfileState = store().load();
   private choice: string;
-  constructor(private root: HTMLElement, private info: BatchInfo, rows: readonly BatchRow[], private changed: () => void) {
+  constructor(private root: HTMLElement, private info: BatchInfo, rows: readonly BatchRow[], private changed: (choice: string) => void) {
     const inFile = rows.some((row) => row.senderName && row.senderAddress), last = localStorage.getItem(CHOICE_KEY);
     this.info.senderInFile = inFile;
     this.choice = inFile && (last === FILE || !this.state.profiles.length || last === null) ? FILE : this.state.activeId;
@@ -37,7 +40,7 @@ export class SenderPicker {
     for (const p of this.state.profiles) select.append(el("option", { value: p.id, textContent: p.title || p.senderName || "Sender profile" }));
     if (!select.options.length) select.append(el("option", { value: "", textContent: "No sender profile yet" }));
     select.value = this.choice;
-    select.addEventListener("change", () => { this.choice = select.value; localStorage.setItem(CHOICE_KEY, select.value); if (select.value !== FILE) { this.state.activeId = select.value; store().save(this.state); } this.changed(); });
+    select.addEventListener("change", () => { this.choice = select.value; localStorage.setItem(CHOICE_KEY, select.value); if (select.value !== FILE) { this.state.activeId = select.value; store().save(this.state); } this.changed(this.choice); });
     const edit = el("button", { type: "button", className: "small-btn", id: "senderEdit", textContent: this.profile ? "Edit profile" : "Add profile" });
     edit.addEventListener("click", () => this.edit(this.profile ?? emptyProfile(crypto.randomUUID())));
     const add = el("button", { type: "button", className: "small-btn", id: "senderAdd", textContent: "New profile" });
@@ -64,7 +67,7 @@ export class SenderPicker {
       if (others.length >= 20) { status.className = "form-status err"; status.textContent = "At most 20 sender profiles."; return; }
       this.state = { activeId: next.id, profiles: [...others, next] }; store().save(this.state);
       this.choice = next.id; localStorage.setItem(CHOICE_KEY, next.id);
-      dialog.close(); this.render(); this.changed();
+      dialog.close(); this.render(); this.changed(this.choice);
     });
     dialog.addEventListener("close", () => dialog.remove());
     document.body.append(dialog); dialog.showModal(); ($('[name="title"]', form) as HTMLInputElement).focus();

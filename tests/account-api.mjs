@@ -57,8 +57,8 @@ try {
   assert.equal((await ac.req("/api/auth/verify", { method: "POST", body: { token: "not-a-real-token-1234567890" } })).status, 400);
   const aliceMails = await mail(ac, alice);
   const newest = tokenFrom(aliceMails[0]);
-  assert.equal((await ac.req("/api/auth/verify", { method: "POST", body: { token: newest } })).status, 200);
-  assert.equal((await ac.req("/api/auth/verify", { method: "POST", body: { token: newest } })).status, 400); ok("A06 email verification works once; bad token refused");
+  assert.equal((await ac.req("/api/auth/verify", { method: "POST", body: { token: newest } })).data.already, false);
+  const repeat = await ac.req("/api/auth/verify", { method: "POST", body: { token: newest } }); assert.equal(repeat.status, 200); assert.equal(repeat.data.already, true); ok("A06 email verification takes effect once; repeating it is harmless; bad token refused");
   void aTok;
   const bad = await ac.req("/api/auth/login", { method: "POST", body: { email: alice, password: "Wrong-password-1" } });
   const nouser = await ac.req("/api/auth/login", { method: "POST", body: { email: "ghost@example.com", password: "Wrong-password-1" } });
@@ -218,7 +218,7 @@ try {
   const rt = tokenFrom((await mail(anon, "expiry@example.com")).find((x) => /Reset/.test(x.subject)));
   const { c: pend, token: vt } = await register("pending@example.com");
   await anon.req("/api/_test/expire", { method: "POST", body: {} });
-  const v = await pend.req("/api/auth/verify", { method: "POST", body: { token: vt } }); assert.equal(v.status, 400); assert.match(v.data.error, /invalid or has expired/);
+  const v = await pend.req("/api/auth/verify", { method: "POST", body: { token: vt } }); assert.equal(v.status, 400); assert.equal(v.data.code, "expired"); assert.match(v.data.error, /not valid or has expired/);
   const rr = await anon.req("/api/auth/reset", { method: "POST", body: { token: rt, password: "Brand-new-pass-9" } }); assert.equal(rr.status, 400); assert.match(rr.data.error, /invalid or has expired/);
   assert.equal((await ex.req("/api/me")).data.user, null);
   assert.equal((await pend.req("/api/auth/login", { method: "POST", body: { email: "pending@example.com", password: PW } })).status, 403);

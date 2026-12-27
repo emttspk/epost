@@ -47,3 +47,11 @@
 /tests/batches-api.mjs @emttspk
 /tests/workspace-flow.mjs @emttspk
 /tests/workspace-parity.mjs @emttspk
+
+# Customer experience and quota protection (EPOST-006D)
+/worker/directory.ts @emttspk
+/src/workspace/selection.ts @emttspk
+/src/workspace/label-check.ts @emttspk
+/tests/experience.test.ts @emttspk
+/tests/experience-api.mjs @emttspk
+/tests/experience-ui.mjs @emttspk

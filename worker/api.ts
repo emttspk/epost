@@ -8,7 +8,7 @@ import { EMAIL, SECURITY_HEADERS, SESSION_COOKIE, clean, cookie, json, sameOrigi
 import { BATCH_ID } from "../site/batch-schema.js";
 import * as core from "../site/ship-core.js";
 import { usageFor } from "./admin-usage";
-import { BLOB_NAMES, MAX_BLOB_BYTES, ValidationError, validateBlob, type BlobName } from "./validate";
+import { BLOB_NAMES, EXTRA_LAYOUTS, MAX_BLOB_BYTES, STANDARD_LAYOUT, ValidationError, validateBlob, type BlobName } from "./validate";
 
 export interface ApiEnv extends MailEnv {
   EPOST_FORMS?: KVNamespace;
@@ -16,14 +16,23 @@ export interface ApiEnv extends MailEnv {
   /** Comma-separated administrator e-mail addresses (Worker secret, never in Git). Administrators must also have a verified address. */
   ADMIN_EMAILS?: string;
   PUBLIC_ORIGIN?: string;
+  STAGING_KEY?: string;
+  /** Rows per UTC day that large writes may use (staging: every write). The rest of the account's daily limit stays free for sign-in. */
+  DAILY_BULK_ROWS?: string;
 }
 export type Principal = UserRow & { role: "customer" | "admin" };
 const directory = (env: ApiEnv) => env.DIRECTORY.get(env.DIRECTORY.idFromName("main"));
 const accountOf = (env: ApiEnv, user: UserRow) => env.ACCOUNT.get(env.ACCOUNT.idFromName(user.id));
-const isAdminEmail = (env: ApiEnv, email: string) => (env.ADMIN_EMAILS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean).includes(email.toLowerCase());
-const roleOf = (env: ApiEnv, user: { email: string; verified: boolean }): "customer" | "admin" => (user.verified && isAdminEmail(env, user.email) ? "admin" : "customer");
-const publicUser = (user: Principal) => ({ id: user.id, email: user.email, name: user.name, type: user.type, role: user.role, verified: user.verified, createdAt: user.created_at });
-const GENERIC_REGISTER = "If this address can be registered, we have sent a confirmation email. Open the link in it to finish. Check your spam folder too.";
+const listedAdmins = (env: ApiEnv) => (env.ADMIN_EMAILS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+async function roleOf(env: ApiEnv, user: { email: string; verified: boolean }): Promise<"customer" | "admin"> {
+  const email = user.email.toLowerCase(), listed = listedAdmins(env);
+  return user.verified && listed.includes(email) && (await directory(env).activeAdmins(listed)).includes(email) ? "admin" : "customer";
+}
+const layoutsOf = (user: UserRow): string[] => [STANDARD_LAYOUT, ...EXTRA_LAYOUTS.filter((id) => user.layouts.includes(id))];
+const publicUser = (user: Principal) => ({ id: user.id, email: user.email, name: user.name, type: user.type, role: user.role, verified: user.verified, createdAt: user.created_at, layouts: layoutsOf(user) });
+/** The same answer for new, waiting and existing addresses: the e-mail itself tells its owner which case applies. */
+const GENERIC_REGISTER = "Application submitted successfully. Check your email to verify your ePost account.";
+const QUOTA_MESSAGE = "Today's capacity for large uploads is used up. Nothing was lost; please continue after 5:00 am Pakistan time.";
 
 export const SUMMARY_EMAILS_OFF = "Shipment summary emails are switched off. Your dashboard shows aging notifications instead.";
 
@@ -32,7 +41,7 @@ export async function principal(request: Request, env: ApiEnv): Promise<{ user: 
   if (!token || token.length < 20 || token.length > 100) return null;
   const user = await directory(env).session(token);
   if (!user) return null;
-  return { user: { ...user, role: roleOf(env, user) }, token };
+  return { user: { ...user, role: await roleOf(env, user) }, token };
 }
 const origin = (env: ApiEnv, url: URL) => ((env.MAIL_MODE === "outbox" || env.MAIL_MODE === "outbox+send") ? url.origin : (env.PUBLIC_ORIGIN ?? url.origin));
 async function body(request: Request, max = 8000): Promise<Record<string, unknown> | Response> {
@@ -53,6 +62,11 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (!sameOrigin(request)) return json({ error: "Request not allowed." }, 403);
   }
 
+  const quota = () => json({ error: QUOTA_MESSAGE, code: "quota" }, 503, { "retry-after": "3600" });
+  const mayWrite = (rows: number) => dir.spend(rows, Number(env.DAILY_BULK_ROWS) || 75_000);
+  // Private staging shares the daily limit of the account with the live site, so there every write counts against its own small budget.
+  if (env.STAGING_KEY && method !== "GET" && method !== "HEAD" && !(await mayWrite(4))) return quota();
+
   // EPOST-006A owner decision (permanent protocol): shipment summary e-mails are OFF — no on-demand or scheduled summaries, for anyone.
   if (path === "summary" || path.startsWith("summary/")) return json({ error: SUMMARY_EMAILS_OFF }, 410);
   if (path === "config" && method === "GET") return json({ registration: mailReady(env) && registrationMode(env) !== "closed", billing: false });
@@ -60,7 +74,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   // ---------- public authentication endpoints ----------
   if (path === "auth/register" && method === "POST") {
     const b = await body(request); if (isResponse(b)) return b;
-    if (clean(b.website, 50)) return json({ message: GENERIC_REGISTER }); // honeypot
+    if (clean(b.website, 50)) return json({ message: GENERIC_REGISTER, mail: true }); // honeypot
     const email = clean(b.email, 160).toLowerCase();
     if (!mayRegister(env, email)) return json({ error: "Registration is not open yet. Join early access and we will tell you when it opens." }, 503);
     if (b.terms !== true) return json({ error: "Please accept the terms and privacy policy." }, 400);
@@ -70,10 +84,10 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const result = await dir.register({ email, password: typeof b.password === "string" ? b.password : "", type: clean(b.type, 20), name: clean(b.name, 80), earlyAccess: Boolean(earlyRecord) });
     if (!result.ok) return json({ error: result.error }, result.status ?? 400);
     const site = origin(env, url);
-    if (result.existing === "verified") await sendMail(env, { to: email, ...existsMail(site) });
-    else if (result.token) await sendMail(env, { to: email, ...verifyMail(site, result.token) });
+    // Every accepted application hands exactly one message to the mail service, so `mail` says nothing about the address.
+    const sent = await sendMail(env, { to: email, ...(result.token ? verifyMail(site, result.token) : existsMail(site)) });
     if (earlyRecord && env.EPOST_FORMS && !result.existing) await env.EPOST_FORMS.put(await earlyKey(email), JSON.stringify({ ...JSON.parse(earlyRecord), accountLinkedAt: new Date().toISOString() }));
-    return json({ message: GENERIC_REGISTER });
+    return json({ message: GENERIC_REGISTER, mail: sent.ok });
   }
   if (path === "auth/resend" && method === "POST") {
     const b = await body(request); if (isResponse(b)) return b;
@@ -81,15 +95,15 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (!(await dir.allow(`resend:${ip}`, 5, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
     const email = clean(b.email, 160).toLowerCase();
     if (EMAIL.test(email) && (await dir.allow(`resend-to:${await sha256(email)}`, 3, 3600))) { const r = await dir.resend(email); if (r) await sendMail(env, { to: email, ...verifyMail(origin(env, url), r.token) }); }
-    return json({ message: "If that address has an unconfirmed account, we have sent a new confirmation email." });
+    return json({ message: "If this address is waiting for confirmation, a new email is on its way. Only the link in the newest email works." });
   }
   if (path === "auth/verify" && method === "POST") {
     const b = await body(request); if (isResponse(b)) return b;
     if (!(await dir.allow(`verify:${ip}`, 20, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
     const result = await dir.verify(typeof b.token === "string" ? b.token.slice(0, 100) : "");
-    if (!result.ok) return json({ error: result.error }, result.status ?? 400);
-    await sendMail(env, { to: result.email, ...welcomeMail(origin(env, url), result.name) });
-    return json({ message: "Your email address is confirmed. You can sign in now." });
+    if (!result.ok) return json({ error: result.error, code: result.code }, result.status ?? 400);
+    if (!result.already) await sendMail(env, { to: result.email, ...welcomeMail(origin(env, url), result.name) });
+    return json({ message: "Your email address is confirmed. You can sign in now.", already: result.already });
   }
   if (path === "auth/login" && method === "POST") {
     const b = await body(request); if (isResponse(b)) return b;
@@ -98,7 +112,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const result = await dir.login(email, typeof b.password === "string" ? b.password.slice(0, 200) : "");
     if (!result.ok) return json({ error: result.error }, result.status ?? 401);
     await accountOf(env, result.user).addActivity("login");
-    const user: Principal = { ...result.user, role: roleOf(env, result.user) };
+    const user: Principal = { ...result.user, role: await roleOf(env, result.user) };
     return json({ user: publicUser(user) }, 200, { "set-cookie": sessionCookie(result.token, 14 * 86400) });
   }
   if (path === "auth/forgot" && method === "POST") {
@@ -159,11 +173,16 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   if (path.startsWith("data/")) {
     const name = path.slice(5) as BlobName;
     if (!BLOB_NAMES.includes(name)) return json({ error: "Not found." }, 404);
-    if (method === "GET") return json({ value: await account.getBlob(name) });
+    const mayUse = (value: unknown) => name !== "labelPrefs" || value === null || layoutsOf(user).includes(String((value as { layout?: string }).layout));
+    if (method === "GET") {
+      const value = await account.getBlob(name);
+      return json({ value: mayUse(value) ? value : { ...(value as object), layout: STANDARD_LAYOUT } }); // a permission that was withdrawn
+    }
     if (method === "PUT") {
       const b = await body(request, MAX_BLOB_BYTES); if (isResponse(b)) return b;
       try {
         const value = validateBlob(name, b.value);
+        if (!mayUse(value)) return json({ error: "This label size is not enabled for your account." }, 403);
         if (!(await account.putBlob(name, value))) return json({ error: "Too much data." }, 413);
         if (name === "profiles") await account.addActivity("profile_saved");
         if (name === "business") await account.addActivity("business_saved");
@@ -191,12 +210,14 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const b = await body(request, 600_000); if (isResponse(b)) return b;
     if (!Array.isArray(b.rows) || b.rows.length === 0 || b.rows.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
     if (!(await dir.allow(`imp:${user.id}`, 400, 3600))) return json({ error: "Too many imports. Please try again later." }, 429);
+    if (b.dryRun !== true && !(await mayWrite(4 * b.rows.length + 4))) return quota();
     return json({ result: await account.shipImport(b.rows, { onDuplicate: String(b.onDuplicate ?? "skip"), onReforward: String(b.onReforward ?? "skip"), dryRun: b.dryRun === true, batch: typeof b.batch === "string" && BATCH_ID.test(b.batch) ? b.batch : undefined }) });
   }
   if (path === "shipments/status-import" && method === "POST") {
     const b = await body(request, 300_000); if (isResponse(b)) return b;
     if (!Array.isArray(b.updates) || b.updates.length === 0 || b.updates.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
     const updates = (b.updates as Record<string, unknown>[]).map((u) => ({ article: clean(u.article, 40), status: clean(u.status, 20), asOf: clean(u.asOf, 10), booked: clean(u.booked, 10) })).filter((u) => u.article && core.STATUSES.includes(u.status));
+    if (b.dryRun !== true && !(await mayWrite(4 * updates.length + 4))) return quota();
     return json({ result: await account.shipStatusImport(updates, b.dryRun === true) });
   }
   // ---------- saved import batches (this customer's own Account object only) ----------
@@ -215,6 +236,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (part === "chunks" && seq && method === "PUT") {
       const b = await body(request, 700_000); if (isResponse(b)) return b;
       if (!(await dir.allow(`chunk:${user.id}`, 2000, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
+      if (!(await mayWrite(4))) return quota();
       const r = await account.batchPutChunk(id, Number(seq), b.rows);
       return r.ok ? json({ ok: true }) : json({ error: r.error, code: r.code }, r.code === "notfound" ? 404 : 422);
     }
@@ -262,9 +284,15 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (user.role !== "admin" || !user.verified) return json({ error: "Not found." }, 404);
     if (!(await dir.allow(`admin:${user.id}`, 600, 3600))) return json({ error: "Too many requests." }, 429);
     const usageOf = (id: string) => usageFor(env.ACCOUNT, id);
+    const admins = await dir.activeAdmins(listedAdmins(env)), isAdminEmail = (email: string) => admins.includes(email.toLowerCase());
     if (path === "admin/stats" && method === "GET") return json({ stats: await dir.stats() });
     if (path === "admin/overview" && method === "GET") {
       await dir.adminLog(user.id, "view_overview");
+      // The owner's verified session has really opened the console: from now on every other listed administrator is an ordinary customer.
+      if (user.email.toLowerCase() === listedAdmins(env)[0] && (await dir.proveOwner(user.email.toLowerCase()))) {
+        await dir.adminLog(user.id, "ownership_confirmed");
+        await env.EPOST_FORMS?.put("ops:owner-proven", new Date().toISOString()); // a time stamp only, readable from the command line
+      }
       const ids = await dir.userIds(500), total = { customers: ids.length, withShipments: 0, active30d: 0, shipments: 0, labelsPrepared: 0, moneyOrdersPrepared: 0, complaintsPrepared: 0, complaintsSubmitted: 0 };
       for (let i = 0; i < ids.length; i += 25) for (const u of await Promise.all(ids.slice(i, i + 25).map(usageOf))) {
         total.shipments += u.shipments; total.labelsPrepared += u.labelsPrepared; total.moneyOrdersPrepared += u.moneyOrdersPrepared; total.complaintsPrepared += u.complaintsPrepared; total.complaintsSubmitted += u.complaints.submitted ?? 0;
@@ -276,16 +304,23 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
       await dir.adminLog(user.id, "view_users");
       const { users, total } = await dir.listUsers(clean(url.searchParams.get("q"), 80), Number(url.searchParams.get("limit")) || 25, Number(url.searchParams.get("offset")) || 0);
       const usage = await Promise.all(users.map((u) => usageOf(u.id)));
-      return json({ total, users: users.map((u, i) => ({ id: u.id, email: u.email, name: u.name, type: u.type, status: u.status, verified: u.verified, createdAt: u.created_at, lastLoginAt: u.last_login_at, earlyAccess: u.early_access, admin: isAdminEmail(env, u.email), usage: { shipments: usage[i].shipments, labels: usage[i].labelsPrepared, moneyOrders: usage[i].moneyOrdersPrepared, complaints: usage[i].complaintsPrepared } })) });
+      return json({ total, users: users.map((u, i) => ({ id: u.id, email: u.email, name: u.name, type: u.type, status: u.status, verified: u.verified, createdAt: u.created_at, lastLoginAt: u.last_login_at, earlyAccess: u.early_access, admin: isAdminEmail(u.email), layouts: layoutsOf(u), usage: { shipments: usage[i].shipments, labels: usage[i].labelsPrepared, moneyOrders: usage[i].moneyOrdersPrepared, complaints: usage[i].complaintsPrepared } })) });
     }
     if (path === "admin/audit" && method === "GET") { await dir.adminLog(user.id, "view_audit"); return json({ entries: await dir.adminLogList(100) }); }
-    const target = /^admin\/users\/([A-Za-z0-9_-]{1,40})\/(status|resend|signout)$/u.exec(path);
+    const target = /^admin\/users\/([A-Za-z0-9_-]{1,40})\/(status|resend|signout|layouts)$/u.exec(path);
     if (target && method === "POST") {
       const [, id, action] = target;
       const subject = await dir.userById2(id);
       if (!subject) return json({ error: "Not found." }, 404);
+      if (action === "layouts") { // a print option, not a privilege: allowed for every account
+        const b = await body(request); if (isResponse(b)) return b;
+        if (!Array.isArray(b.layouts) || b.layouts.some((l) => !EXTRA_LAYOUTS.includes(l as never))) return json({ error: "Unknown label layout." }, 400);
+        const updated = await dir.setLayouts(id, EXTRA_LAYOUTS.filter((l) => (b.layouts as unknown[]).includes(l)));
+        await dir.adminLog(user.id, b.layouts.length ? "allow_custom_layout" : "remove_custom_layout", id);
+        return updated ? json({ ok: true, layouts: layoutsOf(updated) }) : json({ error: "Not found." }, 404);
+      }
       if (id === user.id) return json({ error: "You cannot change your own account here." }, 400);
-      if (isAdminEmail(env, subject.email)) return json({ error: "Administrator accounts cannot be changed from the console." }, 403);
+      if (isAdminEmail(subject.email)) return json({ error: "Administrator accounts cannot be changed from the console." }, 403);
       if (action === "status") {
         const b = await body(request); if (isResponse(b)) return b;
         if (b.status !== "active" && b.status !== "suspended") return json({ error: "Invalid status." }, 400);

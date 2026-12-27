@@ -1,7 +1,7 @@
 # Real email delivery test on the PRIVATE staging Worker (tests/email-delivery.mjs).
 # The Worker is switched to MAIL_MODE=outbox+send for the run only (stores the message in the test outbox AND sends it through Resend to the
 # provider's own test recipients) and is ALWAYS redeployed in normal mode afterwards. Production is never touched. Prints no secrets.
-# Needs: Resend setup key (credential resend-admin) to read delivery status; staging key; Cloudflare deploy credential.
+# Optional: Resend setup key (credential resend-admin) to read delivery status. Needs: staging key; Cloudflare deploy credential.
 Import-Module (Join-Path $PSScriptRoot 'lib\EPost.Common.psm1') -Force
 $identity = Get-EPostIdentity
 $root = $identity.AppRoot
@@ -13,7 +13,9 @@ Initialize-EPostNative
 $key = [EPost.CredStore]::Read('ePost/worker-STAGING_KEY-staging')
 if (-not $key) { Write-Host '[STOP] no staging key stored'; exit 1 }
 $read = Get-EPostSecret 'resend-admin'
-if (-not $read) { Write-Host '[STOP] no Resend key stored (resend-admin)'; exit 1 }
+if (-not $read) { Write-Host '[INFO] no Resend read key stored (revoked after setup): only acceptance by the mail service is checked, not delivery' }
+$written = Get-EPostRowsWrittenToday
+if ($written -lt 0 -or $written -gt 50000) { Write-Host "[STOP] rows written today: $written; too little of the shared daily limit is left"; exit 1 }
 $env:CLOUDFLARE_API_TOKEN = Get-EPostSecret 'cf-deploy'
 $env:CLOUDFLARE_ACCOUNT_ID = $identity.CfAccountId
 $env:XDG_CONFIG_HOME = Join-Path $identity.AuthRoot 'wrangler'

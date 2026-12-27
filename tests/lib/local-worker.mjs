@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { TMP_DIR } from "./workspace.mjs";
 
 const project = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-export async function startWorker({ port, vars = {}, name = "w", keep = false }) {
+export async function startWorker({ port, vars: given = {}, name = "w", keep = false }) {
+  const vars = { DAILY_BULK_ROWS: 100000000, ...given }; // volume tests run on this PC, where the shared daily limit does not apply
   const persist = join(TMP_DIR, `local-worker-${name}-${port}`);
   if (!keep) rmSync(persist, { recursive: true, force: true }); // keep: restart on the same Durable Object/KV state (configuration changes)
   mkdirSync(persist, { recursive: true });

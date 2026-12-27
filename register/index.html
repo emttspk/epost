@@ -20,15 +20,21 @@
   <div class="header-actions"><a class="sign" href="/login/">Sign in</a><a class="button header-cta" href="/register/">Start free</a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button></div>
 </header>
 <main id="main">
-<div class="page"><h1>Create your free account</h1><p class="lede">Free during early access. No payment details are asked for and nothing is charged.</p><div id="regClosed" class="notice" hidden><b>Registration is temporarily closed.</b> New accounts cannot be created right now. <a href="/early-access/" style="text-decoration:underline">Join early access</a> and we will tell you when it opens.</div><form method="post" class="form" data-auth="register" aria-label="Create account"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+<div class="page" id="regForm"><h1>Create your free account</h1><p class="lede">Free during early access. No payment details are asked for and nothing is charged.</p><div id="regClosed" class="notice" hidden><b>Registration is temporarily closed.</b> New accounts cannot be created right now. <a href="/early-access/" style="text-decoration:underline">Join early access</a> and we will tell you when it opens.</div><form method="post" class="form" data-auth="register" aria-label="Create account"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
 <label>Account type<select name="type"><option value="individual">Individual</option><option value="business">Business</option></select></label>
-<label id="nameLabel">Your name<input name="name" required maxlength="80" autocomplete="name"></label>
+<label id="nameLabel">Full name<input name="name" required maxlength="80" autocomplete="name"></label>
 <label>Email address<input type="email" name="email" required maxlength="160" autocomplete="email"></label>
 <label>Password (at least 10 characters)<input type="password" name="password" required minlength="10" maxlength="128" autocomplete="new-password"></label><p id="pwHint" class="hint" aria-live="polite"></p>
-<label>Repeat the password<input type="password" name="confirm" required minlength="10" maxlength="128" autocomplete="new-password"></label>
+<label>Repeat the password<input type="password" name="confirm" required minlength="10" maxlength="128" autocomplete="new-password"></label><p id="pwMatch" class="hint" aria-live="polite"></p>
 <label class="check"><input type="checkbox" name="terms" required><span>I have read the <a href="/terms/" style="text-decoration:underline">terms</a> and <a href="/privacy/" style="text-decoration:underline">privacy policy</a>.</span></label>
 <button class="button btn-green" type="submit" disabled>Create free account</button><p class="form-status" role="status" aria-live="polite"></p></form>
-<p>Already registered? <a href="/login/" style="text-decoration:underline">Sign in</a>. We will email a link to confirm your address before you can sign in.</p></div>
+<p>Already registered? <a href="/login/" style="text-decoration:underline">Sign in</a>. We will email a link to confirm your address before you can sign in.</p></div><div class="page" id="regDone" hidden><h2 id="regTitle" class="page-title" role="heading" aria-level="1" tabindex="-1">Check your email</h2>
+<div class="notice ok" role="status"><b>Application submitted successfully. Check your email to verify your ePost account.</b></div>
+<dl class="facts"><dt>Email address</dt><dd id="regEmail"></dd><dt id="regNameLabel">Full name</dt><dd id="regName"></dd></dl>
+<div class="notice" id="regMail" role="alert" hidden><b>The email could not be sent just now.</b> Wait a minute, then choose Resend email.</div>
+<ol class="steps"><li>Open the email from ePost.pk.</li><li>Press <b>Confirm my email address</b>.</li><li>Sign in.</li></ol>
+<p>Nothing after a few minutes? Check your spam folder and the address above. If the address already has an account, the email explains how to sign in instead.</p>
+<div class="cta-row"><button class="button btn-green" type="button" id="regResend">Resend email</button><button class="button btn-line" type="button" id="regChange">Change email</button></div><p class="form-status" id="regStatus" role="status" aria-live="polite"></p></div>
 </main>
 <footer>
   <div><picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="170px"><img src="/assets/brand/epost-logo.png" alt="ePost.pk" width="170" height="57"></picture><p>Independent software for businesses that use Pakistan Post. ePost.pk is not affiliated with, endorsed by or connected to Pakistan Post. Postal booking, delivery, complaints and money order issuance remain with the postal operator.</p><small>Figures in the homepage preview are demonstration data. Your own dashboard shows only your records.</small></div>

@@ -68,3 +68,9 @@ Worker versions: `wrangler rollback` (deploy credential) or redeploy the previou
 ## Saved batches and credential safety (EPOST-006C)
 - Batches a customer chose to save live in that customer's `Account` object (`batches`, `batch_chunks`). Schema, limits and requests: [SHARED_BATCH_ARCHITECTURE.md](SHARED_BATCH_ARCHITECTURE.md). They are part of the export and of account deletion.
 - Sign-in forms use POST and stay disabled until their script runs; pages send `Referrer-Policy: no-referrer`. If an address still carries a password parameter, the Worker answers with a redirect to the clean address (`withoutCredentials`, `worker/index.ts`).
+
+## Registration, confirmation and permissions (EPOST-006D)
+- `tokens.state`: `open`, `used` or `old` (replaced by a newer e-mail). Used confirmation tokens stay 365 days as hashes only, so that repeating a confirmation answers `already: true`. Error codes: `expired`, `replaced`. Confirmation is one transaction inside the `Directory` object, so simultaneous requests take effect once and send one welcome mail.
+- Registering again before confirming replaces the password, account type and name; the older link stops working. Registering a confirmed address changes nothing and mails its owner. Both answers are identical, including the `mail` flag.
+- `users.layouts`: extra label sizes (`CUSTOM`), set by `POST admin/users/<id>/layouts` and logged. `labelPrefs` {layout, safe, accent, product, sender} is a document of the account; a layout without permission is refused (403) and read back as A4. Printing itself happens in the browser, so the size list there is a product rule, not a security boundary.
+- `meta`: ownership proof and the daily write budget. When the database cannot answer, workspace pages return a 503 page and keep the session.

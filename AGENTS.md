@@ -169,3 +169,15 @@ Owner instruction 2026-12-27. Details, schema and data flow: [docs/SHARED_BATCH_
 - **No legacy application** in any build: no `/app/` page, import wizard or embedded engine page. No gated Money Order form in the bundle.
 - **One printing engine:** modules call `src/label-output.ts` and `src/mo/`; they never re-implement output.
 - **Credentials never in an address:** besides the POST-only forms, the Worker replaces any page address that carries a password parameter with the clean one (`CREDENTIAL_PARAMS` in `worker/index.ts`). A new password field needs a name from that list. The Worker writes no logs.
+
+## Customer experience and quota protection (EPOST-006D) — protected protocols
+
+Owner instruction 2026-12-27. Change only with the owner; `tests/experience.test.ts`, `tests/experience-api.mjs` and `tests/experience-ui.mjs` guard it.
+
+- **Registration:** after submission the form is replaced by the submitted screen. The answer is identical for new and existing addresses; only the mailbox owner learns the difference. Never state that an e-mail was delivered; say so when the mail service refused it.
+- **One-click confirmation:** e-mail button → automatic confirmation → Sign in. No second confirm button. Loading the page changes nothing (mail scanners); only the page's script confirms, and only while the page is visible. Confirmation is atomic and repeatable: a link that already succeeded answers success. It never signs anybody in and never grants administrator access.
+- **Label sizes:** customers get A4 only. The 190.5 × 254 mm sheet needs the administrator's permission per customer (`users.layouts`, enforced by the server for the permission and the stored preference). Its geometry stays in the engine unchanged.
+- **Selection:** one selection per batch (`src/workspace/selection.ts`), by record number, shared by all modules, changed only by the customer. No check, filter, layout or module may remove records from it. Labels print exactly the selected records that pass the check; every other selected record is counted with its reason.
+- **Column matches:** an optional column whose content looks like addresses or phone numbers is not used until the customer chooses it.
+- **Administrator transfer:** the first address in `ADMIN_EMAILS` is the owner. Their first use of the console removes every other administrator at once.
+- **Shared daily limit:** run `scripts/epost-quota.ps1` before any staging or production test. Intensive tests run locally only. Never loop a staging suite. The Worker stops large imports at `DAILY_BULK_ROWS` so that sign-in keeps working. Workers Paid needs the owner's approval.

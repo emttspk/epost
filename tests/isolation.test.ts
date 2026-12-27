@@ -199,8 +199,10 @@ describe("removed administrator access", () => {
   });
   it("administrator rights come only from the ADMIN_EMAILS secret plus a confirmed account", () => {
     const api = read("worker/api.ts");
-    expect(api).toMatch(/const isAdminEmail = \(env: ApiEnv, email: string\) => \(env\.ADMIN_EMAILS \?\? ""\)/);
-    expect(api).toMatch(/user\.verified && isAdminEmail\(env, user\.email\) \? "admin" : "customer"/);
+    // EPOST-006D: listed in the secret AND confirmed AND, once the owner (first address) has proven access, only the owner.
+    expect(api).toMatch(/const listedAdmins = \(env: ApiEnv\) => \(env\.ADMIN_EMAILS \?\? ""\)/);
+    expect(api).toMatch(/return user\.verified && listed\.includes\(email\) && \(await directory\(env\)\.activeAdmins\(listed\)\)\.includes\(email\) \? "admin" : "customer";/);
+    expect(api.match(/"admin" : "customer"/gu)).toHaveLength(1);
     for (const file of walk("worker")) expect(read(file), file).not.toMatch(/@(gmail|yahoo|hotmail|outlook)\.com/i);
     expect(read("wrangler.jsonc")).not.toMatch(/ADMIN_EMAILS/);
   });
@@ -219,7 +221,9 @@ describe("credentials never reach the address bar", () => {
   });
   it("forms holding a password or token are served with a disabled button that only their script enables", () => {
     const secret = forms.filter(({ form }) => /type="password"|name="token"/.test(form));
-    expect(new Set(secret.map(({ path }) => path))).toEqual(new Set(["/login/", "/register/", "/reset/", "/verify/", "/workspace/settings/"]));
+    expect(new Set(secret.map(({ path }) => path))).toEqual(new Set(["/login/", "/register/", "/reset/", "/workspace/settings/"]));
+    // The confirmation page holds no token in any form: its script sends the token once. Its resend form is also served disabled.
+    const verify = forms.filter(({ path }) => path === "/verify/"); expect(verify).toHaveLength(1); expect(verify[0].form).toMatch(/type="submit" disabled/); expect(verify[0].form).not.toMatch(/token/i);
     for (const { path, form } of secret) expect(form, path).toMatch(/type="submit" disabled/);
   });
 });

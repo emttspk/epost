@@ -35,7 +35,8 @@
 <p class="form-status" id="importStatus" role="status"></p>
 <div id="matchPanel" hidden></div>
 <div id="batchPanel" hidden>
-<div class="ws-batch-head"><b id="batchName" dir="auto"></b><span id="batchCount"></span><span class="ws-pill delivered" id="countValid"></span><span class="ws-pill returned" id="countInvalid" hidden></span><button class="small-btn" type="button" id="deleteBatch">Delete batch</button></div>
+<div class="ws-batch-head"><b id="batchName" dir="auto"></b><span id="batchCount"></span><span class="ws-pill delivered" id="countValid"></span><button type="button" class="ws-pill returned" id="countInvalid" title="Show the records that need correction" hidden></button><button class="small-btn" type="button" id="deleteBatch">Delete batch</button></div>
+<div id="labelIssues" class="ws-ask" role="status" hidden></div>
 <label class="ws-check"><input type="checkbox" id="saveBatch"><span>Save this batch in my account: names, addresses, phone numbers, articles and amounts. <small id="saveNote"></small></span></label>
 </div>
 <nav class="ws-services" aria-label="Services" data-service-order>

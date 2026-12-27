@@ -8,6 +8,7 @@ import { api } from "../../site/api.js";
 import { detectMapping, normalizeRows } from "../engine";
 import { classifyTrackingPrefix } from "../tracking-rules";
 import type { ImportMapping, Order } from "../types";
+import { Selection } from "./selection";
 
 export type BatchRow = Order & { dispatchDate: string };
 export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; senderInFile: boolean; fingerprint?: string };
@@ -45,8 +46,11 @@ const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => { tx
 let database: Promise<IDBDatabase> | undefined;
 function db(): Promise<IDBDatabase> {
   return (database ??= new Promise((resolve, reject) => {
-    const open = indexedDB.open(DB_NAME, 1);
-    open.onupgradeneeded = () => { open.result.createObjectStore("batches", { keyPath: "id" }); open.result.createObjectStore("rows", { keyPath: ["batch", "seq"] }); };
+    const open = indexedDB.open(DB_NAME, 2);
+    open.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion < 1) { open.result.createObjectStore("batches", { keyPath: "id" }); open.result.createObjectStore("rows", { keyPath: ["batch", "seq"] }); }
+      open.result.createObjectStore("selection", { keyPath: "batch" }); // EPOST-006D
+    };
     open.onsuccess = () => { open.result.onversionchange = () => open.result.close(); resolve(open.result); };
     open.onerror = () => reject(open.error);
   }));
@@ -103,6 +107,12 @@ export class Batches {
     await this.store(info, rows); // later module switches read it from this device
     return rows;
   }
+  /** The customer's selection in this batch; every record of a new batch is selected. */
+  async selection(info: BatchInfo, rows: readonly BatchRow[]): Promise<Selection> {
+    const saved = await wait((await db()).transaction("selection").objectStore("selection").get(info.id)) as { ids: number[] } | undefined;
+    const save = async (ids: number[]) => { (await db()).transaction("selection", "readwrite").objectStore("selection").put({ batch: info.id, ids }); };
+    return new Selection(rows, saved?.ids, (ids) => void save(ids).catch(() => {}));
+  }
   /** Writes the working copy on this device. */
   async store(info: BatchInfo, rows: BatchRow[]): Promise<BatchInfo> {
     Object.assign(info, { local: true, total: rows.length, invalid: rows.reduce((n, row) => n + (rowProblem(row) ? 1 : 0), 0), updatedAt: Date.now() });
@@ -139,8 +149,8 @@ export class Batches {
     if (!part.ok || !meta.ok) throw new Error("Corrected on this device. The copy in your account could not be updated; correct the record again to retry.");
   }
   async forget(id: string): Promise<void> {
-    const tx = (await db()).transaction(["batches", "rows"], "readwrite");
-    tx.objectStore("batches").delete(id); tx.objectStore("rows").delete(rowRange(id));
+    const tx = (await db()).transaction(["batches", "rows", "selection"], "readwrite");
+    tx.objectStore("batches").delete(id); tx.objectStore("selection").delete(id); tx.objectStore("rows").delete(rowRange(id));
     await done(tx);
   }
   /** Deletes a batch from this device and from the account. Confirmed dispatches stay in Tracking. */
