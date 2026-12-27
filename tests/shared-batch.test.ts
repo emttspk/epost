@@ -6,6 +6,8 @@ import { activeComplaintIds, complaintBlock, parseDate } from "../site/ship-core
 import { parseWorkbook } from "../src/import-file";
 import { buildRows, isValuePayable, rowProblem } from "../src/workspace/batch";
 import { matchColumns } from "../src/workspace/match";
+import { checkRecord, contactOf } from "../src/workspace/rules";
+import { trackingLabelDisplay } from "../src/tracking-rules";
 import worker, { CREDENTIAL_PARAMS, type Env } from "../worker/index";
 
 const HEAD = ["Order ID", "Name", "Cell #", "Address", "Tracking Number", "COD", "Product", "City", "Province", "Dispatch Date"];
@@ -39,6 +41,32 @@ describe("one validation for all modules", () => {
     const cells = Array.from({ length: 20_000 }, (_, i) => good({ "Tracking Number": `RGL${String(i).padStart(8, "0")}`, COD: "" })), t = performance.now();
     expect(build(cells)).toHaveLength(20_000); expect(performance.now() - t).toBeLessThan(8000);
   }, 20_000);
+});
+describe("owner rules for article and contact numbers", () => {
+  const problem = (over: Partial<Record<string, string>>, headers = HEAD, extra: string[] = []) => rowProblem(build([[...good(over), ...extra]], headers)[0]);
+  it("accepts RGL, UMS, VPL, VPP, PAR and COD with exactly 8 digits", () => {
+    for (const prefix of ["RGL", "UMS", "VPL", "VPP", "PAR", "COD"]) expect(problem({ "Tracking Number": `${prefix}12345678` }), prefix).toBeUndefined();
+    for (const bad of ["VPL1234567", "VPL123456789", "VPL1234567A", "ABC12345678", "12345678901", "VPL-12345678", "RR123456789PK"]) expect(problem({ "Tracking Number": bad }), bad).toMatch(/must be RGL, UMS, VPL, VPP, PAR or COD and 8 digits/u);
+    expect(build([good({ "Tracking Number": " vpl 1234 5678 " })])[0].tracking).toBe("VPL12345678");
+  });
+  it("needs one contact number out of three and checks each one given", () => {
+    const head = [...HEAD.map((h) => (h === "Cell #" ? "Mobile 1" : h)), "Mobile 2", "WhatsApp Number"], row = (one: string, two: string, wa: string) => build([[...good({ "Cell #": one }), two, wa]], head)[0];
+    expect(matchColumns(head).mapping).toMatchObject({ phone: "Mobile 1", mobile2: "Mobile 2", whatsapp: "WhatsApp Number" });
+    expect(rowProblem(row("0300-1234567", "", ""))).toBeUndefined(); expect(rowProblem(row("", "0300-1234567", ""))).toBeUndefined(); expect(rowProblem(row("", "", "0300-1234567"))).toBeUndefined();
+    expect(rowProblem(row("", "", ""))).toMatch(/Contact number is missing/u); expect(rowProblem(row("0300-1234567", "0300-123456", ""))).toMatch(/^Mobile 2 must be 03XX-XXXXXXX \(11 digits\)/u); expect(rowProblem(row("0421234567", "", ""))).toMatch(/^Mobile 1 must be/u); expect(rowProblem(row("", "", "0300123456789"))).toMatch(/^WhatsApp number must be/u);
+    const all = row("0300-1234567", "+92 301 1234567", "03021234567"); expect([all.phone, all.mobile2, all.whatsapp, contactOf(all)]).toEqual(["03001234567", "03011234567", "03021234567", "03001234567"]); expect(contactOf(row("", "", "0302-1234567"))).toBe("03021234567");
+  });
+  it("checks records stored before the rules, and can be repeated", () => {
+    const old = { ...build([good()])[0], tracking: "RGL000012345", warnings: [] as string[] } as unknown as Parameters<typeof checkRecord>[0]; delete (old as { mobile2?: string }).mobile2; delete (old as { whatsapp?: string }).whatsapp;
+    checkRecord(old); checkRecord(old); expect(old.warnings).toHaveLength(1); expect(old.mobile2).toBe(""); old.tracking = "RGL00012345"; checkRecord(old); expect(old.warnings).toEqual([]);
+  });
+  it("prints a COD amount without a commission and PAR without an amount", () => {
+    expect(trackingLabelDisplay("COD12345678", "1,250")).toMatchObject({ prefix: "COD", showAmountBox: true, declaredAmount: 1250 }); expect(trackingLabelDisplay("COD12345678", "1250").commission).toBeUndefined(); expect(trackingLabelDisplay("COD12345678", "").error).toMatch(/COD amount/u);
+    expect(trackingLabelDisplay("PAR12345678", "")).toMatchObject({ prefix: "PAR", showAmountBox: false }); expect(isValuePayable(build([good({ "Tracking Number": "COD12345678" })])[0])).toBe(false);
+  });
+  it("keeps the new fields in the account copy and reads copies stored without them", () => {
+    const packed = packRecord({ ...build([good()])[0], mobile2: "03011234567" }); expect(unpackRecord(packed, 1).mobile2).toBe("03011234567"); expect(cleanChunk([packed.slice(0, 15)])![0]).toHaveLength(BATCH_FIELDS.length); expect(unpackRecord(packed.slice(0, 15), 1).whatsapp).toBe("");
+  });
 });
 describe("account copy", () => {
   it("holds only the listed fields and round-trips them", () => {

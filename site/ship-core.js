@@ -6,8 +6,8 @@ export const DAY = 86400000;
 export const STATUSES = ["unverified", "transit", "delivered", "returned", "cancelled"];
 export const STATUS_LABEL = { unverified: "Pending verification", transit: "In transit", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
 export const PAYMENTS = ["pending", "received", "none"];
-export const SERVICES = ["", "RGL", "UMS", "VPL", "VPP", "PARCEL", "EMS", "OTHER"];
-export const SERVICE_LABEL = { "": "Not set", RGL: "Registered (RGL)", UMS: "Urgent Mail (UMS)", VPL: "Value Payable Letter (VPL)", VPP: "Value Payable Parcel (VPP)", PARCEL: "Parcel", EMS: "Express / courier", OTHER: "Other" };
+export const SERVICES = ["", "RGL", "UMS", "VPL", "VPP", "COD", "PARCEL", "EMS", "OTHER"];
+export const SERVICE_LABEL = { "": "Not set", RGL: "Registered (RGL)", UMS: "Urgent Mail (UMS)", VPL: "Value Payable Letter (VPL)", VPP: "Value Payable Parcel (VPP)", COD: "Cash on Delivery (COD)", PARCEL: "Parcel", EMS: "Express / courier", OTHER: "Other" };
 export const SOURCES = { manual: "Recorded by you", customer_import: "Your tracking import" }; // "provider:<id>" is reserved for a future authorised provider
 export const OFFICIAL_TRACK = "https://ep.gov.pk/emtts/EPTrack_Live.aspx?ArticleIDz=";
 export const OFFICIAL_COMPLAINTS = "https://ep.gov.pk/complaints.asp";
@@ -15,12 +15,15 @@ export const DEFAULT_BANDS = [7, 14, 21, 30];
 export const BAND_NAMES = ["Normal", "Attention", "Delayed", "Urgent", "Critical"];
 export const MAX_SHIPMENTS = 20000;
 export const IMPORT_BATCH = 500;
+/** Owner rule (2026-12-27) for every article a customer enters or imports. Shipments recorded earlier keep their number, so the server stays tolerant. */
+export const ARTICLE_FORMAT = /^(?:RGL|UMS|VPL|VPP|PAR|COD)\d{8}$/u;
+export const ARTICLE_RULE = "Tracking number must be RGL, UMS, VPL, VPP, PAR or COD and 8 digits, for example VPL12345678.";
 const ARTICLE = /^[A-Za-z0-9][A-Za-z0-9 \-/._]{2,39}$/u;
 
 /** Official public tracking page for one article (the customer opens it themselves; ePost.pk never reads it). */
 export const officialTrackUrl = (article) => OFFICIAL_TRACK + encodeURIComponent(String(article).trim());
 export const articleKey = (article) => String(article ?? "").toUpperCase().replace(/[\s\-/._]+/gu, "");
-export const suggestService = (article) => { const m = /^\s*(RGL|UMS|VPL|VPP|EMS)/iu.exec(String(article ?? "")); return m ? m[1].toUpperCase() : ""; };
+export const suggestService = (article) => { const m = /^\s*(RGL|UMS|VPL|VPP|COD|PAR|EMS)/iu.exec(String(article ?? "")), p = m ? m[1].toUpperCase() : ""; return p === "PAR" ? "PARCEL" : p; };
 
 // ---------- dates (Pakistan Standard Time, UTC+5, no daylight saving) ----------
 export const todayPK = (now = Date.now()) => new Date(now + 5 * 3600000).toISOString().slice(0, 10);
@@ -309,7 +312,8 @@ export function buildRecords(rows, mapping, { today = todayPK() } = {}) {
   for (let i = 1; i < rows.length; i++) {
     const get = (f) => (mapping[f] >= 0 && mapping[f] !== undefined ? rows[i][mapping[f]] ?? "" : "");
     const raw = Object.fromEntries(FIELDS.map((f) => [f, get(f)]));
-    const result = normalizeInput(raw, { today });
+    const result = normalizeInput(raw, { today }), key = articleKey(raw.article);
+    if (result.ok && !ARTICLE_FORMAT.test(key)) Object.assign(result, { ok: false, errors: [ARTICLE_RULE] }); else if (result.ok) result.record.article = key;
     if (result.ok) valid.push({ row: i + 1, record: result.record }); else errors.push({ row: i + 1, article: String(raw.article).slice(0, 40), message: result.errors.join(" ") });
   }
   return { valid, errors };

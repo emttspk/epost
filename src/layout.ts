@@ -391,13 +391,13 @@ export type CommissionExpressionFit = { fontSize: number; commissionFontSize: nu
 export function fitCommissionExpression(
   ctx: CanvasRenderingContext2D,
   declaredAmount: string,
-  commission: number,
+  commission: number | undefined,
   widthPx: number,
   heightPx: number,
   maxFontPx = 20,
   minFontPx = 9,
 ): CommissionExpressionFit {
-  const extra = `+${commission}`;
+  const extra = commission === undefined ? "" : `+${commission}`;
   for (let size = maxFontPx; size >= minFontPx; size -= 0.25) {
     const commissionSize = size * 0.3;
     ctx.fontKerning = "none";

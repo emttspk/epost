@@ -41,7 +41,7 @@ function labelMarkup(row: Order, index: number, slot = 0) {
   const blockedReason = printBlocker(row);
   const prefixClass = display.prefix === "UNKNOWN" ? "prefix-unknown" : `prefix-${display.prefix.toLowerCase()}`;
   const trackingBox = display.showAmountBox
-    ? `<div class="vpl-box layout-box ${display.error ? "invalid-amount" : ""}" ${boxStyle(boxes.vpl)} aria-label="${esc(display.error ?? `${display.prefix} ${display.declaredAmount}+${display.commission}`)}"><strong class="vpl-prefix layout-box">${display.prefix}</strong><div class="vpl-amount layout-box"><span class="vpl-declared">${display.declaredAmount ?? "FIX AMOUNT"}</span>${display.commission === undefined ? "" : `<span class="vpl-commission">+${display.commission}</span>`}</div></div>`
+    ? `<div class="vpl-box layout-box ${display.error ? "invalid-amount" : ""}" ${boxStyle(boxes.vpl)} aria-label="${esc(display.error ?? `${display.prefix} ${display.declaredAmount}${display.commission === undefined ? "" : `+${display.commission}`}`)}"><strong class="vpl-prefix layout-box">${display.prefix}</strong><div class="vpl-amount layout-box"><span class="vpl-declared">${display.declaredAmount ?? "FIX AMOUNT"}</span>${display.commission === undefined ? "" : `<span class="vpl-commission">+${display.commission}</span>`}</div></div>`
     : display.prefix === "UNKNOWN"
       ? `<div class="prefix-warning layout-box" ${boxStyle(boxes.vpl)}>CHECK PREFIX</div>`
       : "";
@@ -105,7 +105,7 @@ function overflowingLayoutFields(row: Order): string[] {
     ["sender address", check(row.senderAddress, boxes.footerAddress, TEXT_FIT.footerAddress)],
     ["product heading", check(row.product ? host.captions.product : "", boxes.productLabel, TEXT_FIT.productLabel)],
   ];
-  if (display.showAmountBox && display.declaredAmount !== undefined && display.commission !== undefined) {
+  if (display.showAmountBox && display.declaredAmount !== undefined) {
     const amountBox = vplContentBoxes(preset).amount;
     const widthPx = amountBox.width * sx * 96 / 25.4;
     const heightPx = amountBox.height * sy * 96 / 25.4;
@@ -304,7 +304,7 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
         const amount = label.querySelector<HTMLElement>(".vpl-declared");
         const commission = label.querySelector<HTMLElement>(".vpl-commission");
         const amountLine = label.querySelector<HTMLElement>(".vpl-amount");
-        if (amount && amountLine && display.declaredAmount !== undefined && display.commission !== undefined) {
+        if (amount && amountLine && display.declaredAmount !== undefined) {
           amount.textContent = String(display.declaredAmount);
           if (commission) commission.textContent = `+${display.commission}`;
           const lineRect = amountLine.getBoundingClientRect();
@@ -559,7 +559,7 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
         const safeBox = mapContentBox(box);
         pdfPage.drawRectangle({ x: (xMm + safeBox.x) * mm, y: pageH - (yMm + safeBox.y + safeBox.height) * mm, width: safeBox.width * mm, height: safeBox.height * mm, color });
       };
-      const drawCommissionExpression = (declared: number, commission: number, box: (typeof boxes)[keyof typeof boxes]) => {
+      const drawCommissionExpression = (declared: number, commission: number | undefined, box: (typeof boxes)[keyof typeof boxes]) => {
         const safeBox = mapContentBox(box);
         const fit = fitCommissionExpression(
           measure,
@@ -577,17 +577,17 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
         const amountSize = fit.fontSize * 0.75;
         const feeSize = fit.commissionFontSize * 0.75;
         const amountText = String(declared);
-        const feeText = `+${commission}`;
+        const feeText = commission === undefined ? "" : `+${commission}`;
         const amountWidth = plainWidth(bold, amountText, amountSize);
         const feeWidth = plainWidth(font, feeText, feeSize);
-        const gap = 0.25 * mm;
+        const gap = feeText ? 0.25 * mm : 0;
         const boxWidth = safeBox.width * mm;
         const startX = (xMm + safeBox.x) * mm + (boxWidth - amountWidth - gap - feeWidth) / 2;
         // DOM: one flex line (line-height 1, baseline aligned), centred in the amount box.
         const baselineMm = safeBox.y + (safeBox.height - fit.fontSize * mmPerPx) / 2 + chromeBaselinePx(fit.fontSize, 1, 0) * mmPerPx;
         const baseline = pageH - (yMm + baselineMm) * mm;
         pdfPage.drawText(amountText, { x: startX, y: baseline, size: amountSize, font: bold, color: rgb(0, 0, 0) });
-        pdfPage.drawText(feeText, { x: startX + amountWidth + gap, y: baseline, size: feeSize, font, color: rgb(0.333, 0.333, 0.333) });
+        if (feeText) pdfPage.drawText(feeText, { x: startX + amountWidth + gap, y: baseline, size: feeSize, font, color: rgb(0.333, 0.333, 0.333) });
       };
       // Strokes sit INSIDE their box edge (like a CSS border-box); only the label's own calibrated outline keeps its centred stroke.
       const roundedPath = (width: number, height: number, r: number) => `M ${r} 0 L ${width - r} 0 Q ${width} 0 ${width} ${r} L ${width} ${height - r} Q ${width} ${height} ${width - r} ${height} L ${r} ${height} Q 0 ${height} 0 ${height - r} L 0 ${r} Q 0 0 ${r} 0 Z`;
@@ -603,7 +603,7 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
       await drawBoxText(row.tracking, boxes.trackingText, TEXT_FIT.tracking, rgb(0, 0, 0), "center", "tracking value", { padLeft: TRACKING_PADDING_MM * scaleX, padRight: TRACKING_PADDING_MM * scaleX });
       if (trackingDisplay.showAmountBox) {
         await drawBoxText(trackingDisplay.prefix, vplBoxes.prefix, TEXT_FIT.vplPrefix, rgb(0, 0, 0), "center", `${trackingDisplay.prefix} heading`);
-        if (trackingDisplay.declaredAmount !== undefined && trackingDisplay.commission !== undefined) {
+        if (trackingDisplay.declaredAmount !== undefined) {
           drawCommissionExpression(trackingDisplay.declaredAmount, trackingDisplay.commission, vplBoxes.amount);
         }
       } else if (trackingDisplay.prefix === "UNKNOWN") {

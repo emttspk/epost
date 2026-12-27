@@ -86,7 +86,7 @@ async function fingerprintOf(file: File, sheet: number): Promise<string> {
 /** Required label columns that are still unmatched, or matched by more than one column of the file. */
 function openFields() {
   const unclear = new Set(findAmbiguousMappings(read!.headers).filter(({ key }) => !mapping[key]).map(({ key }) => key));
-  return IMPORT_FIELDS.filter(({ key, required }) => (required && !mapping[key]) || unclear.has(key));
+  return IMPORT_FIELDS.filter(({ key, required }) => (required && !mapping[key] && !(key === "phone" && (mapping.mobile2 || mapping.whatsapp))) || unclear.has(key));
 }
 /** The records with the current columns; an optional column that seems to hold something else is left out until the customer chooses it. */
 async function matched(mine: number): Promise<BatchRow[] | undefined> {

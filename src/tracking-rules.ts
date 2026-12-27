@@ -6,12 +6,20 @@ export type CommissionCalculation =
   | { ok: true; declaredAmount: number; commission: number }
   | { ok: false; error: CommissionError };
 
+/** PAR (parcel) and COD (cash on delivery) print as labels only; Money Orders know the four prefixes above. */
+export type LabelPrefix = TrackingPrefix | "PAR" | "COD";
+export function labelPrefix(tracking: string): LabelPrefix {
+  const prefix = classifyTrackingPrefix(tracking), start = normalizeTrackingReference(tracking).slice(0, 3);
+  return prefix === "UNKNOWN" && (start === "PAR" || start === "COD") ? start : prefix;
+}
+
 export type TrackingLabelDisplay = {
-  prefix: TrackingPrefix;
+  prefix: LabelPrefix;
   normalizedTracking: string;
   showAmountBox: boolean;
   expandDestination: boolean;
   declaredAmount?: number;
+  /** Known for VPL and VPP only; a COD label shows the amount alone. */
   commission?: number;
   error?: string;
 };
@@ -69,7 +77,7 @@ export function calculateCommission(value: string | number): CommissionCalculati
   };
 }
 
-function amountError(error: CommissionError, prefix: "VPL" | "VPP"): string {
+function amountError(error: CommissionError, prefix: "VPL" | "VPP" | "COD"): string {
   if (error === "AMOUNT_TOO_HIGH") return `Declared ${prefix} amount exceeds Rs. 100,000; edit the amount before printing.`;
   if (error === "AMOUNT_MISSING") return `Enter a positive declared ${prefix} amount up to Rs. 100,000 before printing.`;
   if (error === "AMOUNT_ZERO") return `Declared ${prefix} amount must be greater than zero; edit the amount before printing.`;
@@ -78,17 +86,17 @@ function amountError(error: CommissionError, prefix: "VPL" | "VPP"): string {
 
 export function trackingLabelDisplay(tracking: string, amount: string): TrackingLabelDisplay {
   const normalizedTracking = normalizeTrackingReference(tracking);
-  const prefix = classifyTrackingPrefix(tracking);
+  const prefix = labelPrefix(tracking);
   if (prefix === "UNKNOWN") {
     return {
       prefix,
       normalizedTracking,
       showAmountBox: false,
       expandDestination: false,
-      error: "Unsupported tracking prefix. Use RGL, UMS, VPL, or VPP and correct the tracking value before printing.",
+      error: "Unsupported tracking prefix. Use RGL, UMS, VPL, VPP, PAR or COD and correct the tracking value before printing.",
     };
   }
-  if (prefix === "RGL" || prefix === "UMS") {
+  if (prefix === "RGL" || prefix === "UMS" || prefix === "PAR") {
     return { prefix, normalizedTracking, showAmountBox: false, expandDestination: true };
   }
   const calculation = calculateCommission(amount);
@@ -107,6 +115,6 @@ export function trackingLabelDisplay(tracking: string, amount: string): Tracking
     showAmountBox: true,
     expandDestination: false,
     declaredAmount: calculation.declaredAmount,
-    commission: calculation.commission,
+    ...(prefix === "COD" ? {} : { commission: calculation.commission }),
   };
 }

@@ -3,11 +3,12 @@
  * confirms the hand-over here; importing a file or printing a label never does. The shipment list below is site/tracker.js.
  */
 import { $, api, el } from "../../site/api.js";
-import { IMPORT_BATCH, articleKey, daysBetween, normalizeInput, todayPK } from "../../site/ship-core.js";
+import { ARTICLE_RULE, IMPORT_BATCH, articleKey, daysBetween, normalizeInput, todayPK } from "../../site/ship-core.js";
 import { calculateCommission } from "../tracking-rules";
-import { isValuePayable, type BatchRow } from "./batch";
+import { collectsAmount, type BatchRow } from "./batch";
 import { count, openBatchBar, type OpenBatch } from "./batch-bar";
 import { RecordsTable } from "./records";
+import { badArticle } from "./rules";
 
 const box = $("#dispatchBox"), status = $("#dispatchStatus"), button = $<HTMLButtonElement>("#dispatchGo"), date = $<HTMLInputElement>("#dispatchDate"), sure = $<HTMLInputElement>("#dispatchSure"), useFile = $<HTMLInputElement>("#dispatchFromFile"), filters = $<HTMLFormElement>("#filters"), batchFilter = $<HTMLSelectElement>("#filterBatch");
 let open: OpenBatch, state = new Map<string, [string, string]>(), table: RecordsTable | undefined, again: Record<string, unknown>[] = [];
@@ -15,11 +16,12 @@ let open: OpenBatch, state = new Map<string, [string, string]>(), table: Records
 const picked = (): number[] => open.rows.flatMap((row, i) => (open.selection.has(row) && !problem(row) ? [i] : []));
 const say = (text: string, bad = false) => { status.textContent = text; status.className = `form-status ${bad ? "err" : "ok"}`; };
 const bookedOn = (row: BatchRow) => (useFile.checked && row.dispatchDate ? row.dispatchDate : date.value);
-/** The shipment that a confirmation creates: only what Tracking needs. Amounts are followed for value-payable articles only. */
-const shipment = (row: BatchRow) => { const amount = isValuePayable(row) ? calculateCommission(row.cod) : undefined; return { article: row.tracking, booked: bookedOn(row), recipient: row.name, destination: row.city, service: "", amount: amount?.ok ? String(amount.declaredAmount) : "", payment: "", status: "", notes: "" }; };
+/** The shipment that a confirmation creates: only what Tracking needs. Amounts are followed for articles paid on delivery only. */
+const shipment = (row: BatchRow) => { const amount = collectsAmount(row) ? calculateCommission(row.cod) : undefined; return { article: row.tracking, booked: bookedOn(row), recipient: row.name, destination: row.city, service: "", amount: amount?.ok ? String(amount.declaredAmount) : "", payment: "", status: "", notes: "" }; };
 const problem = (row: BatchRow) => {
   const known = state.get(articleKey(row.tracking)); if (known) return `Dispatched ${known[0]}`;
   if (!row.tracking) return "Article number is missing.";
+  if (badArticle(row)) return ARTICLE_RULE;
   const checked = normalizeInput({ ...shipment(row), booked: bookedOn(row) || todayPK() }); return checked.ok ? undefined : checked.errors.join(" ");
 };
 function render(): void {

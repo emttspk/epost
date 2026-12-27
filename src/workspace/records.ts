@@ -1,6 +1,7 @@
 /** Records table (one page at a time, so 20,000 records stay light) and the correction form. Shared by the dashboard, Labels and Money Orders. */
 import { $, el } from "../../site/api.js";
 import { reviseOrder, type OrderText } from "../order-edit";
+import { checkRecord } from "./rules";
 import { rowProblem, type Batches, type BatchInfo, type BatchRow } from "./batch";
 
 import type { Selection } from "./selection";
@@ -67,7 +68,7 @@ export class RecordsTable {
     this.found = [];
     all.forEach((row, i) => {
       if (include && !include(row)) return;
-      if (q && ![row.tracking, row.name, row.phone, row.city, row.orderId].some((v) => v.toLowerCase().includes(q))) return;
+      if (q && ![row.tracking, row.name, row.phone, row.mobile2, row.whatsapp, row.city, row.orderId].some((v) => v.toLowerCase().includes(q))) return;
       if (this.filter === "problems" && !problem(row, i) && !this.o.note?.(row, i)) return;
       if (this.filter === "selected" && !selection?.has(row)) return;
       this.found.push(i);
@@ -102,19 +103,19 @@ export class RecordsTable {
   }
 }
 
-const EDIT_FIELDS: ReadonlyArray<[keyof OrderText, string, number]> = [["tracking", "Article / tracking number", 60], ["name", "Receiver name", 160], ["phone", "Contact number", 40], ["address", "Full address", 500], ["city", "City", 80], ["province", "Province", 80], ["cod", "Amount (VPL/VPP only)", 40], ["orderId", "Order ID", 80], ["product", "Product", 300], ["landmark", "Near by", 200]];
+const EDIT_FIELDS: ReadonlyArray<[keyof OrderText, string, number, string?]> = [["tracking", "Article / tracking number", 60, "VPL12345678"], ["name", "Receiver name", 160], ["phone", "Mobile 1", 40, "03XX-XXXXXXX"], ["mobile2", "Mobile 2", 40, "03XX-XXXXXXX"], ["whatsapp", "WhatsApp number", 40, "03XX-XXXXXXX"], ["address", "Full address", 500], ["city", "City", 80], ["province", "Province", 80], ["cod", "Amount (VPL, VPP, COD)", 40], ["orderId", "Order ID", 80], ["product", "Product", 300], ["landmark", "Near by", 200]];
 /** Opens the correction form for one record; the corrected batch is stored for every module. */
 export function editRecord(store: Batches, info: BatchInfo, rows: BatchRow[], index: number, saved: () => void, problem?: string): void {
   const row = rows[index], why = problem ?? rowProblem(row), status = el("p", { className: "form-status err", role: "status", textContent: why ?? "" });
   const form = el("form", { className: "ws-dialog-form", id: "recordForm" }, el("h2", { textContent: `Record ${index + 1}` }), status,
-    el("div", { className: "ws-fields" }, ...EDIT_FIELDS.map(([key, label, max]) => el("label", { className: key === "address" ? "ws-wide" : "" }, label, key === "address" ? el("textarea", { name: key, rows: 3, maxLength: max, value: row[key], dir: "auto" }) : el("input", { name: key, value: row[key], maxLength: max, dir: "auto", autocomplete: "off", spellcheck: false })))),
+    el("div", { className: "ws-fields" }, ...EDIT_FIELDS.map(([key, label, max, placeholder = ""]) => el("label", { className: key === "address" ? "ws-wide" : "" }, label, key === "address" ? el("textarea", { name: key, rows: 3, maxLength: max, value: row[key], dir: "auto" }) : el("input", { name: key, value: row[key], maxLength: max, placeholder, dir: "auto", autocomplete: "off", spellcheck: false })))),
     row.sourceAddress && row.sourceAddress !== row.address ? el("p", { className: "ws-note", textContent: `Address in your file: ${row.sourceAddress}`, dir: "auto" }) : "",
     el("div", { className: "ws-actions" }, el("button", { className: "ws-btn primary", type: "submit", textContent: "Save correction" }), el("button", { className: "ws-btn", type: "button", textContent: "Cancel", onclick: () => dialog.close() }))) as HTMLFormElement;
   const dialog = el("dialog", { className: "ws-dialog" }, form) as HTMLDialogElement; dialog.setAttribute("aria-label", `Correct record ${index + 1}`);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
-    reviseOrder(rows, index, Object.fromEntries(EDIT_FIELDS.map(([key]) => [key, String(data.get(key) ?? "").trim()])), false);
+    reviseOrder(rows, index, Object.fromEntries(EDIT_FIELDS.map(([key]) => [key, String(data.get(key) ?? "").trim()])), false); checkRecord(rows[index]);
     try { await store.update(info, rows, index); } catch (error) { saved(); status.textContent = error instanceof Error ? error.message : "The correction could not be stored."; return; }
     saved();
     const left = rowProblem(rows[index]);

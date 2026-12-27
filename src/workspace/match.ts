@@ -9,7 +9,9 @@ const norm = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/gu, "")
 const MORE: Partial<Record<keyof ImportMapping, readonly string[]>> = {
   tracking: ["trackingno", "trackingid", "articlenumber", "articleno", "articleid", "article", "consignmentno", "barcodenumber", "barcodeno"],
   name: ["receivername", "recipientname", "receiver", "recipient", "consignee", "addressee"],
-  phone: ["cellno", "cellnumber", "mobileno", "mobilenumber", "phoneno", "phonenumber", "contactno", "receiverphone", "recipientphone"],
+  phone: ["mobile1", "cell1", "phone1", "mobilenumber1", "contactnumber1", "cellno", "cellnumber", "mobileno", "mobilenumber", "phoneno", "phonenumber", "contactno", "receiverphone", "recipientphone"],
+  mobile2: ["cellno2", "mobileno2", "mobilenumber2", "phoneno2", "phonenumber2", "contact2", "contactno2", "alternatenumber", "alternatemobile", "alternatecontact"],
+  whatsapp: ["whatsappmobile", "whatsappcontact"],
   address: ["fulladdress", "receiveraddress", "recipientaddress", "consigneeaddress", "shippingaddress"],
   city: ["deliverycity", "destination", "receivercity", "recipientcity"],
   cod: ["codamountpkr", "codamountrs", "amountreceivable", "valuepayableamount"],

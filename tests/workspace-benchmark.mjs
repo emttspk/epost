@@ -14,7 +14,7 @@ import { BATCH_CHUNK, packRecord } from "../site/batch-schema.js";
 
 const SIZES = (process.env.SIZES ?? "100,1000,4000,20000").split(",").map(Number), evidence = evidenceFor("benchmark"), MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 const HEAD = ["Order ID", "Name", "Cell #", "Address", "City", "Province", "Tracking Number", "COD", "Product", "Sender", "S.Address"], PREFIX = ["RGL", "VPL", "UMS", "VPP"];
-const row = (i) => [`00${i}`, `Synthetic Receiver ${i}`, `03${String(i).padStart(9, "0")}`, `House ${i}, Street ${i % 90}, Example Town`, "Lahore", "Punjab", `${PREFIX[i % 4]}${String(i).padStart(9, "0")}`, i % 2 ? String(500 + (i % 900)) : "", `Item ${i % 50}`, "Demo Sender", "Demo Street, Lahore"];
+const row = (i) => [`00${i}`, `Synthetic Receiver ${i}`, `03${String(i).padStart(9, "0")}`, `House ${i}, Street ${i % 90}, Example Town`, "Lahore", "Punjab", `${PREFIX[i % 4]}${String(i).padStart(8, "0")}`, i % 2 ? String(500 + (i % 900)) : "", `Item ${i % 50}`, "Demo Sender", "Demo Street, Lahore"];
 const file = (n) => Buffer.from([HEAD, ...Array.from({ length: n }, (_, i) => row(i + 1))].map((r) => r.map((v) => `"${v}"`).join(",")).join("\r\n"));
 async function site(dist, port) {
   assert.ok(existsSync(join(dist, "index.html")), `${dist} missing: run npm run build`);

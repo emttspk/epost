@@ -152,6 +152,7 @@ $("#trackForm")?.addEventListener("submit", async (event) => {
   await ready;
   if (!form.reportValidity()) return;
   const raw = Object.fromEntries(new FormData(form).entries()); if (!raw.amount) raw.payment = "none";
+  raw.article = core.articleKey(raw.article); if (!core.ARTICLE_FORMAT.test(raw.article)) return say(msg, core.ARTICLE_RULE, false);
   let res = await store().add(raw, false);
   if (!res.ok && res.code === "reforward" && confirm("This article number is already recorded with a different dispatch date. Add it as a separate re-forwarded dispatch record?")) res = await store().add(raw, true);
   if (!res.ok) return say(msg, res.code === "duplicate" ? "This article is already recorded with that dispatch date." : (res.error ?? "Could not save."), false);

@@ -5,7 +5,10 @@ export type Order = {
   orderDate: string;
   name: string;
   email: string;
+  /** Mobile 1. */
   phone: string;
+  mobile2: string;
+  whatsapp: string;
   address: string;
   sourceAddress: string;
   facebookName: string;
@@ -36,7 +39,9 @@ export const FIELDS: Array<{ key: keyof ImportMapping; label: string; aliases: s
   { key: "orderDate", label: "Order Date / Month Stamp", aliases: ["Order Date"], required: false },
   { key: "name", label: "Name", aliases: ["Name", "Customer Name", "Consignee Name"], required: true },
   { key: "email", label: "consigneeEmail", aliases: ["consigneeEmail", "Email", "Email Address"], required: false },
-  { key: "phone", label: "Cell #", aliases: ["Cell #", "Cell", "Phone", "Contact Number", "Mobile"], required: true },
+  { key: "phone", label: "Mobile 1", aliases: ["Mobile 1", "Cell #", "Cell", "Phone", "Contact Number", "Mobile"], required: true },
+  { key: "mobile2", label: "Mobile 2", aliases: ["Mobile 2", "Cell 2", "Phone 2", "Contact Number 2"], required: false },
+  { key: "whatsapp", label: "WhatsApp number", aliases: ["WhatsApp Number", "WhatsApp", "WhatsApp No", "WhatsApp #"], required: false },
   { key: "address", label: "Address", aliases: ["Address", "Delivery Address", "Full Delivery Address"], required: true },
   { key: "facebookName", label: "Facebook Name", aliases: ["Facebook Name"], required: false },
   { key: "tracking", label: "Tracking Number", aliases: ["Tracking Number", "Tracking", "Consignment Number"], required: true },
@@ -50,5 +55,5 @@ export const FIELDS: Array<{ key: keyof ImportMapping; label: string; aliases: s
 ];
 
 export const EMPTY_ORDER = (): Order => ({
-  rowNumber: 0, serial: "", orderId: "", orderDate: "", name: "", email: "", phone: "", address: "", sourceAddress: "", facebookName: "", tracking: "", cod: "", product: "", city: "", province: "", landmark: "", senderName: "", senderAddress: "", warnings: [],
+  rowNumber: 0, serial: "", orderId: "", orderDate: "", name: "", email: "", phone: "", mobile2: "", whatsapp: "", address: "", sourceAddress: "", facebookName: "", tracking: "", cod: "", product: "", city: "", province: "", landmark: "", senderName: "", senderAddress: "", warnings: [],
 });

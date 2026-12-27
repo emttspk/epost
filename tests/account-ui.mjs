@@ -82,14 +82,14 @@ async function journey(name, viewport, email) {
   await page.goto("/tracking/"); await page.waitForURL("**/workspace/tracking/"); // a signed-in customer goes straight to the module
   const old = new Date(Date.now() + 5 * 36e5 - 25 * 864e5).toISOString().slice(0, 10); // Pakistan date, as the app counts (site/ship-core.js todayPK)
   await page.locator("details:has(#trackForm) > summary").click();
-  await page.locator('input[name="article"]').fill("TEST-ART-1"); await page.locator('input[name="booked"]').fill(old); await page.locator('input[name="amount"]').fill("3200");
+  await page.locator('input[name="article"]').fill("RGL00000901"); await page.locator('input[name="booked"]').fill(old); await page.locator('input[name="amount"]').fill("3200");
   await page.locator("#trackForm button[type=submit]").click();
-  await page.locator("#trackRows tr", { hasText: "TEST-ART-1" }).waitFor();
+  await page.locator("#trackRows tr", { hasText: "RGL00000901" }).waitFor();
   await page.waitForTimeout(1500);
   await page.goto("/workspace/");
   await page.locator("#mShip strong", { hasText: "1" }).waitFor();
   assert.equal(await page.locator("#mPend strong").innerText(), "Rs. 3,200"); assert.equal(await page.locator("#mFollow strong").innerText(), "1");
-  assert.match(await page.locator("#dashRows").innerText(), /TEST-ART-1[\s\S]*25 days[\s\S]*Pending/);
+  assert.match(await page.locator("#dashRows").innerText(), /RGL00000901[\s\S]*25 days[\s\S]*Pending/);
   assert.equal(await page.locator("#pAging .ws-warn").isVisible(), true); assert.equal(await page.locator("#rOut").innerText(), "Rs. 3,200");
   await audit(page, `${name} dashboard data`);
   await page.screenshot({ path: `${evidence}/${name}-dashboard-data.png`, fullPage: true });
@@ -153,7 +153,7 @@ try {
   await ap.goto("/login/"); await ap.locator('[name="email"]').fill("admin@example.com"); await ap.locator('[name="password"]').fill(PW); await ap.locator("button[type=submit]").click(); await ap.waitForURL("**/workspace/");
   await ap.goto("/admin/"); await ap.locator("#userRows tr").first().waitFor();
   assert.ok((await ap.locator("#userRows tr").count()) >= 5);
-  assert.doesNotMatch(await ap.locator("body").innerText(), /TEST-ART-1|Sync Test/);
+  assert.doesNotMatch(await ap.locator("body").innerText(), /RGL00000901|Sync Test/);
   await audit(ap, "admin"); await ap.screenshot({ path: `${evidence}/admin.png`, fullPage: true });
   await ap.locator("#q").fill("tab@"); await ap.locator("#search button").click(); await ap.waitForTimeout(600);
   assert.equal(await ap.locator("#userRows tr").count(), 1);
