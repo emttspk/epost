@@ -161,3 +161,4 @@ body.ws{margin:0;background:var(--ws-ivory);color:var(--ws-ink);font-family:Aria
 
 button.ws-pill{border:0;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;text-decoration:underline}
 @media (max-width:1360px){.ws-batch-body{grid-template-columns:minmax(0,1fr)}.ws-first-label{justify-self:start;max-width:100%;overflow-x:auto;box-sizing:border-box}}
+.ws-pager{flex-wrap:wrap}

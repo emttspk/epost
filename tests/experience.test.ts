@@ -78,6 +78,10 @@ describe("pages", () => {
     expect(HTML["/workspace/labels/"]).not.toMatch(/<option value="CUSTOM"/); expect(HTML["/workspace/labels/"]).toMatch(/data-calibration="CUSTOM" hidden/);
     expect(HTML["/labels/"]).not.toMatch(/190\.5|CUSTOM|custom stock/);
   });
+  it("the public Labels page stays short; the printer check is in Help (owner, 2026-12-27)", () => {
+    const main = HTML["/labels/"].slice(HTML["/labels/"].indexOf('<div class="page">'), HTML["/labels/"].indexOf("</main>")).replace(/<[^>]+>/gu, " ").trim();
+    expect(main.split(/\s+/u).length).toBeLessThan(90); expect(HTML["/labels/"]).not.toMatch(/data-calibration|class="notice/); expect(HTML["/help/"]).toMatch(/id="printer-check"[\s\S]*data-calibration="A4"[\s\S]*Actual size \/ 100%/);
+  });
   it("registration has a submitted screen and confirmation has no second confirm button", () => {
     expect(HTML["/register/"]).toContain("Application submitted successfully. Check your email to verify your ePost account."); expect(HTML["/register/"]).toMatch(/id="regResend"[\s\S]*id="regChange"/);
     expect(HTML["/verify/"]).not.toMatch(/Confirm my email address<\/button>/); expect(HTML["/verify/"]).toMatch(/id="verifyAgain"[^>]* hidden/);
