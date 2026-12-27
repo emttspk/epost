@@ -6,10 +6,10 @@ import { createLabelOutput, type LabelItem } from "../label-output";
 import { DEFAULT_CAPTIONS } from "../sender";
 import { rowProblem, type BatchRow } from "./batch";
 import { count, openBatchBar, type OpenBatch } from "./batch-bar";
-import { allowedLayouts, asPrinted, batchPrefs, checkLabels, loadPrefs, missingSender, paperOf, reasonList, savePrefs } from "./label-check";
+import { allowedLayouts, asPrinted, batchPrefs, checkLabels, guardProduct, loadPrefs, missingSender, paperOf, reasonList, savePrefs } from "./label-check";
 import { doubtfulColumns } from "./match";
 import { RecordsTable, editRecord } from "./records";
-import { SenderPicker, remember, remembered, useSender } from "./sender";
+import { SenderPicker, remember, remembered } from "./sender";
 import { drawSheet, sheetScale } from "./sheet-preview";
 
 const PART = 5000; // labels per print job or PDF file
@@ -20,7 +20,7 @@ const captionInputs = [...document.querySelectorAll<HTMLInputElement>("[data-cap
 const allowed = allowedLayouts(user), prefs = loadPrefs(allowed);
 if (allowed.includes("CUSTOM")) { size.append(el("option", { value: "CUSTOM", textContent: "190.5 × 254 mm · 63 × 42 mm · 18 per sheet" })); $('[data-calibration="CUSTOM"]').hidden = false; }
 size.parentElement!.hidden = size.options.length < 2; // nothing to choose
-size.value = prefs.layout; safe.checked = prefs.safe; accent.checked = prefs.accent; product.checked = prefs.product; useSender(prefs.sender);
+size.value = prefs.layout; safe.checked = prefs.safe; accent.checked = prefs.accent; product.checked = prefs.product;
 let open: OpenBatch | undefined, rows: BatchRow[] = [], picker: SenderPicker, table: RecordsTable, zoom = 1, page = 0, busy = false;
 let reasons: Array<string | undefined> | undefined, checkRun = 0; // undefined while the layout check runs
 const captions = { ...DEFAULT_CAPTIONS, ...remembered().captions };
@@ -68,12 +68,12 @@ function without(blocked: number[]): Node[] {
     el("button", { type: "button", className: "small-btn", id: "noProduct", textContent: wrong ? "Print without the product line" : `Print ${long === 1 ? "it" : "them"} without the product line`, onclick: () => setProduct(wrong ? "off" : "fit") })];
 }
 /** The product choice belongs to this batch; the records keep their product. */
-function setProduct(choice: "fit" | "off" | undefined): void { open!.info.product = choice; void open!.store.keep(open!.info).catch(() => {}); refresh(); }
+function setProduct(choice: "fit" | "off" | "on" | undefined): void { open!.info.product = choice; void open!.store.keep(open!.info).catch(() => {}); refresh(); }
 /** Says so whenever a product line is left off, with the way back. */
 function productLine(): void {
   const off = !batchPrefs(prefs, open!.info).product, bare = off ? 0 : ready.filter((i) => !rows[i].product && open!.rows[i].product).length;
   product.checked = !off; productNote.hidden = !off && !bare; if (productNote.hidden) return;
-  productNote.replaceChildren(off ? "The product line is left off." : `${count(bare)} label${bare === 1 ? "" : "s"} without the product line.`, el("button", { type: "button", className: "small-btn", id: "withProduct", textContent: "Turn on", onclick: () => { prefs.product = true; savePrefs(prefs); setProduct(undefined); } }));
+  productNote.replaceChildren(off ? (doubtfulColumns(open!.rows).includes("product") ? "The product line is left off: the Product column seems to hold addresses or phone numbers. To choose another column, upload the file again on the Dashboard." : "The product line is left off.") : `${count(bare)} label${bare === 1 ? "" : "s"} without the product line.`, el("button", { type: "button", className: "small-btn", id: "withProduct", textContent: "Turn on", onclick: () => { prefs.product = true; savePrefs(prefs); setProduct("on"); } }));
 }
 const inPart = () => { const n = Number(part.value) || 0; return ready.slice(n * PART, (n + 1) * PART); };
 function drawPage(): void {
@@ -88,8 +88,8 @@ function drawPage(): void {
 /** New sender, size, captions or corrected data: apply, check again and redraw. The customer's selection is never changed here. */
 function refresh(): void { rows = asPrinted(picker.apply(open!.rows), batchPrefs(prefs, open!.info)); page = 0; void check(); table.render(); }
 function use(next: OpenBatch): void {
-  open = next; work.hidden = false; start.value = "1"; scope.value = "selected"; $("#printedAsk").hidden = true;
-  picker = new SenderPicker($("#senderBox"), open.info, open.rows, (choice) => { if (choice !== prefs.sender) { prefs.sender = choice; savePrefs(prefs); } refresh(); });
+  open = next; if (guardProduct(open.info, open.rows)) void open.store.keep(open.info).catch(() => {}); work.hidden = false; start.value = "1"; scope.value = "selected"; $("#printedAsk").hidden = true;
+  picker = new SenderPicker($("#senderBox"), refresh);
   rows = asPrinted(picker.apply(open.rows), batchPrefs(prefs, open.info));
   table = new RecordsTable($("#labelRecords"), { rows: () => rows, problem, selection: open.selection, onSelect: () => { scope.value = "selected"; page = 0; summary(); }, label: "Records in this batch",
     onEdit: (index) => editRecord(open!.store, open!.info, open!.rows, index, refresh, problem(rows[index], index)) });
@@ -121,7 +121,7 @@ start.replaceChildren(...Array.from({ length: LABELS_PER_PAGE }, (_, i) => el("o
 const paperNote = () => { const note = $("#paperNote"), preset = getPaperPreset(prefs.layout); safe.parentElement!.hidden = !preset.safeFrame; note.textContent = preset.marginWarning ?? ""; note.hidden = !preset.marginWarning; };
 size.addEventListener("change", () => { prefs.layout = size.value as PaperPresetId; savePrefs(prefs); paperNote(); refresh(); }); paperNote();
 safe.addEventListener("change", () => { prefs.safe = safe.checked; savePrefs(prefs); refresh(); }); accent.addEventListener("change", () => { prefs.accent = accent.checked; savePrefs(prefs); drawPage(); });
-product.addEventListener("change", () => { prefs.product = product.checked; savePrefs(prefs); setProduct(undefined); });
+product.addEventListener("change", () => { prefs.product = product.checked; savePrefs(prefs); setProduct(product.checked ? "on" : undefined); });
 start.addEventListener("change", () => { page = 0; summary(); }); scope.addEventListener("change", () => { page = 0; summary(); }); part.addEventListener("change", () => { page = 0; summary(); });
 $("#sheetPrev").addEventListener("click", () => { page -= 1; drawPage(); }); $("#sheetNext").addEventListener("click", () => { page += 1; drawPage(); });
 for (const box of captionInputs) { const key = box.dataset.caption as keyof typeof captions; box.value = captions[key]; box.addEventListener("change", () => { captions[key] = box.value; remember({ captions }); refresh(); }); }

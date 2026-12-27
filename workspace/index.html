@@ -29,9 +29,9 @@
 <p class="ws-note"><b id="hello">Welcome</b> · <span id="acctType"></span></p>
 <section class="ws-panel ws-import" aria-labelledby="importTitle">
 <h2 id="importTitle">Import shipments</h2>
-<div class="ws-drop" id="importDrop"><label class="ws-btn gold ws-upload" for="batchFile">Upload Excel or CSV</label><input class="ws-sr" type="file" id="batchFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled>
+<div class="ws-drop" id="importDrop"><div class="ws-drop-actions"><label class="ws-btn gold ws-upload" for="batchFile">Upload Excel or CSV</label><input class="ws-sr" type="file" id="batchFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled><a class="ws-btn" href="/samples/epost-sample.xlsx" download>Download sample file</a></div>
 <span class="ws-note">or drop the file here · up to 20,000 records · read in your browser, the file itself is never uploaded</span></div>
-<div class="ws-import-more"><span>Sample file: <a href="/samples/epost-sample.xlsx" download>Excel</a> · <a href="/samples/epost-sample.csv" download>CSV</a></span><label hidden>Existing batch <select id="batchPick"></select></label></div>
+<div class="ws-import-more"><label hidden>Existing batch <select id="batchPick"></select></label></div>
 <p class="form-status" id="importStatus" role="status"></p>
 <div id="matchPanel" hidden></div>
 <div id="batchPanel" hidden>

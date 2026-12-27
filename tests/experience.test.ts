@@ -1,9 +1,9 @@
 // EPOST-006D customer experience (unit): record selection, honest label reasons, doubtful column matches, layout permission, degraded pages.
 import { describe, expect, it } from "vitest";
-import { doubtfulColumns, matchColumns } from "../src/workspace/match";
-import { allowedLayouts, asPrinted, loadPrefs, paperOf, printReason, type LabelPrefs } from "../src/workspace/label-check";
+import { IMPORT_FIELDS, doubtfulColumns, matchColumns } from "../src/workspace/match";
+import { allowedLayouts, asPrinted, guardProduct, loadPrefs, paperOf, printReason, type LabelPrefs } from "../src/workspace/label-check";
 import { Selection, recordId } from "../src/workspace/selection";
-import { buildRows, type BatchRow } from "../src/workspace/batch";
+import { buildRows, rowProblem, type BatchInfo, type BatchRow } from "../src/workspace/batch";
 import { reviseOrder } from "../src/order-edit";
 import { ValidationError, validateBlob } from "../worker/validate";
 import worker, { type Env } from "../worker/index";
@@ -34,12 +34,28 @@ describe("record selection", () => {
   });
 });
 
+describe("the sender never comes from a file", () => {
+  it("ignores sender columns, also when an older mapping names them", () => {
+    const head = [...HEAD, "Sender", "S.Address"], found = matchColumns(head).mapping; expect([found.senderName, found.senderAddress]).toEqual(["", ""]);
+    const [row] = buildRows(head, [[...cell(1), "File Sender", "File Road"]], { ...found, senderName: "Sender", senderAddress: "S.Address" }, true, false, -1, () => "");
+    expect([row.senderName, row.senderAddress, row.name]).toEqual(["", "", "Receiver 1"]); expect(rowProblem(row)).toBeUndefined();
+    expect(IMPORT_FIELDS.map(({ key }) => key).filter((key) => key.startsWith("sender"))).toEqual([]);
+  });
+});
+
 describe("column matches are not trusted blindly", () => {
   it("reports a product column that holds the address and phone number", () => {
     const wrong = build(Array.from({ length: 20 }, (_, i) => { const c = cell(i + 1); c[7] = `${c[2]}, : ${c[1]}`; return c; }));
     expect(doubtfulColumns(wrong)).toEqual(["product"]);
     const phones = build(Array.from({ length: 10 }, (_, i) => { const c = cell(i + 1); c[7] = `+92 300-${String(i).padStart(7, "0")}`; return c; }));
     expect(doubtfulColumns(phones)).toEqual(["product"]);
+  });
+  it("never prints such a column in a batch imported earlier, unless the customer asked for it", () => {
+    const wrong = build(Array.from({ length: 5 }, (_, i) => { const c = cell(i + 1); c[7] = `${c[2]}, : ${c[1]}`; return c; }));
+    const info = (product?: BatchInfo["product"]) => ({ product }) as BatchInfo, old = info(), kept = info("on"), good = info();
+    expect(guardProduct(old, wrong)).toBe(true); expect(old.product).toBe("off");
+    expect(guardProduct(kept, wrong)).toBe(false); expect(kept.product).toBe("on");
+    expect(guardProduct(good, rows)).toBe(false); expect(good.product).toBeUndefined();
   });
   it("leaves ordinary products alone, also in Urdu and with numbers", () => {
     expect(doubtfulColumns(rows)).toEqual([]);
@@ -48,7 +64,7 @@ describe("column matches are not trusted blindly", () => {
 });
 
 describe("label checks and preferences", () => {
-  const A4: LabelPrefs = { layout: "A4", safe: true, accent: false, product: true, sender: "" };
+  const A4: LabelPrefs = { layout: "A4", safe: true, accent: false, product: true };
   it("explains the engine's reason in plain words", () => {
     expect(printReason(rows[0], undefined)).toBeUndefined();
     expect(printReason(rows[0], "Text does not fit: product, landmark. Correct or exclude this label.")).toBe("Product and near by too long for this label");

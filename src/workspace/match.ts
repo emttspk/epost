@@ -1,6 +1,9 @@
 /** Automatic column matching for the shared import: the label engine's own names first, then other common, unambiguous names. A name that could mean two things is left for the customer. */
 import { detectMapping } from "../engine";
-import type { ImportMapping, Order } from "../types";
+import { FIELDS, type ImportMapping, type Order } from "../types";
+
+/** The columns an import may use. The sender is never read from a file: it comes from a saved sender profile. */
+export const IMPORT_FIELDS = FIELDS.filter(({ key }) => key !== "senderName" && key !== "senderAddress");
 
 const norm = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/gu, "");
 const MORE: Partial<Record<keyof ImportMapping, readonly string[]>> = {
@@ -25,7 +28,7 @@ export function doubtfulColumns(rows: readonly Order[]): Array<"product" | "land
 }
 
 export function matchColumns(headers: string[], duplicates: readonly string[] = []): { mapping: ImportMapping; dispatchColumn: string } {
-  const mapping = detectMapping(headers, duplicates), usable = headers.filter((h) => h && !duplicates.includes(h)), taken = new Set(Object.values(mapping).filter(Boolean));
+  const mapping = { ...detectMapping(headers, duplicates), senderName: "", senderAddress: "" }, usable = headers.filter((h) => h && !duplicates.includes(h)), taken = new Set(Object.values(mapping).filter(Boolean));
   for (const key of Object.keys(MORE) as Array<keyof ImportMapping>) {
     // Several columns with the engine's own names: the customer decides (importer.ts shows that field).
     if (mapping[key]) continue;

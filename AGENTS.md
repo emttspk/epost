@@ -53,7 +53,7 @@ Owner authorization for EPOST-003 (2026-12-25): manage the ePost.pk repository, 
 
 ## Printing engine requirements
 
-- Every variable value printed on a label comes from the customer's uploaded file or the customer's sender profile. No hardcoded sender, recipient, address, contact, amount, reference, article number or business identity, and no silent fallback.
+- Every variable value printed on a label comes from the customer's uploaded file (receiver and parcel) or the customer's saved sender profile (sender). No hardcoded sender, recipient, address, contact, amount, reference, article number or business identity, and no silent fallback.
 - Never generate official tracking or article numbers. Internal IDs do not appear on labels.
 - A missing required value blocks printing with a clear message; a missing optional value is left blank.
 - Preserve the approved sizes, offsets, 18-up imposition, calibration and money-order front/back alignment (`test-evidence/approved-label-layout.png` and the audits in `tests/`). Change geometry only with owner approval.
@@ -99,7 +99,7 @@ The approved master design (`design/master/`, 46 verified assets; reference imag
 
 ## Label mappings
 
-Receiver fields come from the uploaded file via the mapping UI; sender fields come from UPLOAD_COLUMN or PROFILE_FIELD (`src/sender.ts`); there are no defaults and no fallbacks. A required value that is missing blocks printing.
+Receiver fields come from the uploaded file via the mapping UI; sender fields come only from the saved sender profile (owner, 2026-12-27: never from the file; the workspace chooses a profile, only Settings changes one; `src/workspace/sender.ts`); there are no defaults and no fallbacks. A required value that is missing blocks printing.
 
 ## Regression standard
 
@@ -178,7 +178,7 @@ Owner instruction 2026-12-27. Change only with the owner; `tests/experience.test
 - **One-click confirmation:** e-mail button → automatic confirmation → Sign in. No second confirm button. Loading the page changes nothing (mail scanners); only the page's script confirms, and only while the page is visible. Confirmation is atomic and repeatable: a link that already succeeded answers success. It never signs anybody in and never grants administrator access.
 - **Label sizes:** customers get A4 only. The 190.5 × 254 mm sheet needs the administrator's permission per customer (`users.layouts`, enforced by the server for the permission and the stored preference). Its geometry stays in the engine unchanged.
 - **Selection:** one selection per batch (`src/workspace/selection.ts`), by record number, shared by all modules, changed only by the customer. No check, filter, layout or module may remove records from it. Labels print exactly the selected records that pass the check; every other selected record is counted with its reason.
-- **Labels screen stays short (owner, 2026-12-27):** sender, count, warnings, Print and PDF; everything else under More options; no control without a choice. Leaving off a product that does not fit is the customer's click, per batch, always stated and reversible.
+- **Labels screen stays short (owner, 2026-12-27):** sender, count, warnings, Print and PDF; everything else under More options; no control without a choice. Leaving off a product that does not fit is the customer's click, per batch, always stated and reversible. A Product column that holds addresses or phone numbers is left off by itself (`guardProduct`), also in batches imported earlier; choosing the same file again offers its columns.
 - **Column matches:** an optional column whose content looks like addresses or phone numbers is not used until the customer chooses it.
 - **Administrator transfer:** the first address in `ADMIN_EMAILS` is the owner. Their first use of the console removes every other administrator at once.
 - **Shared daily limit:** run `scripts/epost-quota.ps1` before any staging or production test. Intensive tests run locally only. Never loop a staging suite. The Worker stops large imports at `DAILY_BULK_ROWS` so that sign-in keeps working. Workers Paid needs the owner's approval.

@@ -1,9 +1,9 @@
-/** Sender choice shared by Labels and Money Orders: the file's own sender columns or one of the customer's sender profiles. No built-in sender. */
+/** Sender choice shared by Labels and Money Orders: one of the customer's saved sender profiles. Never the file, no built-in sender. */
 import { $, el } from "../../site/api.js";
 import { DEFAULT_CAPTIONS, LAST_MAPPING_STORAGE_KEY, PROFILE_FIELDS, defaultBinding, emptyProfile, localProfileStore, profileContainsCnic, resolveSender, type LabelCaptions, type ProfileState, type SenderBinding, type SenderProfile } from "../sender";
 import { detectMapping } from "../engine";
 import type { ImportMapping } from "../types";
-import type { BatchInfo, BatchRow } from "./batch";
+import type { BatchRow } from "./batch";
 
 export type Remembered = { mapping?: Partial<ImportMapping>; binding?: Partial<SenderBinding>; captions?: Partial<LabelCaptions> };
 /** The customer's approved column matches, sender details and captions (kept in the account when signed in). */
@@ -12,41 +12,31 @@ export function remember(patch: Remembered): void {
   const old = remembered();
   localStorage.setItem(LAST_MAPPING_STORAGE_KEY, JSON.stringify({ mapping: patch.mapping ?? old.mapping ?? detectMapping([]), binding: { ...defaultBinding(detectMapping([])), ...old.binding, ...patch.binding }, captions: { ...DEFAULT_CAPTIONS, ...old.captions, ...patch.captions } }));
 }
-const FILE = "file", NEW = "new", store = () => localProfileStore(window.localStorage), CHOICE_KEY = "epost-sender-choice";
+const store = () => localProfileStore(window.localStorage), MANAGE = "/workspace/settings/#senders";
 
-/** Applies the sender choice remembered in the account; a choice already made in this browser wins. */
-export const useSender = (choice: string): void => { if (choice && localStorage.getItem(CHOICE_KEY) === null) localStorage.setItem(CHOICE_KEY, choice); };
-
+/** The sender is always one of the customer's saved profiles. Labels and Money Orders only choose one; with `manage` (Settings) profiles are added and changed. */
 export class SenderPicker {
   private state: ProfileState = store().load();
-  private choice: string;
-  constructor(private root: HTMLElement, private info: BatchInfo, rows: readonly BatchRow[], private changed: (choice: string) => void) {
-    const inFile = rows.some((row) => row.senderName && row.senderAddress), last = localStorage.getItem(CHOICE_KEY);
-    this.info.senderInFile = inFile;
-    this.choice = inFile && (last === FILE || !this.state.profiles.length || last === null) ? FILE : this.state.activeId;
-    this.render();
-  }
-  get profile(): SenderProfile | undefined { return this.state.profiles.find(({ id }) => id === this.choice); }
+  constructor(private root: HTMLElement, private changed: () => void, private manage = false) { this.render(); }
+  get profile(): SenderProfile | undefined { return this.state.profiles.find(({ id }) => id === this.state.activeId) ?? this.state.profiles[0]; }
   /** Copies of the records with the chosen sender. The shared batch itself is never changed by a sender choice. */
   apply(rows: readonly BatchRow[]): BatchRow[] {
-    const saved = remembered().binding, kind = this.choice === FILE ? "UPLOAD_COLUMN" as const : "PROFILE_FIELD" as const;
-    const binding: SenderBinding = { ...defaultBinding(detectMapping([])), ...saved, nameSource: kind, addressSource: kind };
-    const mapping = { ...detectMapping([]), senderName: "Sender Name", senderAddress: "Sender Address" }, profile = this.profile;
-    return rows.map((row) => { const sender = resolveSender(row, mapping, binding, profile); return { ...row, senderName: sender.name, senderAddress: sender.address, warnings: [...row.warnings] }; });
+    const mapping = detectMapping([]), binding: SenderBinding = { ...defaultBinding(mapping), ...remembered().binding, nameSource: "PROFILE_FIELD", addressSource: "PROFILE_FIELD" };
+    const sender = resolveSender({ senderName: "", senderAddress: "" }, mapping, binding, this.profile);
+    return rows.map((row) => ({ ...row, senderName: sender.name, senderAddress: sender.address, warnings: [...row.warnings] }));
   }
   private render() {
-    const select = el("select", { id: "senderPick" }) as HTMLSelectElement;
-    if (this.info.senderInFile) select.append(el("option", { value: FILE, textContent: "Sender columns in this file" }));
-    for (const p of this.state.profiles) select.append(el("option", { value: p.id, textContent: p.title || p.senderName || "Sender profile" }));
-    if (!select.options.length) select.append(el("option", { value: "", textContent: "No sender profile yet" }));
-    if (this.state.profiles.length || this.info.senderInFile) select.append(el("option", { value: NEW, textContent: "Add a sender…" }));
-    select.value = this.choice;
-    select.addEventListener("change", () => { if (select.value === NEW) { select.value = this.choice; return this.edit(emptyProfile(crypto.randomUUID(), "")); } this.choice = select.value; localStorage.setItem(CHOICE_KEY, select.value); if (select.value !== FILE) { this.state.activeId = select.value; store().save(this.state); } this.changed(this.choice); });
-    const edit = el("button", { type: "button", className: "small-btn", id: "senderEdit", textContent: this.profile ? "Edit" : "Add sender" });
-    edit.addEventListener("click", () => this.edit(this.profile ?? emptyProfile(crypto.randomUUID())));
-    const show = () => { edit.textContent = this.profile ? "Edit" : "Add sender"; edit.hidden = this.choice === FILE; }; show();
-    this.root.replaceChildren(el("label", {}, "Sender", select), edit);
-    select.addEventListener("change", show);
+    const { profiles } = this.state, title = (p: SenderProfile) => p.title || p.senderName || "Sender profile", parts: Node[] = [];
+    if (profiles.length > 1) {
+      const select = el("select", { id: "senderPick" }, ...profiles.map((p) => el("option", { value: p.id, textContent: title(p) }))) as HTMLSelectElement; select.value = this.profile!.id;
+      select.addEventListener("change", () => { this.state.activeId = select.value; store().save(this.state); this.changed(); });
+      parts.push(el("label", {}, "Sender", select));
+    } else parts.push(el("p", { id: "senderName", dir: "auto" }, "Sender: ", el("b", { textContent: profiles.length ? title(profiles[0]) : "No sender profile yet" })));
+    const button = (id: string, textContent: string, onclick: () => void) => el("button", { type: "button", className: "small-btn", id, textContent, onclick });
+    if (!profiles.length) parts.push(button("senderEdit", "Add sender", () => this.edit(emptyProfile(crypto.randomUUID()))));
+    else if (this.manage) parts.push(button("senderEdit", "Edit", () => this.edit(this.profile!)), button("senderNew", "Add another", () => this.edit(emptyProfile(crypto.randomUUID(), ""))));
+    else parts.push(el("a", { className: "small-btn", id: "senderManage", href: MANAGE, textContent: "Manage" }));
+    this.root.replaceChildren(...parts);
   }
   private edit(profile: SenderProfile) {
     const field = (name: string, label: string, value: string, max = 160) => el("label", {}, label, el("input", { name, value, maxLength: max, dir: "auto", autocomplete: "off" }));
@@ -66,8 +56,7 @@ export class SenderPicker {
       const others = this.state.profiles.filter(({ id }) => id !== next.id);
       if (others.length >= 20) { status.className = "form-status err"; status.textContent = "At most 20 sender profiles."; return; }
       this.state = { activeId: next.id, profiles: [...others, next] }; store().save(this.state);
-      this.choice = next.id; localStorage.setItem(CHOICE_KEY, next.id);
-      dialog.close(); this.render(); this.changed(this.choice);
+      dialog.close(); this.render(); this.changed();
     });
     dialog.addEventListener("close", () => dialog.remove());
     document.body.append(dialog); dialog.showModal(); ($('[name="title"]', form) as HTMLInputElement).focus();

@@ -3,6 +3,7 @@
 //          the print window must hold the same label markup, for both label sizes, a shifted start position and Urdu text.
 //  Money Orders (development build, gate open): the PDF of the module must match the owner-approved reference PDFs in tests/fixtures/mo-reference.
 // REFERENCE_PROJECT=<folder> serves the harness from another checkout (used once to compare with the release before EPOST-006C).
+import { seedSenderProfile } from "./lib/sender.mjs";
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
@@ -48,7 +49,7 @@ const popupLabels = async (page, button) => { const [popup] = await Promise.all(
 let browser, n = 0; const ok = (id) => console.log(`PASS ${id}`) || n++;
 async function open(port, path) { const ctx = await browser.newContext({ viewport: { width: 1440, height: 1200 }, acceptDownloads: true }); await ctx.addInitScript(() => { window.print = () => {}; }); // A signed-in customer without a server. Request interception is avoided on purpose: it suppresses the load event of the print window.
   if (path !== "/app/") await ctx.addInitScript(() => { const real = window.fetch; window.fetch = (url, init) => (String(url).startsWith("/api/") ? Promise.resolve(new Response(JSON.stringify(String(url) === "/api/me" ? { user: { id: "parity-user", email: "parity@example.com", name: "Parity", layouts: ["A4", "CUSTOM"] } } : {}), { status: String(url) === "/api/me" ? 200 : 404 })) : real(url, init)); });
-  const page = await ctx.newPage(); page.errors = []; page.on("pageerror", (e) => page.errors.push(e.message)); await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: "networkidle" }); return page; }
+  if (path !== "/app/") await seedSenderProfile(ctx); const page = await ctx.newPage(); page.errors = []; page.on("pageerror", (e) => page.errors.push(e.message)); await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: "networkidle" }); return page; }
 
 async function labelParity() {
   const old = await open(REF, "/app/"), out = {};
@@ -68,7 +69,10 @@ async function labelParity() {
 }
 async function moneyParity() {
   const page = await open(PORT, "/workspace/"); await page.locator("#batchFile").setInputFiles(file(orders)); await page.locator("#importStatus", { hasText: "6 records imported" }).waitFor().catch(async (e) => { throw new Error(`import: ${await page.locator("#importStatus").innerText()} ${page.errors.join("; ")}`, { cause: e }); });
-  const make = async (cnic) => { await page.goto(`http://127.0.0.1:${PORT}/workspace/money-orders/`); await page.locator("#moOutput #moPdf:not([disabled])").waitFor({ timeout: 30000 }); assert.equal(await page.locator("#moEligible").innerText(), "6"); if (cnic) { await page.locator("#moCnic").fill(cnic); await page.locator("#moCnic").blur(); } return save(page, "#moPdf"); };
+  const make = async (cnic) => { await page.goto(`http://127.0.0.1:${PORT}/workspace/money-orders/`); await page.locator("#moOutput #moPdf:not([disabled])").waitFor({ timeout: 30000 });
+    // The stored reference has another sender on every record; the product prints one saved profile, so only this test sets them per record.
+    await page.evaluate(async () => { const { SenderPicker } = await import("/src/workspace/sender.ts"), real = SenderPicker.prototype.apply; SenderPicker.prototype.apply = function (rows) { return real.call(this, rows).map((row, i) => ({ ...row, senderName: `Seed ${i + 1}`, senderAddress: `Synthetic Sender Road ${i + 1}` })); }; });
+    await page.locator('[data-select="clearSelection"]').click(); await page.locator('[data-select="selectAll"]').click(); await page.locator("#moOutput #moPdf:not([disabled])").waitFor({ timeout: 30000 }); assert.equal(await page.locator("#moEligible").innerText(), "6"); if (cnic) { await page.locator("#moCnic").fill(cnic); await page.locator("#moCnic").blur(); } return save(page, "#moPdf"); };
   const full = await make(), d = await difference(readFileSync(join(project, "tests/fixtures/mo-reference/full-layout.pdf")), full, 1.5); writeFileSync(join(evidence, "money-orders.pdf"), full);
   assert.ok(d.worst < 0.0005, `Money Orders: ${d.worst}`); ok(`M-full Money Orders with the built-in approved layout: ${d.pages} pages match the approved reference (worst differing share ${d.worst})`);
   assert.equal(await page.locator("#moSheet-front").count(), 1); assert.match(await page.locator("#moSheetInfo").innerText(), /Sheet 1 of 3/u); await page.screenshot({ path: join(evidence, "money-orders-module.png"), fullPage: true });

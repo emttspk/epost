@@ -133,7 +133,7 @@ const home = `
 <section class="container" aria-labelledby="print-title" style="margin-block:10px 40px">
   <div class="card-grid">
     <article class="card"><h3 id="print-title">Works with the printers you already have</h3><p>Prepare A4 sheets for a normal laser printer, with Code 128 barcodes on every label. Your files are processed in your browser, not uploaded.</p></article>
-    <article class="card"><h3>Your details, your labels</h3><p>Sender and recipient details come only from your own spreadsheet or your saved sender profile. Nothing is filled in for you.</p></article>
+    <article class="card"><h3>Your details, your labels</h3><p>Recipient details come only from your own spreadsheet, sender details only from your saved sender profile. Nothing is filled in for you.</p></article>
     <article class="card"><h3>Honest about what is live</h3><p>Early-access tools are marked. Anything that needs a postal-system connection is shown as coming soon, never simulated.</p></article>
   </div>
 </section>
@@ -237,7 +237,7 @@ add("/help/", { extraScripts: ["/site/calibration.js"], title: "Help and contact
 <h2>Common questions</h2>
 <h3>Is ePost.pk part of Pakistan Post?</h3><p>No. ePost.pk is independent software. It is not affiliated with, endorsed by or connected to Pakistan Post. Booking, delivery, complaints and money orders remain with the postal operator.</p>
 <h3>Does it track my parcels automatically?</h3><p>Not yet. Today you keep your own shipment records and open the official tracking page. Anything automatic will be announced when it exists and is allowed.</p>
-<h3>Where do the sender details on my labels come from?</h3><p>Only from your spreadsheet columns or your saved sender profile, shown to you before you print. Nothing is filled in on your behalf.</p>
+<h3>Where do the sender details on my labels come from?</h3><p>Only from your saved sender profile, shown to you before you print. Sender columns in a spreadsheet are ignored. Add or change senders in your workspace under Settings.</p>
 <h3>Are my files uploaded?</h3><p>The file itself is never uploaded: it is read in your browser and one import then serves Labels, Money Orders, Tracking and Complaints. The imported records stay in that browser until you sign out, unless you tick "Save this batch in my account". Articles you confirm as dispatched are stored in your account as shipments. See the <a href="/privacy/" style="text-decoration:underline">privacy policy</a>.</p>
 <h3>Does importing a file or printing a label record a dispatch?</h3><p>No. An article becomes a shipment only when you confirm in Tracking that you handed it over. Complaints can be prepared only for confirmed dispatches that are still undelivered.</p>
 <h3 id="printer-check">How do I check my printer before using label stock?</h3><p>Alignment depends on your printer and driver, and ePost.pk has not verified output on every printer. Download the calibration sheet; it is made in your browser and records nothing.</p><p><button class="button btn-line" type="button" data-calibration="A4">Calibration sheet: A4 · 65 × 44 mm</button></p><details><summary>Steps</summary><ol class="steps"><li>Print the calibration sheet on plain paper. Choose <b>Actual size / 100%</b> (not "Fit to page") and turn off any "scale to printable area" option.</li><li>Measure the 100 mm × 100 mm scale-check square on page 2 with a ruler. Each side should measure 100 mm within about 1 mm. If not, fix the printer scaling and print again.</li><li>Hold page 1 against a sheet of your label stock up to the light. The boxes should sit inside the labels with an even margin on all four sides.</li><li>If the print is shifted, note the offset in millimetres and adjust the margin or driver setting. Repeat until the boxes sit inside the labels.</li><li>Print one real label and scan its barcode with a phone or scanner before printing a full batch.</li></ol></details>
@@ -329,9 +329,9 @@ const metric = (id, tint, ic, caption) => `<article class="ws-metric ${tint}" id
 
 const importCard = `<section class="ws-panel ws-import" aria-labelledby="importTitle">
 <h2 id="importTitle">Import shipments</h2>
-<div class="ws-drop" id="importDrop"><label class="ws-btn gold ws-upload" for="batchFile">Upload Excel or CSV</label><input class="ws-sr" type="file" id="batchFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled>
+<div class="ws-drop" id="importDrop"><div class="ws-drop-actions"><label class="ws-btn gold ws-upload" for="batchFile">Upload Excel or CSV</label><input class="ws-sr" type="file" id="batchFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled><a class="ws-btn" href="/samples/epost-sample.xlsx" download>Download sample file</a></div>
 <span class="ws-note">or drop the file here · up to 20,000 records · read in your browser, the file itself is never uploaded</span></div>
-<div class="ws-import-more"><span>Sample file: <a href="/samples/epost-sample.xlsx" download>Excel</a> · <a href="/samples/epost-sample.csv" download>CSV</a></span><label hidden>Existing batch <select id="batchPick"></select></label></div>
+<div class="ws-import-more"><label hidden>Existing batch <select id="batchPick"></select></label></div>
 <p class="form-status" id="importStatus" role="status"></p>
 <div id="matchPanel" hidden></div>
 <div id="batchPanel" hidden>
@@ -443,11 +443,13 @@ ws("/workspace/payments/", { title: wsTitle("Payments"), active: "payments", hea
 ${shipFilters("payFilters").replace('<option value="">All</option><option value="pending">Pending</option>', '<option value="">All with an amount</option><option value="pending" selected>Pending</option>').replace('<option value="none">No amount</option>', "")}${shipTable("payRows", "Payments by shipment")}
 <p class="hint">Mark a payment as received in <a href="/workspace/tracking/" style="text-decoration:underline">Tracking</a> (row actions).</p>` });
 
-ws("/workspace/settings/", { title: wsTitle("Settings"), active: "settings", heading: "Settings", extraScripts: ["/site/account.js"], body: `<div class="page" style="padding:0"><p class="lede">Signed in as <b id="acctEmail"></b>.</p>
+ws("/workspace/settings/", { title: wsTitle("Settings"), active: "settings", heading: "Settings", extraScripts: ["/site/account.js", "/src/workspace/sender-settings.ts"], body: `<div class="page" style="padding:0"><p class="lede">Signed in as <b id="acctEmail"></b>.</p>
 <h2>Profile and business details</h2>
 <form class="form" id="profileForm" aria-label="Profile"><label>Your name<input name="name" maxlength="80" required></label><label>Account type<select name="type"><option value="individual">Individual</option><option value="business">Business</option></select></label>
 <label>Business name<input name="businessName" maxlength="120"></label><label>Contact person<input name="contactName" maxlength="80"></label><label>Phone<input name="phone" maxlength="30" autocomplete="tel"></label><label>City<input name="city" maxlength="60"></label><label>Province<input name="province" maxlength="60"></label><label>Website<input name="website" maxlength="120"></label>
-<p class="hint">Do not enter a national ID number (CNIC) here. Sender profiles for labels are edited in the <a href="/workspace/labels/" style="text-decoration:underline">Labels module</a>.</p><button class="button btn-green" type="submit">Save profile</button><p class="form-status" role="status"></p></form>
+<p class="hint">Do not enter a national ID number (CNIC) here.</p><button class="button btn-green" type="submit">Save profile</button><p class="form-status" role="status"></p></form>
+<h2 id="senders">Senders on labels</h2><p>Labels and Money Orders print the sender chosen here. Sender columns in an uploaded file are not used.</p>
+<div id="senderBox" class="ws-sender"></div><p class="form-status ok" id="senderStatus" role="status"></p>
 <h2>Change password</h2>
 <form class="form" id="pwForm" aria-label="Change password"><label>Current password<input type="password" name="current" required autocomplete="current-password"></label><label>New password<input type="password" name="next_password" required minlength="10" maxlength="128" autocomplete="new-password"></label><label>Repeat the new password<input type="password" name="again" required minlength="10" maxlength="128" autocomplete="new-password"></label><button class="button btn-green" type="submit">Change password</button><p class="form-status" role="status"></p></form>
 <h2>Your data</h2><p>Download everything stored in your account, or delete the account and all of its data.</p><div class="cta-row"><button class="button btn-line" type="button" id="exportBtn">Download my data</button></div>
