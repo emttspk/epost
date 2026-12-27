@@ -8,7 +8,7 @@ import { ShipStore } from "./shipments";
 import { BLOB_NAMES, MAX_BLOB_BYTES, type BlobName } from "./validate";
 
 const now = () => Math.floor(Date.now() / 1000);
-export const ACTIVITY_TYPES = ["labels_printed", "labels_pdf", "profile_saved", "mapping_saved", "shipment_added", "shipment_removed", "business_saved", "login", "shipments_imported", "shipments_exported", "complaint_prepared", "complaint_recorded", "money_orders_printed", "summary_emailed", "money_orders_pdf"] as const;
+export const ACTIVITY_TYPES = ["labels_printed", "labels_pdf", "profile_saved", "mapping_saved", "shipment_added", "shipment_removed", "business_saved", "login", "shipments_imported", "shipments_exported", "complaint_prepared", "complaint_recorded", "money_orders_printed", "summary_emailed", "money_orders_pdf", "payments_recorded"] as const;
 
 export type Tracking = ReturnType<typeof core.summarize> & { bandNames: string[]; bands4: number[]; complaints: Record<string, number>; followUpsDue: number };
 export type Dashboard = {
@@ -74,8 +74,7 @@ export class Account extends DurableObject {
     for (const s of shipments) {
       if (s.status === "transit") inTransit++; else if (s.status === "delivered") delivered++; else if (s.status === "returned") returned++; else notChecked++;
       if (core.isOpen(s.status) && core.ageOf(s, today) >= agingDays) aging++;
-      const amount = s.amount ?? 0;
-      if (amount > 0 && s.payment === "pending") { pendingCount++; pendingAmount += amount; }
+      const { open } = core.moneyOf(s); if (open) { pendingCount++; pendingAmount += open; }
     }
     const sum = (where: string, ...args: number[]) => Number(this.sql.exec(`SELECT COALESCE(SUM(count),0) n FROM activity WHERE type IN ('labels_printed','labels_pdf') ${where}`, ...args).one().n);
     const batches = Number(this.sql.exec("SELECT COUNT(*) n FROM activity WHERE type IN ('labels_printed','labels_pdf')").one().n);
@@ -97,8 +96,13 @@ export class Account extends DurableObject {
   async shipAdd(raw: unknown, allowReforward: boolean) { this.ensure(); const r = this.store.add(raw, core.todayPK(), allowReforward); if (r.ok) await this.addActivity("shipment_added", 1); return r; }
   async shipImport(rows: unknown[], opts: { onDuplicate: string; onReforward: string; dryRun: boolean; batch?: string }) { this.ensure(); const r = this.store.import(rows, core.todayPK(), opts); if (!opts.dryRun && r.added) await this.addActivity("shipments_imported", r.added); return r; }
   async shipUpdate(id: string, patch: Record<string, unknown>) { this.ensure(); return this.store.update(id, patch, core.todayPK()); }
-  async shipRemove(id: string) { this.ensure(); const ok = this.store.remove(id); if (ok) await this.addActivity("shipment_removed", 1); return ok; }
+  async shipRemove(id: string) { this.ensure(); const ok = this.store.remove(id); if (ok === true) await this.addActivity("shipment_removed", 1); return ok; }
   async shipStatusImport(updates: { article: string; status: string; asOf: string; booked: string }[], dryRun: boolean) { this.ensure(); return this.store.statusImport(updates, core.todayPK(), dryRun); }
+  // ---- payments (records only, no money is moved) ----
+  async payGet(id: string) { this.ensure(); return this.store.payment(id, core.todayPK(), await this.bands()); }
+  async pay(id: string, input: Record<string, unknown>) { this.ensure(); return this.store.pay(id, input, core.todayPK()); }
+  async payImport(rows: Record<string, unknown>[], dryRun: boolean) { this.ensure(); const r = this.store.payImport(rows, core.todayPK(), dryRun); if (!dryRun && r.recorded) await this.addActivity("payments_recorded", r.recorded); return r; }
+  async payExport() { this.ensure(); return this.store.paymentRows(); }
   async batchState(batch: string) { this.ensure(); return this.store.batchState(batch); }
   // ---- saved import batches (only with the customer's consent; draft records, no dispatch is implied) ----
   async batchList() { return this.batches.list(); }
@@ -130,6 +134,7 @@ export class Account extends DurableObject {
     for (const name of BLOB_NAMES) out[name] = await this.getBlob(name);
     this.ensure();
     out.shipmentRecords = this.store.all();
+    out.paymentHistory = [core.RECEIPT_HEADER, ...this.store.paymentRows()];
     out.complaints = this.store.complaints();
     out.savedBatches = this.batches.exportAll();
     out.activity = this.sql.exec("SELECT at,type,count FROM activity ORDER BY id").toArray();

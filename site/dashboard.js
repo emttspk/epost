@@ -2,7 +2,7 @@
 // Layout follows the approved master design's dashboard: four summary cards, latest shipments table, aging, complaints and reconciliation panels.
 import { $, api, el, money } from "./api.js";
 
-const LABEL = { labels_printed: "Labels printed", labels_pdf: "Label PDF created", profile_saved: "Sender profiles saved", mapping_saved: "Column mapping saved", shipment_added: "Shipment added", shipment_removed: "Shipment removed", business_saved: "Business profile saved", shipments_imported: "Shipments imported", shipments_exported: "Shipments exported", money_orders_printed: "Money orders printed", money_orders_pdf: "Money order PDF created" };
+const LABEL = { labels_printed: "Labels printed", labels_pdf: "Label PDF created", profile_saved: "Sender profiles saved", mapping_saved: "Column mapping saved", shipment_added: "Shipment added", shipment_removed: "Shipment removed", business_saved: "Business profile saved", shipments_imported: "Shipments imported", shipments_exported: "Shipments exported", money_orders_printed: "Money orders printed", money_orders_pdf: "Money order PDF created", payments_recorded: "Payments recorded from a file" };
 const STATUS = { unverified: "Pending verification", transit: "In transit", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
 const PAY = { pending: "Pending", received: "Received", none: "—" };
 
@@ -39,6 +39,7 @@ async function render() {
   $("strong", cmp).textContent = open || c.submitted ? `${open} being prepared · ${c.submitted} submitted` : "No complaints yet";
   if (t.followUpsDue) $("p", cmp).replaceChildren(el("b", { textContent: `${t.followUpsDue} follow-up(s) due today. ` }), el("a", { href: "/workspace/complaints/", textContent: "Open complaints", style: "text-decoration:underline" }));
 
+  $("#rDecide").hidden = !t.conflict.count; $("#rDecide a").textContent = `${t.conflict.count} payment(s) need your decision`;
   $("#rRecv").textContent = money(t.received.amount); $("#rOut").textContent = money(t.outstanding.amount); $("#rRet").textContent = String(t.returned);
 
   stat($("#sLabels"), String(d.labels.printedTotal), d.hasData.labels ? `labels prepared (${d.labels.printedLast30Days} in 30 days)` : "No label batches yet");

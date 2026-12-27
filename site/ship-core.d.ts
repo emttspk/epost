@@ -1,5 +1,14 @@
 // Loose declarations for the plain-JavaScript shared core (site/ship-core.js) so the Worker can import it under `strict`.
-export type ShipRecord = { id?: string; article: string; dispatchNo?: number; booked: string; recipient: string; destination: string; service: string; amount: number | null; payment: string; notes: string; status: string; statusSource?: string; statusAt?: string | null; batch?: string };
+export type ShipRecord = { id?: string; article: string; dispatchNo?: number; booked: string; recipient: string; destination: string; service: string; amount: number | null; payment: string; notes: string; status: string; statusSource?: string; statusAt?: string | null; batch?: string; received?: number | null; accepted?: boolean };
+export type Money = { state: "none" | "open" | "part" | "received" | "returned" | "conflict"; why: "" | "returned" | "cancelled" | "over"; expected: number; received: number; open: number };
+export type Receipt = { amount: number; day: string; ref: string; note: string };
+export const MAX_COD_AMOUNT: number; export const COD_LIMIT: string; export function isCod(r: { article: string; service: string | null }): boolean;
+export const MONEY_LABEL: Record<string, string>; export const MONEY_WHY: Record<string, string>; export const EVENT_LABEL: Record<string, string>; export const RECEIPT_HEADER: string[];
+export function moneyOf(r: Pick<ShipRecord, "amount" | "payment" | "status" | "received" | "accepted">): Money; export function paymentMark(r: Pick<ShipRecord, "amount" | "payment" | "status" | "received" | "accepted">): string;
+export function parseAmount(v: unknown): { ok: boolean; value: number | null };
+export function normalizeReceipt(raw: unknown, today?: string): { ok: true; receipt: Receipt } | { ok: false; errors: string[] }; export function receiptKey(r: { day: string; amount: number; ref: string }): string;
+export function receiptParts<T extends { article: string }>(receipts: T[], size?: number): T[][];
+export function buildReceipts(rows: unknown[][], today?: string): { found: boolean; receipts: (Receipt & { article: string; booked: string; status: string })[]; errors: { row: number; message: string }[]; columns: string[] };
 export const STATUSES: string[]; export const PAYMENTS: string[]; export const SERVICES: string[]; export const DEFAULT_BANDS: number[]; export const BAND_NAMES: string[];
 export const ARTICLE_FORMAT: RegExp; export const ARTICLE_RULE: string; export const MAX_SHIPMENTS: number; export const IMPORT_BATCH: number; export const OFFICIAL_TRACK: string; export const OFFICIAL_COMPLAINTS: string;
 export const COMPLAINT_KINDS: Record<string, string>; export const COMPLAINT_CHANNELS: string[]; export const SHIPMENT_HEADER: string[]; export const STATUS_LABEL: Record<string, string>;
@@ -8,11 +17,11 @@ export function articleKey(v: unknown): string; export function suggestService(v
 export function validBands(b: unknown): boolean; export function isOpen(s: string): boolean; export function ageOf(r: { booked: string }, today: string): number;
 export function aging(r: { booked: string; status: string }, today: string, bands?: number[]): { age: number; band: number; name: string; alert: boolean };
 export function canTransition(from: string, to: string, correction?: boolean): boolean; export function statusSource(v: unknown): string;
-export function normalizeInput(raw: unknown, o?: { today?: string; requireDate?: boolean }): { ok: true; record: ShipRecord } | { ok: false; errors: string[] };
+export function normalizeInput(raw: unknown, o?: { today?: string; requireDate?: boolean; keepAmount?: boolean }): { ok: true; record: ShipRecord } | { ok: false; errors: string[] };
 export function planImport(existing: ShipRecord[], incoming: ShipRecord[], o?: { onDuplicate?: string; onReforward?: string }): { add: ShipRecord[]; update: { id: string; record: ShipRecord }[]; duplicates: { article: string; booked: string; existingId: string | null }[]; reforwards: { article: string; booked: string; previous: string[] }[]; skipped: number };
 export function filterRecords(r: ShipRecord[], q?: Record<string, unknown>, today?: string, bands?: number[]): ShipRecord[];
 export function sortRecords(r: ShipRecord[], sort?: string, dir?: string): ShipRecord[];
-export function summarize(r: ShipRecord[], today?: string, bands?: number[]): { total: number; awaiting: number; delivered: number; returned: number; cancelled: number; pendingVerification: number; inTransit: number; bands: number[]; alerts: number; reforwarded: number; outstanding: { count: number; amount: number }; received: { count: number; amount: number } };
+export function summarize(r: ShipRecord[], today?: string, bands?: number[]): { total: number; awaiting: number; delivered: number; returned: number; cancelled: number; pendingVerification: number; inTransit: number; bands: number[]; alerts: number; reforwarded: number; outstanding: { count: number; amount: number }; received: { count: number; amount: number }; returnedMoney: { count: number; amount: number }; conflict: { count: number; amount: number } };
 export function toCsv(header: string[], rows: unknown[][]): string; export function shipmentRows(r: ShipRecord[], today?: string, bands?: number[]): unknown[][];
 export function buildComplaintDraft(o: { kind?: string; shipments?: Partial<ShipRecord>[]; reason?: string; today?: string }): string;
 export const COMPLAINT_BLOCK: Record<string, string>; export const ACTIVE_COMPLAINT: string[]; export const COMPLAINT_STATUSES: string[];

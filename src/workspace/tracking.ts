@@ -3,7 +3,7 @@
  * confirms the hand-over here; importing a file or printing a label never does. The shipment list below is site/tracker.js.
  */
 import { $, api, el } from "../../site/api.js";
-import { ARTICLE_RULE, IMPORT_BATCH, articleKey, daysBetween, normalizeInput, todayPK } from "../../site/ship-core.js";
+import { ARTICLE_RULE, COD_LIMIT, IMPORT_BATCH, isCod, articleKey, daysBetween, normalizeInput, todayPK } from "../../site/ship-core.js";
 import { calculateCommission } from "../tracking-rules";
 import { collectsAmount, type BatchRow } from "./batch";
 import { count, openBatchBar, type OpenBatch } from "./batch-bar";
@@ -22,6 +22,9 @@ const problem = (row: BatchRow) => {
   const known = state.get(articleKey(row.tracking)); if (known) return `Dispatched ${known[0]}`;
   if (!row.tracking) return "Article number is missing.";
   if (badArticle(row)) return ARTICLE_RULE;
+  // An amount that is missing or cannot be recorded stops the dispatch: a COD, VPL or VPP shipment is never saved without the amount to follow.
+  const amount = collectsAmount(row) ? calculateCommission(row.cod) : undefined;
+  if (amount && !amount.ok) return amount.error === "AMOUNT_MISSING" || amount.error === "AMOUNT_ZERO" ? "Enter the amount to collect." : amount.error === "AMOUNT_TOO_HIGH" ? (isCod({ article: row.tracking, service: "" }) ? COD_LIMIT : "The amount is above Rs. 100,000.") : "The amount is not a whole-rupee value.";
   const checked = normalizeInput({ ...shipment(row), booked: bookedOn(row) || todayPK() }); return checked.ok ? undefined : checked.errors.join(" ");
 };
 function render(): void {

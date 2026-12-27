@@ -17,9 +17,9 @@ const { getDocument } = await import(pathToFileURL(join(project, "node_modules",
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], { cwd: project, stdio: "ignore", env: { ...process.env, VITE_MONITOR_URL: "" }, windowsHide: true });
 const csv = (rows) => Buffer.from("\ufeff" + rows.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\r\n"));
 const HEAD = ["Order ID", "Name", "Mobile 1", "Mobile 2", "WhatsApp Number", "Address", "City", "Province", "Nearby Landmark", "Tracking Number", "COD", "Product", "Sender", "S.Address"];
-const SERVICES = ["VPL", "VPP", "RGL", "UMS", "COD", "PAR"], AMOUNTS = [1250, 9999, 10000, 20000, 45500, 100000];
-/** The approved VPL/VPP commission, written out so that the test does not repeat the code it checks. COD has none (owner, EPOST-006F). */
-const COMMISSION = { 1250: 75, 9999: 75, 10000: 100, 20000: 100, 45500: 275, 100000: 500 };
+const SERVICES = ["VPL", "VPP", "RGL", "UMS", "COD", "PAR"], AMOUNTS = [10000, 30000, 50000, 70000, 90000, 100000];
+/** The published VPL/VPP commission (owner, EPOST-007) at every amount where it changed, written out so that the test does not repeat the code it checks. COD has none (owner, EPOST-006F). */
+const COMMISSION = { 10000: 75, 30000: 175, 50000: 275, 70000: 375, 90000: 475, 100000: 500 };
 /** 24 fictional records shaped like the owner's file: all six services, wrong and right products in one column, Urdu, missing optional fields, one to three contact numbers. */
 const records = Array.from({ length: 24 }, (_, i) => {
   const n = i + 1, id = String(n).padStart(2, "0"), service = SERVICES[i % 6], urdu = n % 8 === 0, wrong = n % 5 === 0, address = urdu ? "مکان نمبر 12 گلی نمبر 5 ماڈل ٹاؤن" : `House ${id} Street ${id} Block ${id}`;

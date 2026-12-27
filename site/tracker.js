@@ -75,8 +75,9 @@ const remote = {
   async add(raw, reforward) { const r = await api("shipments", "POST", { ...raw, reforward }); return r.ok ? { ok: true } : { ok: false, error: r.data.error ?? "Could not save.", code: r.data.code }; },
   async importRows(rowsIn, opts) { const r = await api("shipments/import", "POST", { rows: rowsIn, ...opts }); if (!r.ok) throw new Error(r.data.error ?? "Import failed."); return r.data.result; },
   async patch(id, patch) { const r = await api(`shipments/${id}`, "PATCH", patch); return r.ok ? { ok: true } : { ok: false, error: r.data.error, code: r.data.code }; },
-  async remove(id) { const r = await api(`shipments/${id}`, "DELETE"); return { ok: r.ok }; },
+  async remove(id) { const r = await api(`shipments/${id}`, "DELETE"); return { ok: r.ok, error: r.data.error }; },
   async statusImport(updates, dryRun) { const r = await api("shipments/status-import", "POST", { updates, dryRun }); if (!r.ok) throw new Error(r.data.error ?? "Failed."); return r.data.result; },
+  async payImport(rowsIn, dryRun) { const r = await api("payments/import", "POST", { rows: rowsIn, dryRun }); if (!r.ok) throw new Error(r.data.error ?? "Failed."); return r.data.result; },
   async exportCsv(q) { const res = await fetch(`/api/shipments/export?${new URLSearchParams(q)}`, { credentials: "same-origin" }); if (!res.ok) throw new Error("export"); return res.text(); },
 };
 const store = () => (mode === "remote" ? remote : local);
@@ -108,16 +109,18 @@ function render() {
     if (r.dispatchNo > 1) art.append(" ", el("span", { className: "flag", textContent: `Re-forwarded · dispatch ${r.dispatchNo}` }));
     if (r.service) art.append(el("div", { className: "hint", textContent: core.SERVICE_LABEL[r.service] }));
     const level = el("span", { className: r.alert ? "flag" : "", textContent: r.band === -1 ? `${r.age} days · Closed` : `${r.age} days · ${r.bandName}${r.alert ? " — review" : ""}` });
-    const pay = r.amount ? `${rs(r.amount)} · ${r.payment === "received" ? "payment received" : r.payment === "pending" ? "payment pending" : ""}` : "—";
+    const m = core.moneyOf(r), pay = r.amount ? `${rs(r.amount)} · ${m.state === "part" ? `${rs(m.received)} received` : m.state === "none" ? "" : core.MONEY_LABEL[m.state].toLowerCase()}` : "—";
     const statusSel = el("select", { className: "small-btn", ariaLabel: `Status of ${r.article}` }, ...core.STATUSES.map((s) => el("option", { value: s, textContent: core.STATUS_LABEL[s], selected: s === r.status })));
     statusSel.addEventListener("change", () => setStatus(r, statusSel.value));
     const actions = el("div", { className: "row-actions" });
     const open = el("a", { className: "small-btn", href: r.officialUrl, target: "_blank", rel: "noopener noreferrer", textContent: "Official tracking" }); open.setAttribute("aria-label", `Open official tracking for ${r.article}`);
     const copy = el("button", { type: "button", className: "small-btn", textContent: "Copy number" }); copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(r.article); say(note, "Article number copied."); } catch { say(note, "Copy is not available in this browser.", false); } });
     const payBtn = r.amount ? el("button", { type: "button", className: "small-btn", textContent: r.payment === "received" ? "Mark payment pending" : "Mark payment received" }) : null;
-    payBtn?.addEventListener("click", async () => { await store().patch(r.id, { payment: r.payment === "received" ? "pending" : "received" }); refresh(); });
-    const remove = el("button", { type: "button", className: "small-btn", textContent: "Remove" }); remove.addEventListener("click", async () => { if (!confirm(`Remove ${r.article} (dispatched ${r.booked})?`)) return; await store().remove(r.id); selected.delete(r.id); refresh(); });
-    actions.append(open, copy, ...(payBtn ? [payBtn] : []), remove);
+    payBtn?.addEventListener("click", async () => { if (m.state === "received" && r.received !== null && r.received !== undefined && !confirm(`This reverses the recorded payment of ${rs(m.received)} for ${r.article}. Continue?`)) return; const res = await store().patch(r.id, { payment: r.payment === "received" ? "pending" : "received" }); if (!res.ok) say(note, res.error ?? "Could not change the payment.", false); refresh(); });
+    const remove = el("button", { type: "button", className: "small-btn", textContent: "Remove" }); remove.addEventListener("click", async () => { if (!confirm(`Remove ${r.article} (dispatched ${r.booked})?`)) return; const res = await store().remove(r.id); if (!res.ok) return say(note, res.error ?? "Could not remove the shipment.", false); selected.delete(r.id); refresh(); });
+    const amountBtn = !r.amount && mode === "remote" && ["COD", "VPL", "VPP"].includes(r.service) ? el("button", { type: "button", className: "small-btn", textContent: "Add amount" }) : null;
+    amountBtn?.addEventListener("click", async () => { const amount = prompt(`Amount to collect for ${r.article} (Rs.)`); if (!amount?.trim()) return; const res = await store().patch(r.id, { amount }); say(note, res.ok ? "Amount recorded." : (res.error ?? "Could not save the amount."), res.ok); refresh(); });
+    actions.append(open, copy, ...(payBtn ? [payBtn] : []), ...(amountBtn ? [amountBtn] : []), remove);
     tr.append(el("td", {}, pick), art, el("td", { textContent: r.booked }), el("td", {}, level), el("td", {}, statusSel, el("div", { className: "hint", textContent: statusText(r) })),
       el("td", { textContent: [r.recipient, r.destination].filter(Boolean).join(" · ") || "—" }), el("td", { textContent: pay }), el("td", {}, actions));
     rows.append(tr);
@@ -212,23 +215,46 @@ $("#importGo")?.addEventListener("click", async () => {
 });
 
 // ---------- customer-supplied tracking file ----------
-let pendingUpdates = [];
+if (location.hash === "#statusBox" && $("#statusBox")) { $("#statusBox").open = true; $("#statusBox").scrollIntoView(); }
+let pendingUpdates = [], pendingReceipts = [];
+const some = (list) => `${list.length}${list.length ? ` (${list.slice(0, 5).join(", ")}${list.length > 5 ? ", …" : ""})` : ""}`;
+/** Payments in the same file: only a column that clearly says "received" or "paid" is used, and the customer sees which one before anything is recorded. */
+async function previewReceipts(found) {
+  const sum = { recorded: 0, amount: 0, repeated: [], reversed: [], conflicts: 0, already: [], noAmount: [], over: [], unmatched: [], ambiguous: [] };
+  for (const part of core.receiptParts(found.receipts)) { const r = await store().payImport(part, true); for (const k of Object.keys(sum)) sum[k] = Array.isArray(sum[k]) ? [...sum[k], ...r[k]] : sum[k] + r[k]; }
+  const lines = [`Payments (columns used: ${found.columns.join(", ")}): ${sum.recorded} to record, ${rs(sum.amount)}.`];
+  if (sum.conflicts) lines.push(`${sum.conflicts} of them belong to returned or cancelled shipments and will need your decision in Payments.`);
+  if (sum.repeated.length) lines.push(`Already recorded: ${some(sum.repeated)}. A second equal payment needs its own reference.`);
+  if (sum.reversed.length) lines.push(`You reversed this payment earlier, record it in Payments if it counts: ${some(sum.reversed)}.`);
+  if (sum.noAmount.length) lines.push(`No amount to collect recorded, add it in the list below first: ${some(sum.noAmount)}.`);
+  if (sum.already.length) lines.push(`Already paid, not recorded again: ${some(sum.already)}.`);
+  if (sum.over.length) lines.push(`More than the open amount, record it in Payments: ${some(sum.over)}.`);
+  if (sum.unmatched.length) lines.push(`Not in your shipments: ${some(sum.unmatched)}.`);
+  if (sum.ambiguous.length) lines.push(`Several dispatches, add a dispatch-date column: ${some(sum.ambiguous)}.`);
+  if (found.errors.length) lines.push(`${found.errors.length} unreadable row(s), for example row ${found.errors[0].row}: ${found.errors[0].message}`);
+  return { lines, count: sum.recorded };
+}
 $("#statusFile")?.addEventListener("change", async (event) => {
   const file = event.currentTarget.files?.[0]; if (!file) return; // read before waiting: the event is over afterwards
   await ready;
-  const box = $("#statusPreview"), go = $("#statusGo"); box.hidden = false; go.hidden = true;
+  const box = $("#statusPreview"), go = $("#statusGo"); box.hidden = false; go.hidden = true; pendingUpdates = []; pendingReceipts = [];
   try {
-    const t = await readTable(file), b = core.buildStatusUpdates(t.rows); pendingUpdates = b.updates;
+    const t = await readTable(file), b = core.buildStatusUpdates(t.rows), found = mode === "remote" ? core.buildReceipts(t.rows) : { found: false }, noStatus = b.errors[0]?.row === 1;
+    const pay = found.found ? await previewReceipts(found) : { lines: [], count: 0 };
+    if (noStatus && !found.found) { box.textContent = `The file needs an article-number column and a status column${mode === "remote" ? ", or a column named Amount received" : ""}.`; return; }
+    if (noStatus) { box.replaceChildren(...pay.lines.map((x) => el("p", { textContent: x }))); pendingReceipts = found.receipts; go.hidden = pay.count === 0; return; }
+    pendingUpdates = b.updates;
     const agg = { updated: 0, unchanged: 0, unmatched: 0, blocked: 0, ambiguous: 0 };
     for (const part of chunks(b.updates, core.IMPORT_BATCH)) { const r = await store().statusImport(part, true); agg.updated += r.updated; agg.unchanged += r.unchanged; agg.unmatched += r.unmatched.length; agg.blocked += r.blocked.length; agg.ambiguous += r.ambiguous.length; }
-    box.textContent = `${agg.updated} shipment(s) would change; ${agg.unchanged} already match; ${agg.unmatched} not in your records; ${agg.ambiguous} have several dispatches (add a dispatch-date column); ${agg.blocked} are already closed; ${b.errors.length} unreadable row(s)${b.errors[0] ? ` (e.g. row ${b.errors[0].row}: ${b.errors[0].message})` : ""}.`;
-    go.hidden = agg.updated === 0;
+    const line = `${agg.updated} shipment(s) would change; ${agg.unchanged} already match; ${agg.unmatched} not in your records; ${agg.ambiguous} have several dispatches (add a dispatch-date column); ${agg.blocked} are already closed; ${b.errors.length} unreadable row(s)${b.errors[0] ? ` (e.g. row ${b.errors[0].row}: ${b.errors[0].message})` : ""}.`;
+    box.replaceChildren(...[line, ...pay.lines].map((x) => el("p", { textContent: x }))); pendingReceipts = found.receipts ?? [];
+    go.hidden = agg.updated + pay.count === 0;
   } catch (e) { box.textContent = e.message; }
 });
 $("#statusGo")?.addEventListener("click", async () => {
-  const box = $("#statusPreview"); let n = 0;
-  try { for (const part of chunks(pendingUpdates, core.IMPORT_BATCH)) n += (await store().statusImport(part, false)).updated; } catch (e) { box.textContent = e.message; return; }
-  box.textContent = `Updated ${n} shipment(s). Source recorded: your tracking import.`; $("#statusGo").hidden = true; refresh();
+  const box = $("#statusPreview"), go = $("#statusGo"); let n = 0, paid = 0, amount = 0; go.disabled = true;
+  try { for (const part of core.receiptParts(pendingReceipts)) { const r = await store().payImport(part, false); paid += r.recorded; amount += r.amount; } for (const part of chunks(pendingUpdates, core.IMPORT_BATCH)) n += (await store().statusImport(part, false)).updated; } catch (e) { box.textContent = `${e.message} You can safely apply the same file again.`; go.disabled = false; return; }
+  box.textContent = [n || !paid ? `Updated ${n} shipment(s). Source recorded: your tracking import.` : "", paid ? `Recorded ${paid} payment(s), ${rs(amount)}.` : ""].filter(Boolean).join(" "); go.disabled = false; go.hidden = true; refresh();
 });
 
 // ---------- filters, paging, export, selection ----------
@@ -266,7 +292,7 @@ async function start() {
       const owner = localStorage.getItem("epost-sync-owner");
       if (!owner || owner === user.id) {
         const btn = el("button", { type: "button", className: "button btn-green", textContent: `Move ${legacy.length} browser record(s) into my account` });
-        btn.addEventListener("click", async () => { try { for (const part of chunks(legacy, core.IMPORT_BATCH)) await remote.importRows(part, { onDuplicate: "skip", onReforward: "add", dryRun: false }); localStorage.removeItem(LOCAL_KEY); localStorage.setItem("epost-sync-owner", user.id); say(note, "Moved into your account."); $("#trackNotes").replaceChildren(); refresh(); } catch (e) { say(note, e.message, false); } });
+        btn.addEventListener("click", async () => { try { const fits = (x) => core.normalizeInput(x).ok, left = legacy.filter((x) => !fits(x)); for (const part of chunks(legacy.filter(fits), core.IMPORT_BATCH)) if ((await remote.importRows(part, { onDuplicate: "skip", onReforward: "add", dryRun: false })).limitReached) throw new Error(`Your account holds at most ${core.MAX_SHIPMENTS} shipments. The records in this browser are kept.`); if (left.length) localSave(left); else localStorage.removeItem(LOCAL_KEY); localStorage.setItem("epost-sync-owner", user.id); say(note, left.length ? `Moved into your account. ${left.length} record(s) stay in this browser: ${core.normalizeInput(left[0]).errors.join(" ")}` : "Moved into your account.", !left.length); $("#trackNotes").replaceChildren(); refresh(); } catch (e) { say(note, e.message, false); } });
         $("#trackNotes").append(el("div", { className: "notice" }, el("b", { textContent: "Records found in this browser. " }), "Move them into your account to keep them with you. ", btn));
       }
     }

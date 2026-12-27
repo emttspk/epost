@@ -183,3 +183,14 @@ Owner instruction 2026-12-27. Change only with the owner; `tests/experience.test
 - **Column matches:** an optional column whose content looks like addresses or phone numbers is not used until the customer chooses it.
 - **Administrator transfer:** the first address in `ADMIN_EMAILS` is the owner. Their first use of the console removes every other administrator at once.
 - **Shared daily limit:** run `scripts/epost-quota.ps1` before any staging or production test. Intensive tests run locally only. Never loop a staging suite. The Worker stops large imports at `DAILY_BULK_ROWS` so that sign-in keeps working. Workers Paid needs the owner's approval.
+
+## Payment reconciliation (EPOST-007) — protected protocols
+
+Owner instruction 2026-12-28. Rules, storage and the published tariff: [docs/PAYMENT_RECONCILIATION.md](docs/PAYMENT_RECONCILIATION.md). Change only with the owner; `tests/payments.test.ts`, `tests/payment-store.test.ts` and `tests/payments.mjs` guard it.
+
+- **COD limit:** Rs. 100,000 for each COD parcel, never per batch. One source: `MAX_COD_AMOUNT` in `site/ship-core.js`. An amount that cannot be recorded stops the dispatch with its reason; a shipment is never saved without its amount.
+- **VPL and VPP commission (owner, 2026-12-28):** the published Money Order table, Rs. 75 up to and including Rs. 10,000 and Rs. 100 above that up to Rs. 20,000; larger amounts per Rs. 20,000. One source: `calculateCommission`. COD has none.
+- **Records only:** no money is moved and no postal deduction is assumed. One position rule: `moneyOf`.
+- **Append-only history:** entries are never changed or deleted; a mistake is reversed by a new entry.
+- **Conflicts** (paid and returned, paid and cancelled, more than expected) always wait for the customer.
+- **Payments file:** the same receipt is never counted twice; a plain "Amount" column is never taken as received; re-forwarded dispatches stay separate.

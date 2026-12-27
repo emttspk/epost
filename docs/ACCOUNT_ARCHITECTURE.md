@@ -13,7 +13,7 @@ One Cloudflare Worker (`worker/`) serves static assets and the API. No new paid 
 | KV `EPOST_FORMS` | early-access sign-ups (`early:<sha256(email)>`), contact messages, form rate counters. |
 | Mail | `worker/mail.ts`: Resend over HTTPS using the Worker secrets `RESEND_API_KEY` and `MAIL_FROM`. Without both, `/api/config` reports `registration:false` and registration is closed. |
 
-Browser: `site/api.js`, `site/auth.js`, `site/workspace.js` (shared workspace shell), `site/dashboard.js`, `site/registers.js` (Shipments/Payments), `site/account.js`, `site/admin.js`; `site/sync.js` mirrors the three label-workspace keys and the shipment notebook to the account (`src/boot.ts` runs it before `src/main.ts`). The label/Money-Order engines are unchanged and still run entirely in the browser.
+Browser: `site/api.js`, `site/auth.js`, `site/workspace.js` (shared workspace shell), `site/dashboard.js`, `site/registers.js` (Shipments), `site/payments.js` (Payments), `site/account.js`, `site/admin.js`; `site/sync.js` mirrors the three label-workspace keys and the shipment notebook to the account (`src/boot.ts` runs it before `src/main.ts`). The label/Money-Order engines are unchanged and still run entirely in the browser.
 
 ## Directory schema
 

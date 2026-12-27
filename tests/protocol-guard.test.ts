@@ -144,3 +144,11 @@ describe("single upload and shared batch protocols (EPOST-006C)", () => {
     for (const path of ["/docs/SHARED_BATCH_ARCHITECTURE.md", "/site/batch-schema.js", "/src/label-output.ts", "/worker/batches.ts", "/tests/shared-batch.test.ts", "/tests/workspace-parity.mjs"]) expect(owners).toContain(path);
   });
 });
+
+describe("payment reconciliation protocols (EPOST-007)", () => {
+  it("records the COD limit per parcel, the append-only history and the conflict rule", () => {
+    for (const file of ["AGENTS.md", "rules.md", "docs/PAYMENT_RECONCILIATION.md"]) { const text = read(file); for (const phrase of [/Rs\. 100,000/u, /each COD parcel/u, /append-only/iu, /conflicts/iu]) expect(text, file).toMatch(phrase); }
+    expect(read("site/ship-core.js")).toContain("export const MAX_COD_AMOUNT = 100000;");
+    for (const path of ["/tests/payments.test.ts", "/tests/payment-store.test.ts", "/tests/payments.mjs"]) expect(read(".github/CODEOWNERS")).toContain(path);
+  });
+});

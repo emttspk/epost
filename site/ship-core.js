@@ -92,8 +92,13 @@ export function parseAmount(value) {
   if (!/^\d{1,8}(\.\d{1,2})?$/u.test(s)) return { ok: false, value: null };
   return { ok: true, value: Number(s) };
 }
-/** Validates and normalises one customer-supplied shipment. `id`, `dispatchNo` and the status stamp are filled by the caller/server. */
-export function normalizeInput(raw, { today = todayPK(), requireDate = true } = {}) {
+/** Owner rule (2026-12-28), equal to the published Pakistan Post UMS-COD tariff: one COD parcel collects at most Rs. 100,000. Per parcel, never per batch. */
+export const MAX_COD_AMOUNT = 100000;
+export const COD_LIMIT = "One COD parcel can collect at most Rs. 100,000.";
+export const isCod = (record) => record.service === "COD" || suggestService(record.article) === "COD";
+/** Validates and normalises one customer-supplied shipment. `id`, `dispatchNo` and the status stamp are filled by the caller/server.
+ *  `keepAmount`: the stored amount is not being changed, so an older record above today's limit can still be edited. */
+export function normalizeInput(raw, { today = todayPK(), requireDate = true, keepAmount = false } = {}) {
   const errors = [];
   const article = text(raw?.article, 40);
   if (!article) errors.push("Article number is missing.");
@@ -107,6 +112,7 @@ export function normalizeInput(raw, { today = todayPK(), requireDate = true } = 
   if (!status) errors.push("Status is not recognised.");
   const service = String(raw?.service ?? "").trim() === "" ? suggestService(article) : normalizeService(raw.service);
   if (service === null) errors.push("Service category is not recognised.");
+  if (!keepAmount && (amount.value ?? 0) > MAX_COD_AMOUNT && isCod({ article, service })) errors.push(COD_LIMIT);
   let payment = String(raw?.payment ?? "").trim().toLowerCase();
   if (payment === "") payment = amount.value ? "pending" : "none";
   else if (!PAYMENTS.includes(payment)) { payment = normalizePaymentWord(payment); if (!payment) errors.push("Payment status is not recognised."); }
@@ -142,6 +148,33 @@ export function normalizeService(value) {
   if (s.startsWith("EXPRESS") || s.startsWith("COURIER")) return "EMS";
   return "OTHER";
 }
+
+// ---------- payments (customer-side records only: nothing here moves money, and no postal deduction is ever assumed) ----------
+const cents = (n) => Math.round(n * 100) / 100;
+export const MONEY_LABEL = { none: "No amount", open: "Open", part: "Part received", received: "Received", returned: "Closed by return", conflict: "Needs your decision" };
+export const MONEY_WHY = { returned: "Paid, but the shipment is recorded as returned", cancelled: "Paid, but the shipment is recorded as cancelled", over: "More received than expected" };
+/**
+ * The payment position of one dispatch (EPOST-007), the single rule for browser, server and exports. `received` is the sum of the recorded receipts;
+ * null = recorded before the payment history existed, then the earlier payment mark counts. A receipt or a return closes the open amount once.
+ * A conflict stays until the customer decides (`accepted`); it is never resolved automatically.
+ */
+export function moneyOf(record) {
+  const amount = record.amount ?? 0, received = record.received ?? (record.payment === "received" ? amount : 0), expected = record.payment === "none" && received <= 0 ? 0 : amount, closed = record.status === "returned" || record.status === "cancelled";
+  const why = record.accepted || received <= 0 ? "" : closed ? record.status : received > expected ? "over" : "";
+  const state = why ? "conflict" : received > 0 ? (record.accepted || received >= expected ? "received" : "part") : expected <= 0 || record.status === "cancelled" ? "none" : closed ? "returned" : "open";
+  return { state, why, expected, received, open: state === "open" || state === "part" ? cents(expected - received) : 0 };
+}
+/** The stored payment mark that belongs to a position. */
+export const paymentMark = (record) => { const m = moneyOf(record); return m.expected <= 0 && m.received <= 0 ? "none" : m.received > 0 && (record.accepted || m.received >= m.expected) ? "received" : "pending"; };
+/** Checks one receipt the customer enters or imports. */
+export function normalizeReceipt(raw, today = todayPK()) {
+  const errors = [], amount = parseAmount(raw?.amount), given = String(raw?.day ?? "").trim(), day = parseDate(given);
+  if (!amount.ok || !(amount.value > 0)) errors.push("Enter the amount received.");
+  if (given && !day) errors.push("The payment date is not valid (use DD/MM/YYYY or YYYY-MM-DD)."); else if (day && daysBetween(today, day) > 0) errors.push("The payment date cannot be in the future.");
+  return errors.length ? { ok: false, errors } : { ok: true, receipt: { amount: amount.value, day, ref: text(raw?.ref, 60), note: text(raw?.note, 300) } };
+}
+/** The same receipt in a file imported twice has the same key, so it is recorded once. */
+export const receiptKey = (r) => `file:${r.day}|${r.amount}|${r.ref.toUpperCase().replace(/\s+/gu, "")}`;
 
 // ---------- duplicate and reforward planning ----------
 /**
@@ -184,6 +217,7 @@ export function filterRecords(records, query = {}, today = todayPK(), bands = DE
     if (query.batch && r.batch !== query.batch) return false;
     if (query.service && r.service !== query.service) return false;
     if (query.payment && r.payment !== query.payment) return false;
+    if (query.money) { const { state } = moneyOf(r); if (query.money === "any" ? state === "none" : query.money === "due" ? state !== "open" && state !== "part" : state !== query.money) return false; }
     if (query.from && r.booked < query.from) return false;
     if (query.to && r.booked > query.to) return false;
     if (query.band !== undefined && query.band !== "" && query.band !== null) {
@@ -200,17 +234,19 @@ export function sortRecords(records, sort = "booked", dir = "desc") {
   return [...records].sort((a, b) => (dir === "asc" ? 1 : -1) * cmp(a, b) || a.article.localeCompare(b.article));
 }
 export function summarize(records, today = todayPK(), bands = DEFAULT_BANDS) {
-  const s = { total: records.length, awaiting: 0, delivered: 0, returned: 0, cancelled: 0, pendingVerification: 0, inTransit: 0, bands: Array(BAND_NAMES.length).fill(0), alerts: 0, reforwarded: 0, outstanding: { count: 0, amount: 0 }, received: { count: 0, amount: 0 } };
+  const s = { total: records.length, awaiting: 0, delivered: 0, returned: 0, cancelled: 0, pendingVerification: 0, inTransit: 0, bands: Array(BAND_NAMES.length).fill(0), alerts: 0, reforwarded: 0, outstanding: { count: 0, amount: 0 }, received: { count: 0, amount: 0 }, returnedMoney: { count: 0, amount: 0 }, conflict: { count: 0, amount: 0 } };
+  const put = (box, amount) => { box.count++; box.amount = cents(box.amount + amount); };
   for (const r of records) {
     if (r.status === "delivered") s.delivered++; else if (r.status === "returned") s.returned++; else if (r.status === "cancelled") s.cancelled++; else { s.awaiting++; if (r.status === "unverified") s.pendingVerification++; else s.inTransit++; }
     const a = aging(r, today, bands);
     if (a.band >= 0) s.bands[a.band]++;
     if (a.alert) s.alerts++;
     if (r.dispatchNo > 1) s.reforwarded++;
-    // payment is tracked independently of the shipment status (a cancelled dispatch is not a payment to follow)
-    if ((r.amount ?? 0) > 0 && r.status !== "cancelled") { if (r.payment === "pending") { s.outstanding.count++; s.outstanding.amount += r.amount; } else if (r.payment === "received") { s.received.count++; s.received.amount += r.amount; } }
+    // every rupee is counted once: still open, received, closed by a return, or waiting for the customer's decision
+    const m = moneyOf(r);
+    if (m.open) put(s.outstanding, m.open);
+    if (m.state === "conflict") put(s.conflict, m.received); else if (m.received > 0) put(s.received, m.received); else if (m.state === "returned") put(s.returnedMoney, m.expected);
   }
-  s.outstanding.amount = Math.round(s.outstanding.amount * 100) / 100; s.received.amount = Math.round(s.received.amount * 100) / 100;
   return s;
 }
 
@@ -338,12 +374,41 @@ export function buildStatusUpdates(rows) {
   return { updates, errors };
 }
 
+/** Reads the receipts in a file: article, amount received, and optionally payment date, reference and dispatch date. Only columns that clearly say
+ *  "received" or "paid" count; a plain "Amount" column may be the expected amount and is never guessed. `found` = the file has such a column. */
+export function buildReceipts(rows, today = todayPK()) {
+  if (!rows.length) return { found: false, receipts: [], errors: [], columns: [] };
+  const head = rows[0].map(norm), find = (...names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+  const m = find("amountreceived", "receivedamount", "paymentreceived", "amountpaid", "paidamount"), a = find(...SYN.article);
+  const d = find("paymentdate", "receiveddate", "datereceived", "paiddate", "datepaid", "moneyorderdate", "modate"), f = find("paymentreference", "reference", "referenceno", "moneyorderno", "moneyordernumber", "mono"), b = find("dispatchdate", "bookingdate", "booked"), st = find("status", "deliverystatus", "shipmentstatus", "currentstatus");
+  if (m < 0) return { found: false, receipts: [], errors: [], columns: [] };
+  const receipts = [], errors = [], columns = [a, m, d, f, b].filter((i) => i >= 0).map((i) => String(rows[0][i]));
+  if (a < 0) return { found: true, receipts, columns, errors: [{ row: 1, message: "The file needs an article-number column." }] };
+  for (let i = 1; i < rows.length; i++) {
+    const cell = (c) => (c >= 0 ? rows[i][c] ?? "" : ""), article = text(cell(a), 40), booked = parseDate(cell(b));
+    if (String(cell(m)).trim() === "") continue; // nothing received for this article
+    const r = normalizeReceipt({ amount: cell(m), day: cell(d), ref: cell(f) }, today);
+    if (!article || !r.ok || (String(cell(b)).trim() && !booked)) errors.push({ row: i + 1, message: !article ? "Article number is missing." : !r.ok ? r.errors.join(" ") : "The dispatch date is not valid." });
+    else receipts.push({ article, booked, status: normalizeStatusWord(cell(st)), ...r.receipt });
+  }
+  return { found: true, receipts, errors, columns };
+}
+
+/** Request parts of at most `size` receipts that never split one article, so a preview counts exactly what will be recorded. */
+export function receiptParts(receipts, size = IMPORT_BATCH) {
+  const groups = new Map(); for (const r of receipts) { const k = articleKey(r.article); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const parts = []; for (const g of groups.values()) { const last = parts.at(-1); if (last && last.length + g.length <= size) last.push(...g); else for (let i = 0; i < g.length; i += size) parts.push(g.slice(i, i + size)); }
+  return parts;
+}
+
 // ---------- CSV export ----------
 const safeCell = (v) => { const s = String(v ?? ""); return `"${(/^[=+\-@\t\r]/u.test(s) && !/^-?\d+(\.\d+)?$/u.test(s) ? "'" : "") + s.replaceAll('"', '""')}"`; };
 export function toCsv(header, rows) { return "\ufeff" + [header, ...rows].map((r) => r.map(safeCell).join(",")).join("\r\n"); }
-export const SHIPMENT_HEADER = ["Article number", "Dispatch no.", "Dispatch date", "Recipient", "Destination", "Service", "Amount receivable (PKR)", "Payment", "Status", "Status source", "Status recorded at", "Age (days)", "Alert level", "Notes", "Official tracking link"];
+export const SHIPMENT_HEADER = ["Article number", "Dispatch no.", "Dispatch date", "Recipient", "Destination", "Service", "Amount receivable (PKR)", "Payment", "Status", "Status source", "Status recorded at", "Age (days)", "Alert level", "Notes", "Official tracking link", "Payment position", "Received (PKR)", "Open (PKR)"];
+export const RECEIPT_HEADER = ["Recorded at", "Article number", "Dispatch no.", "Dispatch date", "Entry", "Amount (PKR)", "Payment date", "Reference", "Note", "Source"];
+export const EVENT_LABEL = { received: "Payment received", undo: "Entry reversed", accept: "Accepted as settled", amount: "Expected amount changed" };
 export function shipmentRows(records, today = todayPK(), bands = DEFAULT_BANDS) {
-  return records.map((r) => { const a = aging(r, today, bands); return [r.article, r.dispatchNo ?? 1, r.booked, r.recipient, r.destination, SERVICE_LABEL[r.service] ?? "", r.amount ?? "", r.payment, STATUS_LABEL[r.status], r.status === "unverified" ? "" : sourceLabel(r.statusSource), r.statusAt ?? "", a.age, a.name, r.notes, officialTrackUrl(r.article)]; });
+  return records.map((r) => { const a = aging(r, today, bands), m = moneyOf(r); return [r.article, r.dispatchNo ?? 1, r.booked, r.recipient, r.destination, SERVICE_LABEL[r.service] ?? "", r.amount ?? "", r.payment, STATUS_LABEL[r.status], r.status === "unverified" ? "" : sourceLabel(r.statusSource), r.statusAt ?? "", a.age, a.name, r.notes, officialTrackUrl(r.article), MONEY_LABEL[m.state], m.received || "", m.open || ""]; });
 }
 
 // ---------- complaints (preparation only: ePost.pk never submits and never creates a reference) ----------
