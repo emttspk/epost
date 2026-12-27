@@ -6,10 +6,10 @@ import type { PaperPreset } from "../engine";
 import type { LabelItem, LabelOutput } from "../label-output";
 
 export function sheetScale(preset: PaperPreset, available: number): number { return Math.max(0.35, Math.min(1, available / (preset.widthMm * 96 / 25.4))); }
-/** `items` holds the labels of this sheet by slot; empty slots stay blank. */
-export function drawSheet(root: HTMLElement, output: LabelOutput, preset: PaperPreset, slots: Array<LabelItem | undefined>, zoom: number): void {
+/** `slots` holds the labels of this sheet; empty slots stay blank. The first `used` slots of a part-used sheet are marked on screen only. */
+export function drawSheet(root: HTMLElement, output: LabelOutput, preset: PaperPreset, slots: Array<LabelItem | undefined>, zoom: number, used = 0): void {
   const style = `--zoom:${zoom};--page-width:${preset.widthMm}mm;--page-height:${preset.heightMm}mm;--label-width:${preset.labelWidthMm}mm;--label-height:${preset.labelHeightMm}mm;--page-padding-x:${preset.columnStartsMm[0]}mm;--page-padding-y:${preset.rowStartsMm[0]}mm;--grid-gap-x:${preset.columnGapMm}mm;--grid-gap-y:${preset.rowGapMm}mm`;
-  root.innerHTML = `<div class="sheet" style="${style}">${slots.map((item, slot) => item ? output.labelMarkup(item.row, item.index, slot) : '<div class="empty-label" aria-hidden="true"></div>').join("")}</div>`;
+  root.innerHTML = `<div class="sheet" style="${style}">${slots.map((item, slot) => item ? output.labelMarkup(item.row, item.index, slot) : `<div class="empty-label" aria-hidden="true">${slot < used ? "Used" : ""}</div>`).join("")}</div>`;
   void drawBarcodes(root, output, new Map(slots.flatMap((item) => (item ? [[item.index, item] as const] : []))));
 }
 /** One label at reading size (dashboard). */

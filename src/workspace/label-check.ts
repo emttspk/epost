@@ -3,7 +3,7 @@ import { KEYS } from "../../site/sync.js";
 import { el } from "../../site/api.js";
 import { getPaperPreset, type PaperPreset, type PaperPresetId } from "../engine";
 import type { LabelOutput } from "../label-output";
-import { rowProblem, type BatchRow } from "./batch";
+import { rowProblem, type BatchInfo, type BatchRow } from "./batch";
 
 /** Remembered print choices (in the account when signed in). Selection and start position are never remembered for another batch. */
 export type LabelPrefs = { layout: PaperPresetId; safe: boolean; accent: boolean; product: boolean; sender: string };
@@ -17,6 +17,8 @@ export const paperOf = (prefs: LabelPrefs): PaperPreset => { const preset = getP
 /** The records as they print: the product line can be left off by choice; the batch itself keeps the customer's value. */
 export const asPrinted = (rows: BatchRow[], prefs: LabelPrefs): BatchRow[] => (prefs.product ? rows : rows.map((row) => (row.product ? { ...row, product: "" } : row)));
 
+/** Print choices for one batch: its own product choice comes on top of the remembered ones. */
+export const batchPrefs = (prefs: LabelPrefs, info: BatchInfo): LabelPrefs => ({ ...prefs, product: prefs.product && info.product !== "off" });
 export const missingSender = (row: BatchRow) => !row.senderName.trim() || !row.senderAddress.trim();
 const FIELD: Record<string, string> = { "tracking text": "article number", "order ID": "order ID", "destination city": "city", landmark: "near by", sender: "sender name", "declared amount and commission": "amount" };
 /** The engine's reason in the customer's words. */
@@ -27,13 +29,18 @@ export function printReason(row: BatchRow, blocker: string | undefined): string 
   if (!fields) return blocker;
   const text = fields.join(" and "); return `${text[0].toUpperCase()}${text.slice(1)} too long for this label`;
 }
-/** Checks every record in small slices, so the page never freezes. Resolves with undefined when a newer check replaced this one. */
-export async function checkLabels(output: LabelOutput, rows: BatchRow[], current: () => boolean, step: (checked: number) => void = () => {}): Promise<Array<string | undefined> | undefined> {
+/** Checks every record in small slices, so the page never freezes. With `fit` (the customer's choice) a record that fails only because of its product is
+ *  replaced in `rows` by a copy without it. Resolves with undefined when a newer check replaced this one. */
+export async function checkLabels(output: LabelOutput, rows: BatchRow[], current: () => boolean, step: (checked: number) => void = () => {}, fit = false): Promise<Array<string | undefined> | undefined> {
   await document.fonts.ready;
-  const reasons = new Array<string | undefined>(rows.length);
+  const reasons = new Array<string | undefined>(rows.length), test = (row: BatchRow) => printReason(row, output.printBlocker(row) ?? rowProblem(row));
   for (let i = 0; i < rows.length;) {
     const until = performance.now() + 24;
-    while (i < rows.length && performance.now() < until) { reasons[i] = printReason(rows[i], output.printBlocker(rows[i]) ?? rowProblem(rows[i])); i += 1; }
+    while (i < rows.length && performance.now() < until) {
+      reasons[i] = test(rows[i]);
+      if (fit && reasons[i] && rows[i].product) { const bare = { ...rows[i], product: "", warnings: rows[i].warnings.filter((w) => !w.startsWith("Text does not fit")) }; if (!test(bare)) { rows[i] = bare; reasons[i] = undefined; } }
+      i += 1;
+    }
     step(i); await new Promise((resolve) => setTimeout(resolve)); if (!current()) return undefined;
   }
   return reasons;

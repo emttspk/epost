@@ -57,7 +57,7 @@ async function labelParity() {
   await old.locator('[data-view="print"]').first().click();
   for (const [size, start] of [["A4", 1], ["A4", 5], ["CUSTOM", 1]]) { await old.locator("#paperPreset").selectOption(size); await old.locator("#printStart").selectOption(String(start)); out[`${size}-${start}`] = { pdf: await save(old, "#savePdf"), print: await popupLabels(old, "#printNow") }; }
   const page = await open(PORT, "/workspace/"); await page.locator("#batchFile").setInputFiles(file(labels)); await page.locator("#importStatus", { hasText: "23 records imported" }).waitFor();
-  await page.goto(`http://127.0.0.1:${PORT}/workspace/labels/`); await page.locator("#labelsCount", { hasText: "23 labels" }).waitFor();
+  await page.goto(`http://127.0.0.1:${PORT}/workspace/labels/`); await page.locator("#labelsCount", { hasText: "23 labels" }).waitFor(); await page.locator("#labelsWork details").evaluate((d) => { d.open = true; });
   for (const [size, start] of [["A4", 1], ["A4", 5], ["CUSTOM", 1]]) {
     await page.locator("#paperPreset").selectOption(size); await page.locator("#startPosition").selectOption(String(start)); await page.waitForFunction(() => !document.querySelector("#checkNote").textContent);
     const pdf = await save(page, "#labelsPdf"), want = out[`${size}-${start}`], d = await difference(want.pdf, pdf, 2); writeFileSync(join(evidence, `labels-${size}-${start}.pdf`), pdf);

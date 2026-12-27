@@ -369,17 +369,19 @@ ws("/workspace/labels/", { title: wsTitle("Labels"), active: "labels", heading: 
 <section class="ws-panel ws-controls" aria-label="Print settings">
 <div class="ws-fields ws-one"><div id="senderBox" class="ws-sender"></div>
 <label>Label size<select id="paperPreset"><option value="A4">A4 · 65 × 44 mm · 18 per sheet</option></select></label>
-<label>Labels<select id="printScope"><option value="selected">Selected records</option><option value="all">All printable records</option></select></label><label hidden>Part<select id="printPart"></select></label>
-<label>Start at<select id="startPosition"></select></label></div>
+<label hidden>Part<select id="printPart"></select></label></div>
 <p class="ws-warn" id="paperNote" hidden></p>
 <label class="ws-check" hidden><input type="checkbox" id="safeArea" checked><span>Keep content inside the HP LaserJet P2055dn printable area</span></label>
 <p id="labelsCount" class="ws-count" role="status"></p>
 <div id="leftOut" class="ws-ask" hidden></div>
+<p id="productNote" class="ws-note" hidden></p>
 <div class="ws-actions"><button class="ws-btn primary" type="button" id="printLabels" disabled>Print</button><button class="ws-btn" type="button" id="labelsPdf" disabled>Download PDF</button></div>
 <p class="form-status" id="labelsStatus" role="status"></p>
 <div id="printedAsk" class="ws-ask" hidden>Did the labels print correctly? <button class="small-btn" type="button" id="printedYes">Yes, record it</button> <button class="small-btn" type="button" id="printedNo">No</button></div>
+<details><summary>More options</summary><div class="ws-fields ws-one"><label>First free label on the sheet<select id="startPosition"></select></label>
+<label>Labels to print<select id="printScope"><option value="selected">Selected records</option><option value="all">All printable records</option></select></label></div>
 <label class="ws-check"><input type="checkbox" id="showProduct" checked><span>Print the product line</span></label>
-<details><summary>More options</summary><div class="ws-fields ws-one"><label>Order caption<input data-caption="order" maxlength="14"></label><label>Near-by caption<input data-caption="nearby" maxlength="14"></label><label>Product caption<input data-caption="product" maxlength="14"></label></div>
+<div class="ws-fields ws-one"><label>Order caption<input data-caption="order" maxlength="14"></label><label>Near-by caption<input data-caption="nearby" maxlength="14"></label><label>Product caption<input data-caption="product" maxlength="14"></label></div>
 <label class="ws-check"><input type="checkbox" id="colorAccent"><span>Green accent (colour printer)</span></label>
 <p class="ws-note">Print one calibration sheet on plain paper before using label stock.</p><div class="ws-actions"><button class="small-btn" type="button" data-calibration="A4">Calibration: A4</button><button class="small-btn" type="button" data-calibration="CUSTOM" hidden>Calibration: 190.5 × 254 mm</button></div></details>
 </section>

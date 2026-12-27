@@ -13,7 +13,7 @@ export async function openBatchBar(root: HTMLElement, changed: (open: OpenBatch)
   const status = el("span", { role: "status", className: "ws-note" }) as HTMLElement;
   let store: Batches, list: BatchInfo[];
   try { store = await Batches.open(); list = await store.list(); } catch (error) { root.replaceChildren(status); status.textContent = error instanceof Error ? error.message : "Your batches could not be opened."; return undefined; }
-  const load = async (info: BatchInfo): Promise<OpenBatch> => { status.textContent = "Opening…"; const rows = await store.rows(info, (n) => { status.textContent = `Opening… ${count(n)} records`; }); const selection = await store.selection(info, rows); store.currentId = info.id; status.textContent = info.invalid ? `${count(info.invalid)} need correction` : "All records complete"; return { store, info, rows, selection }; };
+  const load = async (info: BatchInfo): Promise<OpenBatch> => { status.textContent = "Opening…"; const rows = await store.rows(info, (n) => { status.textContent = `Opening… ${count(n)} records`; }); const selection = await store.selection(info, rows); store.currentId = info.id; status.textContent = info.invalid ? `${count(info.invalid)} need correction` : ""; return { store, info, rows, selection }; };
   if (!list.length) {
     root.replaceChildren(el("div", { className: "ws-empty", id: "noBatch" }, el("b", { textContent: "No batch imported yet." }), el("br"), "Import one file on the ", el("a", { href: "/workspace/", textContent: "Dashboard" }), "; Labels, Money Orders, Tracking and Complaints then use it."));
     return undefined;
