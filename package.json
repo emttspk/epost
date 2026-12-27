@@ -22,6 +22,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test:dynamic-labels": "node tests/dynamic-labels-smoke.mjs",
     "test:site": "node tests/site-smoke.mjs",
+    "test:payments": "node tests/payments.mjs",
     "test:tracking-api": "node tests/tracking-api.mjs",
     "test:isolation": "node tests/isolation-network.mjs",
     "test:admin-transfer": "node tests/admin-transfer.mjs",

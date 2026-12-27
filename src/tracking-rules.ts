@@ -63,13 +63,14 @@ function parseWholeRupees(value: string | number): CommissionCalculation | numbe
   return Number(exactAmount);
 }
 
-/** Calculates label-only VPL/VPP commission using whole-rupee integer arithmetic. */
+/** Calculates label-only VPL/VPP commission using whole-rupee integer arithmetic. Published Ordinary Money Order table (owner approval 2026-12-28, EPOST-007):
+ *  up to and including Rs. 10,000: Rs. 75; above that up to Rs. 20,000: Rs. 100. Larger amounts: Rs. 100 for each full Rs. 20,000, plus the rest by the table. */
 export function calculateCommission(value: string | number): CommissionCalculation {
   const parsed = parseWholeRupees(value);
   if (typeof parsed !== "number") return parsed;
   const fullBlockCommission = Math.floor(parsed / 20_000) * 100;
   const remainder = parsed % 20_000;
-  const remainderCommission = remainder === 0 ? 0 : remainder < 10_000 ? 75 : 100;
+  const remainderCommission = remainder === 0 ? 0 : remainder <= 10_000 ? 75 : 100;
   return {
     ok: true,
     declaredAmount: parsed,

@@ -13,7 +13,7 @@ restrictions. Change them only with the owner. The shared rules live in ONE file
 
 ## Shipment record (table `shipments`, one per customer inside the customer's own Account Durable Object)
 `id`, `article` (text exactly as entered, trimmed; leading zeros kept; never generated), `akey` (upper-case, spaces/`-/._` removed; duplicate matching only), `dno` (dispatch number, 1 = first),
-`booked` (dispatch date, `YYYY-MM-DD`, PKT), `recipient`, `destination`, `service` (`RGL|UMS|VPL|VPP|PARCEL|EMS|OTHER|""`), `amount` (PKR receivable, nullable), `payment` (`pending|received|none`, **independent of status**),
+`booked` (dispatch date, `YYYY-MM-DD`, PKT), `recipient`, `destination`, `service` (`RGL|UMS|VPL|VPP|PARCEL|EMS|OTHER|""`), `amount` (PKR receivable, nullable), `payment` (`pending|received|none`, **independent of status**; the payment position and its history: [PAYMENT_RECONCILIATION.md](PAYMENT_RECONCILIATION.md)),
 `notes`, `status` (`unverified|transit|delivered|returned`), `ssource`, `sat`, `origin` (`api|legacy`), `created`, `updated`. `UNIQUE(akey, dno)`. Limit 20,000 per customer.
 - **Duplicate** = same article and same dispatch date. **Reforward** = same article, different date: added only when the customer confirms, as a separate dispatch record (`dno` 2, 3, …).
 - Import (`POST /api/shipments/import`, ≤ 500 rows per request, every row re-validated on the server; `dryRun` previews). Policies: `onDuplicate` skip|update (details only, never status), `onReforward` skip|add.

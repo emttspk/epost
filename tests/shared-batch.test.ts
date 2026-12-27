@@ -67,7 +67,7 @@ describe("owner rules for article and contact numbers", () => {
     expect(trackingLabelDisplay("PAR12345678", "")).toMatchObject({ prefix: "PAR", showAmountBox: false }); expect(isValuePayable(build([good({ "Tracking Number": "COD12345678" })])[0])).toBe(false);
   });
   it("EPOST-006F: a mixed batch keeps every amount in full; commission exists for VPL and VPP only", () => {
-    const cases: [string, string, number | undefined, number][] = [["COD00000001", "75", 75, 0], ["COD00000002", "9,999", 9999, 0], ["COD00000003", "20000", 20000, 0], ["COD00000004", "100000", 100000, 0], ["VPL00000005", "9999", 9999, 75], ["VPL00000006", "10000", 10000, 100], ["VPP00000007", "20000", 20000, 100], ["VPP00000008", "45500", 45500, 275], ["VPP00000009", "100000", 100000, 500], ["RGL00000010", "500", undefined, 0], ["UMS00000011", "500", undefined, 0], ["PAR00000012", "500", undefined, 0]];
+    const cases: [string, string, number | undefined, number][] = [["COD00000001", "75", 75, 0], ["COD00000002", "9,999", 9999, 0], ["COD00000003", "20000", 20000, 0], ["COD00000004", "100000", 100000, 0], ["VPL00000005", "9999", 9999, 75], ["VPL00000006", "10000", 10000, 75], ["VPP00000007", "20000", 20000, 100], ["VPP00000008", "45500", 45500, 275], ["VPP00000009", "100000", 100000, 500], ["RGL00000010", "500", undefined, 0], ["UMS00000011", "500", undefined, 0], ["PAR00000012", "500", undefined, 0]];
     const rows = build(cases.map(([article, cod]) => good({ "Tracking Number": article, COD: cod })));
     cases.forEach(([article, cod, amount, commission], i) => {
       const display = trackingLabelDisplay(rows[i].tracking, rows[i].cod);

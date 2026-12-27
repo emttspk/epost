@@ -1,5 +1,5 @@
 // Server-side validation of every customer-stored document. Values are stored as data and never rendered as HTML by the server.
-import { DEFAULT_BANDS, validBands } from "../site/ship-core.js";
+import { COD_LIMIT, DEFAULT_BANDS, MAX_COD_AMOUNT, isCod, validBands } from "../site/ship-core.js";
 import { clean } from "./util";
 
 export const BLOB_NAMES = ["business", "profiles", "templates", "lastMapping", "shipments", "settings", "labelPrefs"] as const;
@@ -87,6 +87,7 @@ export function validateBlob(name: BlobName, input: unknown): unknown {
         if (!/^\d{4}-\d{2}-\d{2}$/u.test(booked)) fail("Invalid booking date.");
         const amount = str(raw.amount, 12);
         if (amount && !/^\d{1,9}(\.\d{1,2})?$/u.test(amount)) fail("Invalid amount.");
+        if (Number(amount) > MAX_COD_AMOUNT && isCod({ article: clean(raw.article, 40), service: "" })) fail(COD_LIMIT);
         const status = STATUSES.includes(raw.status as never) ? (raw.status as string) : "unverified";
         const payment = PAYMENTS.includes(raw.payment as never) ? (raw.payment as string) : "none";
         const id = typeof raw.id === "string" && /^[A-Za-z0-9_-]{1,64}$/u.test(raw.id) ? raw.id : fail("Invalid record id.");

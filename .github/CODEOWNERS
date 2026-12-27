@@ -55,3 +55,7 @@
 /tests/experience.test.ts @emttspk
 /tests/experience-api.mjs @emttspk
 /tests/experience-ui.mjs @emttspk
+# Payment reconciliation (EPOST-007)
+/tests/payments.test.ts @emttspk
+/tests/payment-store.test.ts @emttspk
+/tests/payments.mjs @emttspk

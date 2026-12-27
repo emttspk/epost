@@ -210,7 +210,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const b = await body(request, 600_000); if (isResponse(b)) return b;
     if (!Array.isArray(b.rows) || b.rows.length === 0 || b.rows.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
     if (!(await dir.allow(`imp:${user.id}`, 400, 3600))) return json({ error: "Too many imports. Please try again later." }, 429);
-    if (b.dryRun !== true && !(await mayWrite(4 * b.rows.length + 4))) return quota();
+    if (b.dryRun !== true && !(await mayWrite((b.onDuplicate === "update" ? 12 : 4) * b.rows.length + 4))) return quota();
     return json({ result: await account.shipImport(b.rows, { onDuplicate: String(b.onDuplicate ?? "skip"), onReforward: String(b.onReforward ?? "skip"), dryRun: b.dryRun === true, batch: typeof b.batch === "string" && BATCH_ID.test(b.batch) ? b.batch : undefined }) });
   }
   if (path === "shipments/status-import" && method === "POST") {
@@ -219,6 +219,26 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const updates = (b.updates as Record<string, unknown>[]).map((u) => ({ article: clean(u.article, 40), status: clean(u.status, 20), asOf: clean(u.asOf, 10), booked: clean(u.booked, 10) })).filter((u) => u.article && core.STATUSES.includes(u.status));
     if (b.dryRun !== true && !(await mayWrite(4 * updates.length + 4))) return quota();
     return json({ result: await account.shipStatusImport(updates, b.dryRun === true) });
+  }
+  // ---------- payments (records only: nothing here moves money) ----------
+  if (path === "payments/import" && method === "POST") {
+    const b = await body(request, 300_000); if (isResponse(b)) return b;
+    if (!Array.isArray(b.rows) || b.rows.length === 0 || b.rows.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
+    if (!(await dir.allow(`imp:${user.id}`, 400, 3600))) return json({ error: "Too many imports. Please try again later." }, 429);
+    if (b.dryRun !== true && !(await mayWrite(5 * b.rows.length + 4))) return quota();
+    return json({ result: await account.payImport(b.rows as Record<string, unknown>[], b.dryRun === true) });
+  }
+  if (path === "payments/export" && method === "GET") {
+    if (!(await dir.allow(`exp:${user.id}`, 30, 3600))) return json({ error: "Too many exports. Please try again later." }, 429);
+    return new Response(core.toCsv(core.RECEIPT_HEADER, await account.payExport() as unknown[][]), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="epost-payment-history.csv"', "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  }
+  const pay = /^payments\/([A-Za-z0-9_-]{8,64})$/u.exec(path);
+  if (pay && method === "GET") { const r = await account.payGet(pay[1]); return r ? json(r) : json({ error: "Not found." }, 404); }
+  if (pay && method === "POST") {
+    const b = await body(request, 2000); if (isResponse(b)) return b;
+    if (!(await dir.allow(`ship:${user.id}`, 600, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
+    const r = await account.pay(pay[1], b);
+    return r.ok ? json({ record: r.record }) : failure(r);
   }
   // ---------- saved import batches (this customer's own Account object only) ----------
   if (path === "batches" && method === "GET") return json({ batches: await account.batchList() });
@@ -252,7 +272,10 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const r = await account.shipUpdate(ship[1], b);
     return r.ok ? json({ record: r.record }) : failure(r);
   }
-  if (ship && method === "DELETE") return (await account.shipRemove(ship[1])) ? json({ ok: true }) : json({ error: "Not found." }, 404);
+  if (ship && method === "DELETE") {
+    const r = await account.shipRemove(ship[1]);
+    return r === "history" ? json({ error: "This shipment has a payment history and is kept. Set its status to Cancelled instead.", code: "history" }, 409) : r ? json({ ok: true }) : json({ error: "Not found." }, 404);
+  }
   if (path === "complaints/eligible" && method === "GET") return json(await account.complaintEligible(query()));
   if (path === "complaints" && method === "GET") return json(await account.complaintList());
   if (path === "complaints" && method === "POST") {
