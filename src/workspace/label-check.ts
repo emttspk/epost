@@ -3,8 +3,9 @@ import { KEYS } from "../../site/sync.js";
 import { el } from "../../site/api.js";
 import { getPaperPreset, type PaperPreset, type PaperPresetId } from "../engine";
 import type { LabelOutput } from "../label-output";
+import { holdsContact } from "../sender";
 import { rowProblem, type BatchInfo, type BatchRow } from "./batch";
-import { doubtfulColumns } from "./match";
+import { misplacedProduct } from "./match";
 
 /** Remembered print choices (in the account when signed in). Selection and start position are never remembered for another batch. */
 export type LabelPrefs = { layout: PaperPresetId; safe: boolean; accent: boolean; product: boolean };
@@ -15,22 +16,19 @@ export function loadPrefs(allowed: readonly string[]): LabelPrefs {
 export const savePrefs = (prefs: LabelPrefs): void => localStorage.setItem(KEYS.labelPrefs, JSON.stringify(prefs));
 export const allowedLayouts = (user: unknown): string[] => (user as { layouts?: string[] } | null)?.layouts ?? ["A4"];
 export const paperOf = (prefs: LabelPrefs): PaperPreset => { const preset = getPaperPreset(prefs.layout); return preset.safeFrame && !prefs.safe ? { ...preset, safeFrame: false } : preset; };
-/** The records as they print: the product line can be left off by choice; the batch itself keeps the customer's value. */
-export const asPrinted = (rows: BatchRow[], prefs: LabelPrefs): BatchRow[] => (prefs.product ? rows : rows.map((row) => (row.product ? { ...row, product: "" } : row)));
+/** The records as they print. The product line is left off for all by the customer's choice, or for single records whose product is an address or phone number
+ *  (unless the customer asked for those too: "on"). Valid products of the same batch always print; the batch itself keeps every value. */
+export const asPrinted = (rows: BatchRow[], prefs: LabelPrefs, choice?: BatchInfo["product"]): BatchRow[] => rows.map((row) => (row.product && (!prefs.product || (choice !== "on" && misplacedProduct(row))) ? { ...row, product: "" } : row));
 
-/** Print choices for one batch: its own product choice comes on top of the remembered ones. */
-export const batchPrefs = (prefs: LabelPrefs, info: BatchInfo): LabelPrefs => ({ ...prefs, product: prefs.product && info.product !== "off" });
-/** A product column that holds addresses or phone numbers never prints unless the customer asked for it. Also covers batches imported before the import checked this. */
-export function guardProduct(info: BatchInfo, rows: readonly BatchRow[]): boolean {
-  if (info.product || !doubtfulColumns(rows).includes("product")) return false;
-  info.product = "off"; return true;
-}
-export const missingSender = (row: BatchRow) => !row.senderName.trim() || !row.senderAddress.trim();
-const FIELD: Record<string, string> = { "tracking text": "article number", "order ID": "order ID", "destination city": "city", landmark: "near by", sender: "sender name", "declared amount and commission": "amount" };
+/** What the From line of this record still needs. A label never prints without the sender's name, address and contact number. */
+export const senderGap = (row: BatchRow): string | undefined => (!row.senderName.trim() || !row.senderAddress.trim() ? "Choose a sender" : holdsContact(row.senderAddress) ? undefined : "Sender telephone is missing");
+/** A record for the screen while the sender is missing: it says so instead of showing an empty From line. Never used for print or PDF. */
+export const markSender = (row: BatchRow): BatchRow => (senderGap(row) === "Choose a sender" ? { ...row, senderName: "Sender missing", senderAddress: "Add your sender to print" } : row);
+const FIELD: Record<string, string> = { "tracking text": "article number", "order ID": "order ID", "destination city": "city", landmark: "near by", sender: "sender name", "sender address": "sender address and telephone", "declared amount and commission": "amount" };
 /** The engine's reason in the customer's words. */
 export function printReason(row: BatchRow, blocker: string | undefined): string | undefined {
   if (!blocker) return undefined;
-  if (blocker.startsWith("Sender ") && missingSender(row)) return "Choose a sender";
+  if (blocker.startsWith("Sender ") && senderGap(row)) return senderGap(row);
   const fields = /^Text does not fit: (.+)\. Correct/u.exec(blocker)?.[1].split(", ").map((name) => FIELD[name] ?? name);
   if (!fields) return blocker;
   const text = fields.join(" and "); return `${text[0].toUpperCase()}${text.slice(1)} too long for this label`;
@@ -39,7 +37,7 @@ export function printReason(row: BatchRow, blocker: string | undefined): string 
  *  replaced in `rows` by a copy without it. Resolves with undefined when a newer check replaced this one. */
 export async function checkLabels(output: LabelOutput, rows: BatchRow[], current: () => boolean, step: (checked: number) => void = () => {}, fit = false): Promise<Array<string | undefined> | undefined> {
   await document.fonts.ready;
-  const reasons = new Array<string | undefined>(rows.length), test = (row: BatchRow) => rowProblem(row) ?? printReason(row, output.printBlocker(row));
+  const reasons = new Array<string | undefined>(rows.length), test = (row: BatchRow) => rowProblem(row) ?? senderGap(row) ?? printReason(row, output.printBlocker(row));
   for (let i = 0; i < rows.length;) {
     const until = performance.now() + 24;
     while (i < rows.length && performance.now() < until) {

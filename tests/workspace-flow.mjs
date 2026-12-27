@@ -43,30 +43,30 @@ async function run(label, viewport) {
   await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" });
   assert.deepEqual(await page.locator(".ws-services a").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
   for (const kind of ["xlsx"]) { const [d] = await Promise.all([page.waitForEvent("download"), page.locator(`a[href="/samples/epost-sample.${kind}"]`).click()]); assert.equal(d.suggestedFilename(), `epost-sample.${kind}`); }
-  await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "4 records imported");
-  assert.equal(await page.locator("#batchName").innerText(), "epost-sample.xlsx"); assert.equal(await page.locator("#batchCount").innerText(), "4 records"); assert.equal(await page.locator("#countValid").innerText(), "4 valid"); assert.equal(await page.locator("#countInvalid").isVisible(), false);
+  await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "6 records imported");
+  assert.equal(await page.locator("#batchName").innerText(), "epost-sample.xlsx"); assert.equal(await page.locator("#batchCount").innerText(), "6 records"); assert.equal(await page.locator("#countValid").innerText(), "6 valid"); assert.equal(await page.locator("#countInvalid").isVisible(), false);
   await page.locator('#labelPreview canvas[data-verified="true"]').waitFor(); assert.match(await page.locator("#labelPreview").innerText(), /Sample Receiver One/u);
-  assert.match(await page.locator("#batchRecords").innerText(), /VPL00000001[\s\S]*VPP00000002[\s\S]*RGL00000003[\s\S]*UMS00000004/u);
+  assert.match(await page.locator("#batchRecords").innerText(), /VPL00000001[\s\S]*VPP00000002[\s\S]*RGL00000003[\s\S]*UMS00000004[\s\S]*COD00000005[\s\S]*PAR00000006/u);
   assert.equal(await page.locator("#matchPanel .ws-fields:visible").count(), 0, "columns matched without questions");
   await audit(page, `${label} dashboard`); await page.screenshot({ path: `${evidence}/${label}-1-dashboard.png`, fullPage: true });
   assert.ok(bodies.every((b) => !/Sample Receiver|Example Street|0300000000/u.test(b)), "the file and its records stay in the browser"); assert.equal(await shipments(page), 0);
-  ok(`${label}-F01 one upload: columns matched, 4 records validated, label preview with a decoded barcode, nothing sent and no shipment created`);
+  ok(`${label}-F01 one upload: columns matched, 6 records (every postal service) validated, label preview with a decoded barcode, nothing sent and no shipment created`);
 
   // F02 Labels uses the batch directly
   await page.locator('.ws-services a[data-service="labels"]').click(); await page.waitForURL("**/workspace/labels/"); await page.locator("#labelsWork").waitFor();
-  assert.equal(await page.locator("input[type=file]").count(), 0, "Labels never asks for a file"); await page.locator("#labelsCount", { hasText: "Choose or add a sender to print 4 labels" }).waitFor();
-  assert.equal(await page.locator("#sheet .label").count(), 4, "the sheet already shows the records"); assert.equal(await page.locator("#labelsPdf").isDisabled(), true);
-  await page.locator("#senderEdit").click(); for (const [k, v] of Object.entries({ title: "Main", senderName: "Flow Sender", address: "5 Example Road", city: "Lahore" })) await page.locator(`#senderForm [name="${k}"]`).fill(v);
+  assert.equal(await page.locator("input[type=file]").count(), 0, "Labels never asks for a file"); await page.locator("#labelsCount", { hasText: "Choose or add a sender to print 6 labels" }).waitFor();
+  assert.equal(await page.locator("#sheet .label").count(), 6, "the sheet already shows the records"); assert.equal(await page.locator("#labelsPdf").isDisabled(), true);
+  await page.locator("#senderEdit").click(); for (const [k, v] of Object.entries({ title: "Main", senderName: "Flow Sender", address: "5 Example Road", city: "Lahore", telephone: "0300-0000009" })) await page.locator(`#senderForm [name="${k}"]`).fill(v);
   await page.locator("#senderForm button[type=submit]").click();
-  await page.locator("#labelsCount", { hasText: "4 labels · 1 sheet" }).waitFor(); await page.waitForFunction(() => document.querySelectorAll('#sheet canvas[data-verified="true"]').length === 4);
+  await page.locator("#labelsCount", { hasText: "6 labels · 1 sheet" }).waitFor(); await page.waitForFunction(() => document.querySelectorAll('#sheet canvas[data-verified="true"]').length === 6);
   assert.match(await page.locator("#sheet .label").first().innerText(), /Flow Sender/u);
   const pdf = async () => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator("#labelsPdf").click()]); return PDFDocument.load(readFileSync(await d.path())); };
   assert.equal((await pdf()).getPageCount(), 1);
   await page.locator("#labelsWork details").evaluate((d) => { d.open = true; }); await page.locator("#startPosition").selectOption("17"); await page.locator("#labelsCount", { hasText: "2 sheets" }).waitFor(); assert.equal((await pdf()).getPageCount(), 2);
-  await page.locator('[data-pick="0"]').uncheck(); await page.locator("#labelsCount", { hasText: "3 labels" }).waitFor(); assert.equal(await page.locator("#printScope").inputValue(), "selected");
-  const [popup] = await Promise.all([page.waitForEvent("popup"), page.locator("#printLabels").click()]); await popup.waitForSelector(".label"); assert.equal(await popup.locator(".label").count(), 3);
+  await page.locator('[data-pick="0"]').uncheck(); await page.locator("#labelsCount", { hasText: "5 labels" }).waitFor(); assert.equal(await page.locator("#printScope").inputValue(), "selected");
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.locator("#printLabels").click()]); await popup.waitForSelector(".label"); assert.equal(await popup.locator(".label").count(), 5);
   await popup.waitForFunction(() => window.__printed === 1, null, { timeout: 15000 }); assert.ok(await popup.evaluate(() => [...document.querySelectorAll(".label .tracking-value")].every((e) => e.style.fontSize)), "the text is fitted before the print dialog opens"); await popup.close();
-  await page.locator("#printedAsk").waitFor(); await page.locator("#printedNo").click(); await page.locator('[data-pick="0"]').check(); await page.locator("#labelsCount", { hasText: "4 labels" }).waitFor(); // the selection is shared by all modules
+  await page.locator("#printedAsk").waitFor(); await page.locator("#printedNo").click(); await page.locator('[data-pick="0"]').check(); await page.locator("#labelsCount", { hasText: "6 labels" }).waitFor(); // the selection is shared by all modules
   for (const id of ["A4"]) { const [d] = await Promise.all([page.waitForEvent("download"), page.locator(`[data-calibration="${id}"]`).click()]); assert.equal(readFileSync(await d.path()).subarray(0, 5).toString(), "%PDF-"); }
   await audit(page, `${label} labels`); await page.screenshot({ path: `${evidence}/${label}-2-labels.png`, fullPage: true });
   assert.equal(await shipments(page), 0, "printing a label does not record a dispatch");
@@ -74,16 +74,16 @@ async function run(label, viewport) {
 
   // F03 Money Orders, straight after the sender was saved
   await page.goto("/workspace/money-orders/"); await page.locator("#moWork").waitFor(); await page.waitForFunction(() => document.querySelector("#moEligible").textContent === "2");
-  assert.equal(await page.locator("#moAmount").innerText(), "Rs. 4,650"); assert.equal(await page.locator("#moOther").innerText(), "2"); assert.equal(await page.locator("#moFix").innerText(), "0"); assert.equal(await page.locator("input[type=file]").count(), 0);
+  assert.equal(await page.locator("#moAmount").innerText(), "Rs. 4,650"); assert.equal(await page.locator("#moOther").innerText(), "4"); assert.equal(await page.locator("#moFix").innerText(), "0"); assert.equal(await page.locator("input[type=file]").count(), 0);
   assert.match(await page.locator("#moRecords").innerText(), /VPL00000001/u); assert.doesNotMatch(await page.locator("#moRecords").innerText(), /RGL00000003|UMS00000004/u);
   assert.equal(await page.locator("#moGated").isVisible(), true); assert.equal(await page.locator("#moPrint, #moPdf").count(), 0); assert.doesNotMatch(await page.locator("body").innerText(), /MO[\s-]?51/iu);
   await audit(page, `${label} money orders`); await page.screenshot({ path: `${evidence}/${label}-3-money-orders.png`, fullPage: true });
   ok(`${label}-F03 Money Orders: same batch and sender, 2 value-payable records, Rs. 4,650, preview and printing still gated`);
 
   // F04 Tracking: only a confirmed dispatch creates shipments
-  await page.goto("/workspace/tracking/"); await page.locator("#dispatchCount", { hasText: "0 dispatched · 4 not dispatched yet" }).waitFor(); assert.equal(await page.locator("#dispatchGo").isDisabled(), true); assert.equal(await shipments(page), 0);
+  await page.goto("/workspace/tracking/"); await page.locator("#dispatchCount", { hasText: "0 dispatched · 6 not dispatched yet" }).waitFor(); assert.equal(await page.locator("#dispatchGo").isDisabled(), true); assert.equal(await shipments(page), 0);
   await page.locator("#dispatchDate").fill(day(25)); await page.locator("#dispatchSure").check(); await page.locator("#dispatchGo").click();
-  await page.locator("#dispatchStatus", { hasText: "4 recorded as dispatched" }).waitFor(); await page.locator("#trackRows tr").nth(3).waitFor(); assert.equal(await shipments(page), 4); assert.equal(await page.locator("#dispatchForm").isVisible(), false);
+  await page.locator("#dispatchStatus", { hasText: "6 recorded as dispatched" }).waitFor(); await page.locator("#trackRows tr").nth(5).waitFor(); assert.equal(await shipments(page), 6); assert.equal(await page.locator("#dispatchForm").isVisible(), false);
   assert.match(await page.locator("#trackRows").innerText(), /VPL00000001[\s\S]*25 days/u); assert.match(await page.locator('#trackRows a[aria-label*="VPL00000001"]').getAttribute("href"), /^https:\/\/ep\.gov\.pk\/.*VPL00000001$/u);
   await page.locator("#trackRows tr", { hasText: "RGL00000003" }).locator("select").selectOption("delivered"); await page.locator("#actionMsg", { hasText: "Delivered" }).waitFor();
   await page.locator("#trackRows tr", { hasText: "UMS00000004" }).locator("select").selectOption("cancelled"); await page.locator("#actionMsg", { hasText: "Cancelled" }).waitFor();
@@ -91,10 +91,10 @@ async function run(label, viewport) {
   ok(`${label}-F04 Tracking: records become shipments only after the hand-over is confirmed; age, status and official link per article`);
 
   // F05 Complaints: pending only
-  await page.goto("/workspace/complaints/"); await page.locator("#eligibleRows tr").nth(1).waitFor(); assert.equal(await page.locator("#eligibleRows tr").count(), 2);
+  await page.goto("/workspace/complaints/"); await page.locator("#eligibleRows tr").nth(1).waitFor(); assert.equal(await page.locator("#eligibleRows tr").count(), 4);
   assert.doesNotMatch(await page.locator("#eligibleRows").innerText(), /RGL00000003|UMS00000004/u); assert.match(await page.locator("#eligibleLeft").innerText(), /1 .*delivered/iu);
   await page.locator('#eligibleRows [aria-label="Select VPL00000001"]').check(); await page.locator("#newComplaintGo").click(); await page.locator("#newComplaintMsg", { hasText: "Draft prepared" }).waitFor();
-  await page.locator("#cmpList .card").waitFor(); await page.waitForFunction(() => document.querySelectorAll("#eligibleRows tr").length === 1); assert.match(await page.locator("#eligibleRows").innerText(), /VPP00000002/u);
+  await page.locator("#cmpList .card").waitFor(); await page.waitForFunction(() => document.querySelectorAll("#eligibleRows tr").length === 3); assert.match(await page.locator("#eligibleRows").innerText(), /VPP00000002/u);
   assert.equal(await page.evaluate(async () => { const all = (await (await fetch("/api/shipments?q=VPL00000001")).json()).rows; return (await fetch("/api/complaints", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "delay", shipmentIds: [all[0].id] }) })).status; }), 409);
   await audit(page, `${label} complaints`); await page.screenshot({ path: `${evidence}/${label}-5-complaints.png`, fullPage: true });
   ok(`${label}-F05 Complaints: only undelivered dispatches offered; draft prepared for review; the same dispatch cannot get a second active complaint`);
@@ -102,8 +102,8 @@ async function run(label, viewport) {
   // F06 coming back: same batch, same file, no copies
   await page.goto("/workspace/"); await status(page, "is the current batch"); assert.equal(await page.locator("#batchPick option").count(), 2);
   await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "imported before"); assert.equal(await page.locator("#batchPick option").count(), 2);
-  await page.goto("/workspace/tracking/"); await page.locator("#dispatchCount", { hasText: "4 dispatched · 0 not dispatched yet" }).waitFor(); assert.equal(await shipments(page), 4);
-  ok(`${label}-F06 the same file opens its existing batch; confirmed articles are not offered again; still 4 shipments`);
+  await page.goto("/workspace/tracking/"); await page.locator("#dispatchCount", { hasText: "6 dispatched · 0 not dispatched yet" }).waitFor(); assert.equal(await shipments(page), 6);
+  ok(`${label}-F06 the same file opens its existing batch; confirmed articles are not offered again; still 6 shipments`);
 
   // F07 unknown columns are matched once and remembered; F08 correction
   await page.goto("/workspace/"); await status(page, "is the current batch");
@@ -129,7 +129,7 @@ async function run(label, viewport) {
   assert.ok(!(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).includes("epost-workspace"), "sign-out deletes the batches in this browser"); assert.equal(await page.evaluate(() => localStorage.getItem("epost-current-batch")), null);
   ok(`${label}-F09 a saved batch opens on another device exactly as corrected; unsaved ones stay on their device; sign-out clears the browser`);
   const second = `flow-${label}-b-${RUN}@example.com`; await createAccount(w.base, second, { headers });
-  await signIn(page, email); await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "4 records imported"); await ctx.clearCookies(); // session ends without sign-out
+  await signIn(page, email); await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "6 records imported"); await ctx.clearCookies(); // session ends without sign-out
   await signIn(page, second); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.waitForTimeout(600); assert.equal(await page.locator("#batchPanel").isVisible(), false); assert.equal(await page.locator("#batchPick option").count() <= 1, true);
   const stored = () => page.evaluate(() => new Promise((resolve) => { const o = indexedDB.open("epost-workspace"); o.onsuccess = () => { const r = o.result.transaction("rows").objectStore("rows").count(); r.onsuccess = () => { o.result.close(); resolve(r.result); }; }; }));
   for (let i = 0; i < 50 && (await stored()) > 0; i++) await page.waitForTimeout(200);
@@ -138,9 +138,9 @@ async function run(label, viewport) {
   ok(`${label}-F10 another customer on the same browser gets no batch of the previous one, in any module`);
 
   // F11 an outage never deletes a batch
-  await page.goto("/workspace/"); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "4 records imported");
+  await page.goto("/workspace/"); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "6 records imported");
   await page.route("**/api/me", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" })); await page.goto("/workspace/labels/"); await page.locator("#batchBar", { hasText: "Your batches are safe" }).waitFor(); await page.unroute("**/api/me");
-  await page.reload(); await page.locator("#labelsWork").waitFor(); assert.equal(await page.locator("#sheet .label").count(), 4);
+  await page.reload(); await page.locator("#labelsWork").waitFor(); assert.equal(await page.locator("#sheet .label").count(), 6);
   const unexpected = errors.filter((e) => !/status of (401|503)/u.test(e)); assert.deepEqual(unexpected, [], unexpected.join(" | "));
   ok(`${label}-F11 a short service outage shows a message and keeps the batch`);
 

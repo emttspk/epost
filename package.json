@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && node scripts/build-pages.mjs && vite build",
     "test": "vitest run",
     "test:browser": "node tests/browser-smoke.mjs",
+    "test:label-fields": "node tests/label-fields.mjs",
     "test:label-geometry": "node tests/label-geometry-audit.mjs",
     "test:label-parity": "node tests/label-parity-audit.mjs",
     "test:label-overlay": "node tests/label-parity-audit.mjs --overlay",

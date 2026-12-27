@@ -8,8 +8,8 @@ import type { LabelOutput } from "../label-output";
 import { Batches, isValuePayable, rowProblem, type BatchInfo, type BatchRow } from "./batch";
 import { batchLabel, count } from "./batch-bar";
 import type { ImportRequest } from "./import.worker";
-import { allowedLayouts, asPrinted, batchPrefs, checkLabels, guardProduct, loadPrefs, paperOf, reasonList } from "./label-check";
-import { IMPORT_FIELDS, doubtfulColumns, matchColumns } from "./match";
+import { allowedLayouts, asPrinted, checkLabels, loadPrefs, markSender, paperOf, reasonList, senderGap } from "./label-check";
+import { IMPORT_FIELDS, doubtfulColumns, matchColumns, misplacedProduct } from "./match";
 import type { Selection } from "./selection";
 import { RecordsTable, editRecord } from "./records";
 import { remember, remembered } from "./sender";
@@ -74,9 +74,18 @@ async function offerColumns(file: File, sheet: number, id: string): Promise<void
   const mine = generation; reader = new FileReaderWorker();
   const [reply] = await Promise.all([reader.call<ReadReply>({ type: "read", file, sheet }), syncing]); if (mine !== generation) return;
   read = reply; fileName = file.name; currentFile = file; built = info; reopened = true;
-  const found = matchColumns(reply.headers, reply.duplicates); dispatchColumn = found.dispatchColumn; mapping = mergeTemplate(found.mapping, remembered().mapping ?? {}, reply.headers);
+  const found = matchColumns(reply.headers, reply.duplicates), before = info.columns; dispatchColumn = before ? before.dispatchDate ?? "" : found.dispatchColumn;
+  mapping = before ? { ...detectMapping([]), ...Object.fromEntries(IMPORT_FIELDS.map(({ key }) => [key, before[key] ?? ""])) } : mergeTemplate(found.mapping, remembered().mapping ?? {}, reply.headers);
   if (!mapping.tracking) return renderMatch();
-  if (await matched(mine)) renderMatch(doubts.length ? undefined : "");
+  const fresh = await matched(mine); if (!fresh) return;
+  // EPOST-006D left the whole Product column out of some batches. The same file brings those products back; everything else, also corrections, stays.
+  if (!before && fresh.length === rows.length && !rows.some((row) => row.product) && fresh.some((row) => row.product)) {
+    const products = new Map(fresh.map((row) => [row.rowNumber, row.product])); let n = 0;
+    for (const row of rows) { row.product = products.get(row.rowNumber) ?? ""; if (row.product) n += 1; }
+    Object.assign(info, columnsUsed()); const store = await opening; await store.store(info, rows); if (info.saved) await save(); if (mine !== generation) return;
+    await show(); say(`${file.name} was imported before, so its existing batch is open. ${count(n)} product descriptions were added to it.`);
+  }
+  renderMatch(doubts.length ? undefined : "");
 }
 let currentFile: File | undefined;
 async function fingerprintOf(file: File, sheet: number): Promise<string> {
@@ -88,17 +97,11 @@ function openFields() {
   const unclear = new Set(findAmbiguousMappings(read!.headers).filter(({ key }) => !mapping[key]).map(({ key }) => key));
   return IMPORT_FIELDS.filter(({ key, required }) => (required && !mapping[key] && !(key === "phone" && (mapping.mobile2 || mapping.whatsapp))) || unclear.has(key));
 }
-/** The records with the current columns; an optional column that seems to hold something else is left out until the customer chooses it. */
+/** The records with the current columns. Columns that seem to hold something else are pointed out; no value is dropped here (Labels decides for each record). */
 async function matched(mine: number): Promise<BatchRow[] | undefined> {
-  let reply = await reader!.call<{ rows: BatchRow[] }>({ type: "build", mapping, dispatchColumn });
+  const reply = await reader!.call<{ rows: BatchRow[] }>({ type: "build", mapping, dispatchColumn });
   if (mine !== generation) return;
-  if (confirmed) { doubts = []; return reply.rows; }
-  doubts = doubtfulColumns(reply.rows).map((key) => ({ key, column: mapping[key] }));
-  const optional = doubts.filter(({ key }) => !IMPORT_FIELDS.find((field) => field.key === key)!.required);
-  if (optional.length) { // a doubtful optional column is not used until the customer chooses it
-    for (const { key } of optional) mapping[key] = "";
-    reply = await reader!.call<{ rows: BatchRow[] }>({ type: "build", mapping, dispatchColumn }); if (mine !== generation) return;
-  }
+  doubts = confirmed ? [] : doubtfulColumns(reply.rows).map((key) => ({ key, column: mapping[key] }));
   return reply.rows;
 }
 async function build(mine = ++generation): Promise<void> {
@@ -106,7 +109,7 @@ async function build(mine = ++generation): Promise<void> {
   if (!list) return;
   time("validate", started);
   const next: BatchInfo = built ?? { id: crypto.randomUUID(), owner: store.owner, name: fileName, createdAt: Date.now(), updatedAt: Date.now(), total: 0, invalid: 0, saved: false, local: true };
-  next.fingerprint = fingerprint; info = built = next; rows = list; next.product = undefined; if (confirmed && doubtfulColumns(rows).includes("product")) next.product = "on";
+  next.fingerprint = fingerprint; info = built = next; rows = list; next.product = undefined; Object.assign(next, columnsUsed());
   selection = await store.selection(next, rows);
   await show(started);
   try { await store.store(next, rows); store.currentId = next.id; } catch { say("The records are shown, but this browser could not keep them. Free some disk space and import the file again.", true); return; }
@@ -126,12 +129,12 @@ function renderMatch(notice?: string): void {
   if (read!.sheets.length > 1) { const s = el("select", { id: "sheetPick" }, ...read!.sheets.map((name, i) => el("option", { value: String(i), textContent: name, selected: i === read!.sheetIndex }))) as HTMLSelectElement; s.addEventListener("change", () => currentFile && importFile(currentFile, Number(s.value))); form.append(el("div", { className: "ws-fields" }, el("label", {}, "Worksheet", s))); }
   const unsure = new Set(doubts.map(({ key }) => key));
   const needed = IMPORT_FIELDS.filter(({ key }) => open.has(key) || unsure.has(key)), rest = IMPORT_FIELDS.filter(({ key }) => !open.has(key) && !unsure.has(key));
-  for (const { key, column } of doubts) { const label = IMPORT_FIELDS.find((f) => f.key === key)!.label; form.append(el("p", { className: "ws-ask", role: "alert", textContent: mapping[key] ? `The column “${column}” is used for ${label}, but it seems to hold phone numbers. Please check it.` : `The column “${column}” seems to hold addresses or phone numbers, so ${label} is left empty. Choose the column below if it is correct.` })); }
+  for (const { key, column } of doubts) { const label = IMPORT_FIELDS.find((f) => f.key === key)!.label; form.append(el("p", { className: "ws-ask", role: "alert", textContent: key === "product" ? `${count(rows.filter(misplacedProduct).length)} of ${count(rows.filter((row) => row.product).length)} values in “${column}” are addresses or phone numbers; those labels print without a product. If Product is in another column, choose it here.` : `The column “${column}” is used for ${label}, but it seems to hold phone numbers. Please check it.` })); }
   if (open.size) form.append(el("p", { className: "ws-note", textContent: "These columns were not recognised. Match them once; ePost.pk remembers your choice." }));
   if (needed.length) form.append(el("div", { className: "ws-fields" }, ...needed.map(field)));
   const date = el("select", { name: "dispatchColumn" }, el("option", { value: "", textContent: "Not in my file" }), ...headers.filter(Boolean).map((h) => el("option", { value: h, textContent: h, selected: dispatchColumn === h })));
   const use = el("div", { className: "ws-actions" }, el("button", { className: "ws-btn primary", type: "submit", textContent: "Use these columns" }), ...(reopened ? [el("span", { className: "ws-note", textContent: "This replaces corrections made to this batch." })] : []));
-  form.append(el("details", { open: Boolean(notice) }, el("summary", { textContent: `Columns matched by name: ${count(IMPORT_FIELDS.filter(({ key }) => mapping[key]).length)}. Check or change them` }), el("div", { className: "ws-fields" }, ...rest.map(field), el("label", {}, "Dispatch date", date)), ...(needed.length ? [] : [use])), ...(needed.length ? [use] : []));
+  form.append(el("details", { open: Boolean(notice) }, el("summary", { textContent: `${columnCount(columnsUsed())}. Check or change them` }), el("div", { className: "ws-fields" }, ...rest.map(field), el("label", {}, "Dispatch date", date)), ...unusedNote(columnsUsed().unused), ...(needed.length ? [] : [use])), ...(needed.length ? [use] : []));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const data = new FormData(form);
@@ -144,6 +147,22 @@ function renderMatch(notice?: string): void {
   match.replaceChildren(form); match.hidden = false;
   const collapse = notice === "" && !needed.length && read!.sheets.length < 2;
   match.classList.toggle("ws-quiet", collapse);
+}
+
+/** Which column each value came from, and what in the file is not used: nothing is left out silently. */
+function columnsUsed(): { columns: Record<string, string>; unused: string[] } {
+  const columns = Object.fromEntries([...IMPORT_FIELDS.map(({ key }) => [key, mapping[key]]), ["dispatchDate", dispatchColumn]].filter(([, column]) => column)), used = new Set(Object.values(columns));
+  return { columns, unused: read!.headers.filter((h) => h && !used.has(h)) };
+}
+const columnCount = ({ columns, unused }: { columns: Record<string, string>; unused: string[] }) => `Columns: ${count(Object.keys(columns).length)} used${unused.length ? `, ${count(unused.length)} not used` : ""}`;
+const unusedNote = (unused: string[]) => (unused.length ? [el("p", { className: "ws-note", id: "unusedColumns", dir: "auto", textContent: `Not used from your file: ${unused.join(", ")}.${matchSender(unused) ? " The sender is printed from your saved sender profile." : ""}` })] : []);
+const matchSender = (unused: string[]) => { const found = detectMapping(unused); return Boolean(found.senderName || found.senderAddress); };
+/** An opened batch: its columns for reading. Changing them needs the file, which is never kept. */
+function showColumns(batch: BatchInfo): void {
+  match.hidden = !batch.columns; if (!batch.columns) return;
+  const columns = batch.columns, unused = batch.unused ?? [];
+  match.classList.add("ws-quiet");
+  match.replaceChildren(el("details", {}, el("summary", { textContent: columnCount({ columns, unused }) }), el("ul", { id: "columnList" }, ...[...IMPORT_FIELDS, { key: "dispatchDate", label: "Dispatch date" }].filter(({ key }) => columns[key]).map(({ key, label }) => el("li", { dir: "auto", textContent: `${label}: ${columns[key]}` }))), ...unusedNote(unused), el("p", { className: "ws-note", textContent: "To change a column, upload the same file again." })));
 }
 
 // ---------- the current batch ----------
@@ -164,14 +183,15 @@ function counts(): void {
   $("#countValid").textContent = `${count(good)} valid`; const badPill = $("#countInvalid"); badPill.textContent = `${count(bad)} need correction`; badPill.hidden = !bad; badPill.onclick = () => table?.show("problems");
   const note = (service: string, text: string) => { const node = document.querySelector(`[data-service="${service}"] small`); if (node) node.textContent = text; };
   const printable = reasons ? rows.length - reasons.filter(Boolean).length : undefined;
-  note("labels", !good ? "Records need correction" : printable === undefined ? "Checking the label fit…" : noSender ? "Choose a sender" : `${count(printable)} of ${count(rows.length)} can be printed`);
-  const issues = $("#labelIssues"), held = (reasons ?? []).filter((why, i) => why && !rowProblem(rows[i])); issues.hidden = noSender || !held.length;
+  note("labels", !good ? "Records need correction" : printable === undefined ? "Checking the label fit…" : noSender ? `${noSender}` : `${count(printable)} of ${count(rows.length)} can be printed`);
+  const issues = $("#labelIssues"), held = (reasons ?? []).filter((why, i) => why && !rowProblem(rows[i])); issues.hidden = Boolean(noSender) || !held.length;
   if (!issues.hidden) issues.replaceChildren(el("b", { textContent: `Labels: ${count(held.length)} complete record${held.length === 1 ? "" : "s"} cannot be printed yet` }), reasonList(held), "Correct them here, or change the print settings in ", el("a", { href: "/workspace/labels/", textContent: "Labels", style: "text-decoration:underline" }), ". Tracking and Complaints can still use them.");
-  else if (!noSender && info?.product === "off" && doubtfulColumns(rows).includes("product")) { issues.hidden = false; issues.replaceChildren(el("b", { textContent: "Labels print without the product line" }), el("p", { textContent: "The Product column of this batch seems to hold addresses or phone numbers. To print products, upload the file again and choose the right column." })); }
+  const wrong = info?.product === "on" ? 0 : rows.filter((row, i) => misplacedProduct(row) && !reasons?.[i] && !rowProblem(row)).length;
+  if (!noSender && reasons && wrong) { const text = el("p", { id: "wrongProducts", textContent: `${count(wrong)} label${wrong === 1 ? " prints" : "s print"} without a product: the Product cell holds an address or phone number.` }); if (issues.hidden) issues.replaceChildren(text); else issues.append(text); issues.hidden = false; }
   note("money-orders", payable.length ? `${count(ready)} value-payable` : "No VPL/VPP in this batch");
   note("tracking", `${count(tracked)} articles`); note("complaints", "Pending deliveries only");
 }
-let output: LabelOutput | undefined, reasons: Array<string | undefined> | undefined, noSender = false, previews = 0;
+let output: LabelOutput | undefined, reasons: Array<string | undefined> | undefined, noSender: string | undefined, previews = 0;
 /** The first selected record as it prints. With `check` every record is then tested against the label (what Labels will really print). */
 async function preview(check = true): Promise<void> {
   const run = ++previews, list = rows, batch = info!; if (check) reasons = undefined; // another file may be imported while this waits
@@ -181,16 +201,17 @@ async function preview(check = true): Promise<void> {
   box.parentElement!.hidden = index < 0; if (index < 0) return;
   const [{ createLabelOutput }, { drawLabel }, { SenderPicker }, { DEFAULT_CAPTIONS }] = await Promise.all([import("../label-output"), import("./sheet-preview"), import("./sender"), import("../sender")]);
   const user = await syncing; if (stale()) return;
-  const prefs = batchPrefs(loadPrefs(allowedLayouts(user)), batch);
-  const picker = new SenderPicker(document.createElement("div"), () => {}), shown = asPrinted(picker.apply([list[index]]), prefs)[0], view: BatchRow[] = []; view[index] = shown;
+  const prefs = loadPrefs(allowedLayouts(user)), picker = new SenderPicker(document.createElement("div"), () => void preview());
+  const real = asPrinted(picker.apply([list[index]], true), prefs, batch.product)[0], gap = senderGap(real), shown = markSender(real), view: BatchRow[] = []; view[index] = shown;
   output = createLabelOutput({ get rows() { return view; }, captions: { ...DEFAULT_CAPTIONS, ...remembered().captions }, zoom: 1, colorAccent: prefs.accent, paper: () => paperOf(prefs), onPrintRequested() {}, onPrintBlocked() {} });
   drawLabel(box, output, { row: shown, index });
-  $("#previewNote").textContent = shown.senderName && shown.senderAddress ? `Record ${index + 1}, as it prints.` : `Record ${index + 1}. Add your sender details in Labels.`;
-  if (check) void checkAll(output, asPrinted(picker.apply(list), prefs), run);
+  const note = $("#previewNote"); note.className = gap ? "ws-ask" : "ws-note";
+  note.replaceChildren(...(gap ? [`${gap === "Choose a sender" ? "Your sender details are missing" : gap}. Labels cannot be printed yet. `, el("button", { type: "button", className: "small-btn", id: "addSender", textContent: picker.profile ? "Edit sender" : "Add sender", onclick: () => picker.open() })] : [`Record ${index + 1}, as it prints.`]));
+  if (check) void checkAll(output, asPrinted(picker.apply(list, true), prefs, batch.product), run);
 }
 let checks = 0;
 async function checkAll(engine: LabelOutput, printed: BatchRow[], started: number): Promise<void> {
-  const mine = ++checks, batch = info, list = rows; noSender = printed.length > 0 && printed.every((row) => !row.senderName || !row.senderAddress);
+  const mine = ++checks, batch = info, list = rows; noSender = printed.length ? senderGap(printed[0]) : undefined;
   const done = noSender ? printed.map(() => undefined) : await checkLabels(engine, printed, () => mine === checks && batch === info && list === rows, () => {}, batch?.product === "fit");
   if (!done || mine !== checks || batch !== info || list !== rows) return;
   reasons = done; counts(); table?.render(); if (reasons.some(Boolean) && started === previews) void preview(false); time("label-check", 0);
@@ -214,7 +235,7 @@ async function listBatches(): Promise<void> {
 async function openBatch(id: string): Promise<void> {
   const store = await opening, chosen = await store.info(id), started = performance.now(), mine = ++generation; if (!chosen) return;
   say(`Opening ${chosen.name}…`);
-  try { const loaded = await store.rows(chosen); if (mine !== generation) return; info = chosen; rows = loaded; if (guardProduct(chosen, loaded)) void store.keep(chosen).catch(() => {}); selection = await store.selection(chosen, loaded); store.currentId = id; reader?.stop(); reader = undefined; match.hidden = true; await show(started); say(`${chosen.name} is the current batch.`); } catch (error) { say((error as Error).message, true); }
+  try { const loaded = await store.rows(chosen); if (mine !== generation) return; info = chosen; rows = loaded; selection = await store.selection(chosen, loaded); store.currentId = id; reader?.stop(); reader = undefined; showColumns(chosen); await show(started); say(`${chosen.name} is the current batch.`); } catch (error) { say((error as Error).message, true); }
 }
 
 // ---------- controls ----------

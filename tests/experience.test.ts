@@ -1,9 +1,10 @@
 // EPOST-006D customer experience (unit): record selection, honest label reasons, doubtful column matches, layout permission, degraded pages.
 import { describe, expect, it } from "vitest";
-import { IMPORT_FIELDS, doubtfulColumns, matchColumns } from "../src/workspace/match";
-import { allowedLayouts, asPrinted, guardProduct, loadPrefs, paperOf, printReason, type LabelPrefs } from "../src/workspace/label-check";
+import { IMPORT_FIELDS, doubtfulColumns, matchColumns, misplacedProduct } from "../src/workspace/match";
+import { allowedLayouts, asPrinted, loadPrefs, markSender, paperOf, printReason, senderGap, type LabelPrefs } from "../src/workspace/label-check";
 import { Selection, recordId } from "../src/workspace/selection";
-import { buildRows, rowProblem, type BatchInfo, type BatchRow } from "../src/workspace/batch";
+import { buildRows, rowProblem, type BatchRow } from "../src/workspace/batch";
+import { emptyProfile, holdsContact, labelSenderAddress } from "../src/sender";
 import { reviseOrder } from "../src/order-edit";
 import { ValidationError, validateBlob } from "../worker/validate";
 import worker, { type Env } from "../worker/index";
@@ -50,16 +51,36 @@ describe("column matches are not trusted blindly", () => {
     const phones = build(Array.from({ length: 10 }, (_, i) => { const c = cell(i + 1); c[7] = `+92 300-${String(i).padStart(7, "0")}`; return c; }));
     expect(doubtfulColumns(phones)).toEqual(["product"]);
   });
-  it("never prints such a column in a batch imported earlier, unless the customer asked for it", () => {
-    const wrong = build(Array.from({ length: 5 }, (_, i) => { const c = cell(i + 1); c[7] = `${c[2]}, : ${c[1]}`; return c; }));
-    const info = (product?: BatchInfo["product"]) => ({ product }) as BatchInfo, old = info(), kept = info("on"), good = info();
-    expect(guardProduct(old, wrong)).toBe(true); expect(old.product).toBe("off");
-    expect(guardProduct(kept, wrong)).toBe(false); expect(kept.product).toBe("on");
-    expect(guardProduct(good, rows)).toBe(false); expect(good.product).toBeUndefined();
+  it("EPOST-006E: judges each record, so valid products of the same file always print", () => {
+    const A4: LabelPrefs = { layout: "A4", safe: true, accent: false, product: true };
+    const mixed = build(Array.from({ length: 53 }, (_, i) => { const c = cell(i + 1); if (i < 27) c[7] = `${c[2]}, : ${c[1]}`; return c; })), printed = asPrinted(mixed, A4);
+    expect(printed.filter((r) => r.product).map((r) => r.product)).toEqual(mixed.slice(27).map((r) => r.product)); expect(printed.slice(0, 27).every((r) => r.product === "")).toBe(true);
+    expect(mixed[0].product).toMatch(/^House 1/u); expect(asPrinted(mixed, A4, "on").map((r) => r.product)).toEqual(mixed.map((r) => r.product)); expect(asPrinted(mixed, A4, "off")).toEqual(printed); // "off" was set automatically by 006D
+  });
+  it("EPOST-006E: a product is only left out when it really is the address or a phone number", () => {
+    const one = (product: string) => misplacedProduct(build([[...cell(1).slice(0, 7), product]])[0]);
+    for (const wrong of ["House 1 Example Street, : 03000000001", "0300-0000001", "+92 300 0000001", "House 1 Example Street", "Receiver 1, Lahore 0300-0000001"]) expect(one(wrong), wrong).toBe(true);
+    for (const good of ["", "Seeds 1", "SIM card 0300-1234567", "House 1 Example Street, Tomato seeds", "Example", "Lahore Seeds", "Item 0042 x 3", "Barcode 03123456789012", "ٹماٹر کے بیج 500 گرام"]) expect(one(good), good).toBe(false);
   });
   it("leaves ordinary products alone, also in Urdu and with numbers", () => {
     expect(doubtfulColumns(rows)).toEqual([]);
     expect(doubtfulColumns(build([[...cell(1).slice(0, 7), "ٹماٹر کے بیج 500 گرام"], [...cell(2).slice(0, 7), "Item 0042 x 3"], [...cell(3).slice(0, 7), ""]]))).toEqual([]);
+  });
+});
+
+describe("EPOST-006E: the From line", () => {
+  const profile = { ...emptyProfile("p"), senderName: "Example Sender", address: "5 Example Road", city: "Lahore", telephone: "0300-0000009" }, parts = ["address", "city"] as const;
+  it("holds address, city and contact number once each", () => {
+    expect(labelSenderAddress(profile, parts)).toBe("5 Example Road, Lahore, 0300-0000009");
+    expect(labelSenderAddress({ ...profile, address: "5 Example Road, Lahore" }, parts)).toBe("5 Example Road, Lahore, 0300-0000009");
+    expect(labelSenderAddress({ ...profile, address: "5 Example Road, Lahore: 0300-0000001" }, parts)).toBe("5 Example Road, Lahore: 0300-0000001");
+    expect(labelSenderAddress({ ...profile, address: "" }, parts)).toBe(""); expect(labelSenderAddress(undefined, parts)).toBe("");
+    expect(holdsContact("042-35761234")).toBe(true); expect(holdsContact("House 12, Street 345")).toBe(false);
+  });
+  it("names what is missing and never shows an empty From line", () => {
+    const [row] = rows, full = { ...row, senderName: "Example Sender", senderAddress: "5 Example Road, Lahore, 0300-0000009" };
+    expect(senderGap(row)).toBe("Choose a sender"); expect(senderGap({ ...full, senderAddress: "5 Example Road, Lahore" })).toBe("Sender telephone is missing"); expect(senderGap(full)).toBeUndefined();
+    expect(markSender(row)).toMatchObject({ senderName: "Sender missing" }); expect(markSender(full)).toBe(full); expect(row.senderName).toBe("");
   });
 });
 
@@ -73,7 +94,7 @@ describe("label checks and preferences", () => {
   });
   it("leaving the product line off never changes the batch", () => {
     const printed = asPrinted(rows, { ...A4, product: false });
-    expect(printed.every((r) => r.product === "")).toBe(true); expect(rows[0].product).toBe("Seeds 1"); expect(asPrinted(rows, A4)).toBe(rows);
+    expect(printed.every((r) => r.product === "")).toBe(true); expect(rows[0].product).toBe("Seeds 1"); expect(asPrinted(rows, A4)).toEqual(rows);
   });
   it("the custom sheet opens only with a permission, and its geometry is untouched", () => {
     const store = new Map([["epost-label-prefs-v1", JSON.stringify({ layout: "CUSTOM", accent: true, product: false })]]);

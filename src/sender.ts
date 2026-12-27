@@ -72,6 +72,16 @@ export function profileAddress(profile: SenderProfile | undefined, parts: readon
   return [...standard, ...extra].filter(Boolean).join(", ");
 }
 
+/** Seven or more digits, with the usual separators: a contact number inside printed sender text. */
+const CONTACT_IN_TEXT = /(?:\d[\s()-]*){7,}/u;
+export const holdsContact = (text: string): boolean => CONTACT_IN_TEXT.test(text);
+/** The sender address line of a label: address, city and contact number. A part already written in the address is not repeated. */
+export function labelSenderAddress(profile: SenderProfile | undefined, parts: readonly AddressPartKey[], custom: readonly string[] = []): string {
+  const address = profile?.address.trim() ?? "";
+  const repeated = (key: AddressPartKey) => key === "telephone" ? holdsContact(address) : key === "city" && Boolean(profile?.city.trim()) && address.toLowerCase().split(/[,،:;]/u).some((part) => part.trim() === profile!.city.trim().toLowerCase());
+  return profileAddress(profile, [...new Set<AddressPartKey>([...parts, "telephone"])].filter((key) => !repeated(key)), custom);
+}
+
 export type ResolvedSender = { name: string; address: string; nameSource: string; addressSource: string };
 
 export function resolveSender(
