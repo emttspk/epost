@@ -5,7 +5,7 @@ How a customer's columns become fields. Change this only with the owner's approv
 ## Rules
 
 1. **Every upload is confirmed.** After a CSV or XLSX file is chosen, the column screen shows before anything is validated, stored or printed: each field with the chosen column and sample values, the required fields, "Not in my file", the columns that are not used, the warnings, and the worksheet choice. Only **Confirm columns** builds records. The same applies to a tracking or payments file.
-2. **A column is judged by its values, not only its name** (`site/column-map.js`, first 200 non-empty values). A column that does not suit a field is not suggested for it, and the reason is shown.
+2. **Address data is never assigned to a phone or product field automatically.** **A column is judged by its values, not only its name** (`site/column-map.js`, first 200 non-empty values). A column that does not suit a field is not suggested for it, and the reason is shown.
 3. **Refused** (no tick overrides it): text such as names or addresses in Mobile 1, Mobile 2 or WhatsApp; text or phone numbers as an amount; phone numbers or addresses as the article number; phone numbers as the address; one column in two fields. Only the three contact fields may share a column, with a tick.
 4. **Needs a tick:** a Product column that is mostly addresses or phone numbers, and other doubtful matches.
 5. **Nothing is guessed to fill a gap.** An optional field without a suitable column stays blank. A column without a header gets the name "Column N (no name)" and never answers for an unmapped field.
