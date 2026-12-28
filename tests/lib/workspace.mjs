@@ -21,3 +21,12 @@ process.env.TMP = TMP_DIR;
 process.env.TMPDIR = TMP_DIR;
 
 export const evidenceFor = (name) => { const dir = join(EVIDENCE_DIR, name); mkdirSync(dir, { recursive: true }); return dir; };
+
+/** EPOST-007A: every new file stops at the column screen. Waits for it (or for an already approved batch), ticks the warnings when asked and confirms. */
+export async function confirmImport(page) {
+  await page.waitForFunction(() => /Check the columns below|existing batch is open|worksheet has no records|not supported|could not/u.test(document.querySelector("#importStatus")?.textContent ?? ""), null, { timeout: 120000 });
+  const submit = page.locator("#matchForm button[type=submit]");
+  if (!(await submit.count()) || !(await submit.isVisible())) return;
+  if (await page.locator("#matchAck").isVisible()) await page.locator("#matchAck").check();
+  await submit.click(); await submit.waitFor({ state: "detached", timeout: 120000 });
+}

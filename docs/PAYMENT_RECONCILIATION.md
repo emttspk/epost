@@ -40,3 +40,9 @@ Reference only. ePost.pk does not calculate postage or Urgent Money Order fees.
 | Ordinary Money Order commission | up to and including Rs. 10,000: Rs. 75; above that up to Rs. 20,000: Rs. 100 | `2023-09-17-ordinery-money-order-rate.pdf` |
 
 **VPL and VPP commission on labels (owner approval 2026-12-28):** follows the published table, so exactly Rs. 10,000 costs Rs. 75 (before: Rs. 100). Only 10,000, 30,000, 50,000, 70,000 and 90,000 changed, each by Rs. 25. The table ends at Rs. 20,000; for larger amounts ePost.pk adds Rs. 100 for each full Rs. 20,000 and applies the table to the rest. One source: `calculateCommission` in `src/tracking-rules.ts`.
+
+## Outstanding safeguards (recorded in EPOST-007A, not built)
+
+- No switch turns payment writes off.
+- Payment data has no separate backup or export job; a customer can export their own history.
+- Rolling back a release before EPOST-007 does not carry payment marks on shipments with history, and such shipments could then be removed. Roll forward instead of back past EPOST-007.

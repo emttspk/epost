@@ -3,7 +3,7 @@
 // legacy project endpoint (docs/PROJECT_ISOLATION.json forbidden_hosts) is reported by name. The label workspace also imports a
 // fictional file and renders its preview. Serves ./dist (run `npm run build` first) unless SITE_URL is set. Fictional data only.
 import { chromeExecutable } from "./lib/chrome.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -65,7 +65,7 @@ try {
     await page.goto(`${base}/workspace/`, { waitUntil: "networkidle" });
     assert.match(await page.locator("#importDrop").innerText(), /read in your browser, the file itself is never uploaded/);
     const csv = ["Order ID,Name,Cell #,Address,Tracking Number,COD,Product,City,Province", "SYN-1,Synthetic Receiver,03000000001,Synthetic Address 1,VPL000001,500,Synthetic Parcel,Synthetic City,Punjab"].join("\r\n");
-    await page.locator("#batchFile").setInputFiles({ name: "isolation.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await page.locator("#batchFile").setInputFiles({ name: "isolation.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }); await confirmImport(page);
     await page.locator("#importStatus", { hasText: "1 record" }).waitFor({ timeout: 30000 }); assert.match(await page.locator("#saveNote").innerText(), /stays in this browser until you sign out/);
     for (const module of ["labels", "money-orders", "tracking"]) { await page.goto(`${base}/workspace/${module}/`, { waitUntil: "networkidle" }); assert.equal(await page.locator("#batchPick option").count(), 1, module); }
     ok("N02 single import: accurate storage wording; a fictional file read locally and opened by the modules");

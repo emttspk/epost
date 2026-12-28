@@ -4,7 +4,7 @@
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { PW, createAccount, signIn } from "./lib/account.mjs";
 import { Client, startWorker } from "./lib/local-worker.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -26,7 +26,7 @@ const audit = async (page, label) => {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, `overflow on ${label}`);
 };
 const status = (page, text) => page.locator("#importStatus", { hasText: text }).waitFor({ timeout: 30000 });
-const upload = (page, name, rows) => page.locator("#batchFile").setInputFiles({ name, mimeType: "text/csv", buffer: csv(rows) });
+const upload = async (page, name, rows) => { await page.locator("#batchFile").setInputFiles({ name, mimeType: "text/csv", buffer: csv(rows) }); await confirmImport(page); };
 const shipments = (page) => page.evaluate(async () => (await (await fetch("/api/shipments")).json()).total);
 const HEAD = ["Order ID", "Name", "Cell #", "Address", "City", "Province", "Tracking Number", "COD", "Product"];
 
@@ -43,7 +43,7 @@ async function run(label, viewport) {
   await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" });
   assert.deepEqual(await page.locator(".ws-services a").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
   for (const kind of ["xlsx"]) { const [d] = await Promise.all([page.waitForEvent("download"), page.locator(`a[href="/samples/epost-sample.${kind}"]`).click()]); assert.equal(d.suggestedFilename(), `epost-sample.${kind}`); }
-  await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "6 records imported");
+  await page.locator("#batchFile").setInputFiles(SAMPLE); await confirmImport(page); await status(page, "6 records imported");
   assert.equal(await page.locator("#batchName").innerText(), "epost-sample.xlsx"); assert.equal(await page.locator("#batchCount").innerText(), "6 records"); assert.equal(await page.locator("#countValid").innerText(), "6 valid"); assert.equal(await page.locator("#countInvalid").isVisible(), false);
   await page.locator('#labelPreview canvas[data-verified="true"]').waitFor(); assert.match(await page.locator("#labelPreview").innerText(), /Sample Receiver One/u);
   assert.match(await page.locator("#batchRecords").innerText(), /VPL00000001[\s\S]*VPP00000002[\s\S]*RGL00000003[\s\S]*UMS00000004[\s\S]*COD00000005[\s\S]*PAR00000006/u);
@@ -104,20 +104,21 @@ async function run(label, viewport) {
 
   // F06 coming back: same batch, same file, no copies
   await page.goto("/workspace/"); await status(page, "is the current batch"); assert.equal(await page.locator("#batchPick option").count(), 2);
-  await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "imported before"); assert.equal(await page.locator("#batchPick option").count(), 2);
+  await page.locator("#batchFile").setInputFiles(SAMPLE); await confirmImport(page); await status(page, "imported before"); assert.equal(await page.locator("#batchPick option").count(), 2);
   await page.goto("/workspace/tracking/"); await page.locator("#dispatchCount", { hasText: "6 dispatched · 0 not dispatched yet" }).waitFor(); assert.equal(await shipments(page), 6);
   ok(`${label}-F06 the same file opens its existing batch; confirmed articles are not offered again; still 6 shipments`);
 
   // F07 unknown columns are matched once and remembered; F08 correction
   await page.goto("/workspace/"); await status(page, "is the current batch");
   const odd = ["Ref", "Buyer Title", "Mob", "Full Location", "Town", "Region", "Barcode Value", "To Collect", "Goods"], rows = [["01", "Receiver A", "03001234567", "1 Example Road", "Lahore", "Punjab", "RGL00012345", "", "Item"], ["02", "Receiver B", "", "2 Example Road", "Multan", "Punjab", "VPP00000777", "900", "Item"]];
-  await upload(page, "odd.csv", [odd, ...rows]); await status(page, "Choose the column that holds the article");
+  await page.locator("#batchFile").setInputFiles({ name: "odd.csv", mimeType: "text/csv", buffer: csv([odd, ...rows]) }); await status(page, "Check the columns below");
+  assert.equal(await page.locator("#matchForm button[type=submit]").isDisabled(), true, "no article column, nothing to confirm"); assert.match(await page.locator("#unusedSamples").innerText(), /Barcode Value: RGL00012345 · VPP00000777/u);
   const to = { orderId: "Ref", name: "Buyer Title", phone: "Mob", address: "Full Location", city: "Town", province: "Region", tracking: "Barcode Value", cod: "To Collect", product: "Goods" };
-  if (!(await page.locator('[data-match="orderId"]').isVisible())) await page.locator("#matchPanel summary").click();
   for (const [key, header] of Object.entries(to)) await page.locator(`[data-match="${key}"]`).selectOption(header);
   await page.locator("#matchForm button[type=submit]").click(); await status(page, "2 records imported from odd.csv"); assert.match(await page.locator("#batchRecords").innerText(), /RGL00012345|VPP00000777/u);
-  await upload(page, "odd-2.csv", [odd, ["03", "Receiver C", "03001234569", "3 Example Road", "Lahore", "Punjab", "RGL00000888", "", "Item"]]); await status(page, "1 record");
-  assert.equal(await page.locator("#matchPanel .ws-fields:visible").count(), 0, "remembered columns need no second match");
+  await page.locator("#batchFile").setInputFiles({ name: "odd-2.csv", mimeType: "text/csv", buffer: csv([odd, ["03", "Receiver C", "03001234569", "3 Example Road", "Lahore", "Punjab", "RGL00000888", "", "Item"]]) }); await status(page, "Check the columns below");
+  for (const [key, header] of Object.entries(to)) assert.equal(await page.locator(`[data-match="${key}"]`).inputValue(), header, `saved ${key}`);
+  await confirmImport(page); await status(page, "1 record");
   ok(`${label}-F07 unknown column names are matched once and remembered for the next file`);
   await page.locator("#batchPick").selectOption({ index: 2 }); await status(page, "odd.csv is the current batch"); await page.locator("#countInvalid", { hasText: "1 need correction" }).waitFor();
   await page.locator('[data-edit-record="1"]').click(); await page.locator('#recordForm [name="phone"]').fill("03007654321"); await page.locator("#recordForm button[type=submit]").click(); await page.locator("#countValid", { hasText: "2 valid" }).waitFor();
@@ -132,7 +133,7 @@ async function run(label, viewport) {
   assert.ok(!(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).includes("epost-workspace"), "sign-out deletes the batches in this browser"); assert.equal(await page.evaluate(() => localStorage.getItem("epost-current-batch")), null);
   ok(`${label}-F09 a saved batch opens on another device exactly as corrected; unsaved ones stay on their device; sign-out clears the browser`);
   const second = `flow-${label}-b-${RUN}@example.com`; await createAccount(w.base, second, { headers });
-  await signIn(page, email); await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "6 records imported"); await ctx.clearCookies(); // session ends without sign-out
+  await signIn(page, email); await page.locator("#batchFile").setInputFiles(SAMPLE); await confirmImport(page); await status(page, "6 records imported"); await ctx.clearCookies(); // session ends without sign-out
   await signIn(page, second); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.waitForTimeout(600); assert.equal(await page.locator("#batchPanel").isVisible(), false); assert.equal(await page.locator("#batchPick option").count() <= 1, true);
   const stored = () => page.evaluate(() => new Promise((resolve) => { const o = indexedDB.open("epost-workspace"); o.onsuccess = () => { const r = o.result.transaction("rows").objectStore("rows").count(); r.onsuccess = () => { o.result.close(); resolve(r.result); }; }; }));
   for (let i = 0; i < 50 && (await stored()) > 0; i++) await page.waitForTimeout(200);
@@ -141,7 +142,7 @@ async function run(label, viewport) {
   ok(`${label}-F10 another customer on the same browser gets no batch of the previous one, in any module`);
 
   // F11 an outage never deletes a batch
-  await page.goto("/workspace/"); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles(SAMPLE); await status(page, "6 records imported");
+  await page.goto("/workspace/"); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles(SAMPLE); await confirmImport(page); await status(page, "6 records imported");
   await page.route("**/api/me", (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" })); await page.goto("/workspace/labels/"); await page.locator("#batchBar", { hasText: "Your batches are safe" }).waitFor(); await page.unroute("**/api/me");
   await page.reload(); await page.locator("#labelsWork").waitFor(); assert.equal(await page.locator("#sheet .label").count(), 6);
   const unexpected = errors.filter((e) => !/status of (401|503)/u.test(e)); assert.deepEqual(unexpected, [], unexpected.join(" | "));

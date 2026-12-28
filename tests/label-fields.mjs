@@ -4,7 +4,7 @@
 // Writes the field-by-field matrix and screenshots to the evidence folder.
 import { TEST_SENDER, seedSenderProfile } from "./lib/sender.mjs";
 import { chromeExecutable } from "./lib/chrome.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -73,7 +73,7 @@ async function customer(sender = true) {
   await ctx.addInitScript(() => { window.print = () => { window.__printed = true; }; const real = window.fetch; window.fetch = (url, init) => (String(url).startsWith("/api/") ? Promise.resolve(new Response(JSON.stringify(String(url) === "/api/me" ? { user: { id: "fields-user", email: "fields@example.com", name: "Fields", layouts: ["A4", "CUSTOM"] } } : {}), { status: String(url) === "/api/me" ? 200 : 404 })) : real(url, init)); });
   if (sender) await seedSenderProfile(ctx); const page = await ctx.newPage(); page.errors = []; page.on("pageerror", (e) => page.errors.push(e.message)); return page;
 }
-const importFile = async (page, name, list) => { await page.goto(`${BASE}/workspace/`); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles({ name, mimeType: "text/csv", buffer: csv(cells(list)) }); await page.locator("#importStatus", { hasText: `${list.length} record` }).waitFor(); };
+const importFile = async (page, name, list) => { await page.goto(`${BASE}/workspace/`); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles({ name, mimeType: "text/csv", buffer: csv(cells(list)) }); await confirmImport(page); await page.locator("#importStatus", { hasText: `${list.length} record` }).waitFor(); };
 const openLabels = async (page, count) => { await page.goto(`${BASE}/workspace/labels/`); await page.locator("#labelsCount", { hasText: count }).waitFor({ timeout: 30000 }); };
 const download = async (page) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator("#labelsPdf").click()]); return readFileSync(await d.path()); };
 const printed = async (page) => { const [popup] = await Promise.all([page.waitForEvent("popup"), page.locator("#printLabels").click()]); await popup.waitForFunction(() => window.__printed === true, null, { timeout: 30000 }); const labels = await readLabels(popup, "body"); await popup.close(); return labels; };

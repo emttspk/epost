@@ -29,6 +29,9 @@ export async function parseWorkbook(file: File, sheetIndex: number, readSheets: 
   if (rows.length > MAX_IMPORT_ROWS) throw new Error("ROW_LIMIT_20000");
   // An empty worksheet is still switchable when the workbook has others.
   if ((!headers.length || !rows.length) && sheets.length < 2) throw new Error("NO_ROWS_FOUND");
+  // A column with data but no name gets one, so the customer can see it and choose it.
+  const width = rows.reduce((n, row) => Math.max(n, row.length), headers.length);
+  headers = Array.from({ length: width }, (_, i) => headers[i] || (rows.some((row) => String(row[i] ?? "").trim()) ? `Column ${i + 1} (no name)` : ""));
   const unique = dedupeHeaders(headers);
   return { headers: unique.headers, duplicates: unique.duplicates, rows, date1904, sheets, sheetIndex, csv };
 }

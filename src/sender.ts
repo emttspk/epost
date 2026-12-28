@@ -184,7 +184,8 @@ export function mergeTemplate(detected: ImportMapping, saved: Partial<ImportMapp
   const mapping = { ...detected };
   for (const key of Object.keys(mapping) as Array<keyof ImportMapping>) {
     const column = saved[key];
-    if (column && headers.includes(column)) mapping[key] = column;
+    // One column never fills two fields (EPOST-007A).
+    if (column && headers.includes(column) && !Object.entries(mapping).some(([other, used]) => other !== key && used === column)) mapping[key] = column;
   }
   return mapping;
 }

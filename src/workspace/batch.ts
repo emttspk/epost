@@ -12,7 +12,7 @@ import { checkRecord } from "./rules";
 import { Selection } from "./selection";
 
 export type BatchRow = Order & { dispatchDate: string };
-export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; /** The customer's choice for this batch: "fit" prints records without a product that does not fit, "on" also prints products that look like an address or phone number. ("off" from EPOST-006D has no effect any more.) */ product?: "fit" | "off" | "on"; fingerprint?: string; /** Where each value came from: field -> column of the file, and the columns that were not used. Kept on this device. */ columns?: Record<string, string>; unused?: string[] };
+export type BatchInfo = { id: string; owner: string; name: string; createdAt: number; updatedAt: number; total: number; invalid: number; saved: boolean; local: boolean; /** The customer's choice for this batch: "fit" prints records without a product that does not fit, "on" also prints products that look like an address or phone number. ("off" from EPOST-006D has no effect any more.) */ product?: "fit" | "off" | "on"; fingerprint?: string; /** Where each value came from: field -> column of the file, and the columns that were not used. Kept on this device. */ columns?: Record<string, string>; unused?: string[]; /** When the customer confirmed the columns (EPOST-007A). Batches imported before have none. */ approved?: number };
 export type User = { id: string; email: string; name: string };
 
 export const CURRENT_KEY = "epost-current-batch";
@@ -49,10 +49,11 @@ const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => { tx
 let database: Promise<IDBDatabase> | undefined;
 function db(): Promise<IDBDatabase> {
   return (database ??= new Promise((resolve, reject) => {
-    const open = indexedDB.open(DB_NAME, 2);
+    const open = indexedDB.open(DB_NAME, 3);
     open.onupgradeneeded = ({ oldVersion }) => {
       if (oldVersion < 1) { open.result.createObjectStore("batches", { keyPath: "id" }); open.result.createObjectStore("rows", { keyPath: ["batch", "seq"] }); }
-      open.result.createObjectStore("selection", { keyPath: "batch" }); // EPOST-006D
+      if (oldVersion < 2) open.result.createObjectStore("selection", { keyPath: "batch" }); // EPOST-006D
+      open.result.createObjectStore("files", { keyPath: "batch" }); // EPOST-007A: the customer's file, kept on this device to correct the columns
     };
     open.onsuccess = () => { open.result.onversionchange = () => open.result.close(); resolve(open.result); };
     open.onerror = () => reject(open.error);
@@ -118,6 +119,9 @@ export class Batches {
   }
   /** Keeps a choice about the batch itself (not its records) on this device. */
   async keep(info: BatchInfo): Promise<void> { const tx = (await db()).transaction("batches", "readwrite"); tx.objectStore("batches").put({ ...info }); await done(tx); }
+  /** The file a batch came from, kept on this device only so that its columns can be corrected without choosing it again. */
+  async keepFile(id: string, file: File, sheet: number): Promise<void> { const tx = (await db()).transaction("files", "readwrite"); tx.objectStore("files").put({ batch: id, file, sheet }); await done(tx); }
+  async file(id: string): Promise<{ file: File; sheet: number } | undefined> { return await wait((await db()).transaction("files").objectStore("files").get(id)) as { file: File; sheet: number } | undefined; }
   /** Writes the working copy on this device. */
   async store(info: BatchInfo, rows: BatchRow[]): Promise<BatchInfo> {
     Object.assign(info, { local: true, total: rows.length, invalid: rows.reduce((n, row) => n + (rowProblem(row) ? 1 : 0), 0), updatedAt: Date.now() });
@@ -154,8 +158,8 @@ export class Batches {
     if (!part.ok || !meta.ok) throw new Error("Corrected on this device. The copy in your account could not be updated; correct the record again to retry.");
   }
   async forget(id: string): Promise<void> {
-    const tx = (await db()).transaction(["batches", "rows", "selection"], "readwrite");
-    tx.objectStore("batches").delete(id); tx.objectStore("selection").delete(id); tx.objectStore("rows").delete(rowRange(id));
+    const tx = (await db()).transaction(["batches", "rows", "selection", "files"], "readwrite");
+    tx.objectStore("files").delete(id); tx.objectStore("batches").delete(id); tx.objectStore("selection").delete(id); tx.objectStore("rows").delete(rowRange(id));
     await done(tx);
   }
   /** Deletes a batch from this device and from the account. Confirmed dispatches stay in Tracking. */

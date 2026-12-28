@@ -184,6 +184,16 @@ Owner instruction 2026-12-27. Change only with the owner; `tests/experience.test
 - **Administrator transfer:** the first address in `ADMIN_EMAILS` is the owner. Their first use of the console removes every other administrator at once.
 - **Shared daily limit:** run `scripts/epost-quota.ps1` before any staging or production test. Intensive tests run locally only. Never loop a staging suite. The Worker stops large imports at `DAILY_BULK_ROWS` so that sign-in keeps working. Workers Paid needs the owner's approval.
 
+## Column mapping (EPOST-007A) — protected protocols
+
+Owner instruction 2026-12-28. Rules: [docs/COLUMN_MAPPING.md](docs/COLUMN_MAPPING.md). Change only with the owner; `tests/column-map.test.ts` and `tests/mapping.mjs` guard it.
+
+- **Every upload is confirmed** on the column screen before validation or labels, also tracking and payments files. Never import silently.
+- **Never assign address data to a phone or product field.** A column is judged by its values; one column fills one field (contact numbers may share one with a tick).
+- **Saved mappings** only preselect, per customer and per set of column names.
+- **Edit mapping** never changes recorded shipments, payments or complaints and never creates a second batch.
+- **Do not start EPOST-008** until the owner has verified mapping and import accuracy.
+
 ## Payment reconciliation (EPOST-007) — protected protocols
 
 Owner instruction 2026-12-28. Rules, storage and the published tariff: [docs/PAYMENT_RECONCILIATION.md](docs/PAYMENT_RECONCILIATION.md). Change only with the owner; `tests/payments.test.ts`, `tests/payment-store.test.ts` and `tests/payments.mjs` guard it.

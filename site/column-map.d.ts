@@ -1,0 +1,14 @@
+export type ColumnProfile = { filled: number; samples: string[]; phone: number; hasPhone: number; words: number; address: number; amount: number; article: number };
+export type ColumnKind = "phone" | "amount" | "article" | "product" | "place" | "text" | "address";
+export type MappingIssue = { key: string; level: "error" | "warn"; text: string };
+type Field = { key: string; label: string };
+export const PHONE_FIELDS: string[];
+export const TEMPLATES_KEY: string;
+export function profileColumn(values: Iterable<unknown>): ColumnProfile;
+export function columnProblem(kind: ColumnKind, profile: ColumnProfile | undefined): { level: "error" | "warn"; why: string } | undefined;
+export function kindOf(key: string): ColumnKind;
+export function mappingIssues(mapping: Record<string, string>, fields: Field[], profiles: Record<string, ColumnProfile>): MappingIssue[];
+export function safeSuggestion(mapping: Record<string, string>, fields: Field[], profiles: Record<string, ColumnProfile>): { mapping: Record<string, string>; held: string[] };
+export function structureKey(kind: string, headers: readonly string[]): string;
+export function savedMapping(kind: string, headers: readonly string[], duplicates?: readonly string[]): Record<string, string> | undefined;
+export function saveMapping(kind: string, headers: readonly string[], mapping: Record<string, string>): void;
