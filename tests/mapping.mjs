@@ -53,12 +53,18 @@ async function run(label, viewport) {
     await page.evaluate(axe);
     assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.filter((v) => ["serious", "critical", "moderate"].includes(v.impact)).map((v) => v.id)), [], name);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, `overflow on ${name}`);
+    // the column table and every dropdown stay inside the screen (the page check alone misses content clipped by a card)
+    const wide = await page.evaluate(() => [...document.querySelectorAll(".ws-map-table, .ws-map-table select")].filter((n) => n.offsetParent && n.getBoundingClientRect().right > innerWidth + 1).map((n) => `${n.tagName} ${Math.round(n.getBoundingClientRect().right)} of ${innerWidth}; parents ${[n.parentElement, n.closest("form"), n.closest("form").parentElement, n.closest("form").parentElement.parentElement].map((p) => `${p.id || p.className || p.tagName}:${Math.round(p.getBoundingClientRect().width)} ${getComputedStyle(p).display}`).join(", ")}`));
+    assert.deepEqual(wide.slice(0, 2), [], `table wider than the screen on ${name}`);
     await page.screenshot({ path: `${evidence}/${label}-${name}.png`, fullPage: true });
   };
 
   await ready(); await choose("parcels.csv", csv([HEAD, ...ROWS]));
   assert.deepEqual([await value("address"), await value("mobile2"), await value("whatsapp"), await value("product"), await value("phone"), await value("landmark")], ["Full address", "", "", "", "Mobile 1", ""]);
-  assert.match(await page.locator("#sample-address").innerText(), /House 1 Street 1 Model Town/u); assert.match(await page.locator("#unusedSamples").innerText(), /Notes: call first/u);
+  assert.deepEqual(await page.locator("#matchForm table").first().locator("thead th").allInnerTexts(), ["ePost Field", "Uploaded Column Header"]);
+  // EPOST-007B: headers only; no value of any record appears on the column screen, not even in a hidden part of it
+  const shown = await page.locator("#matchForm").textContent(); for (const cell of ROWS.flat()) assert.equal(shown.includes(cell) && !["Punjab", "Lahore", "1500"].includes(cell), false, `the column screen shows a record value: ${cell}`);
+  assert.doesNotMatch(shown, /Model Town|Receiver \d|0300-|VPL000000|محمد|call first|Lahore|1500/u);
   assert.equal((await stored()).batches.length, 0, "nothing exists before the confirmation"); assert.equal(await page.locator("#batchPanel").isVisible(), false);
   await audit("1-check-columns"); ok(`${label}-M01 the reported fault does not happen: address only in Full address, optional columns blank, samples shown, nothing imported yet`);
 
@@ -88,12 +94,14 @@ async function run(label, viewport) {
   await ready(); await status("is the current batch"); await page.locator("#batchPick").selectOption({ label: await page.locator("#batchPick option", { hasText: "parcels.csv" }).innerText() }); await status("parcels.csv is the current batch");
   await page.locator("#batchRecords button", { hasText: /Edit|Correct/u }).first().click(); await page.locator('#recordForm [name="name"]').fill("Corrected Name"); await page.locator("#recordForm button[type=submit]").click(); await page.locator("#recordForm").waitFor({ state: "detached" });
   const sent = await api("shipments/import", "POST", { rows: [{ article: ROWS[0][0], booked: day(3), amount: "1500", recipient: "Recorded before" }] }); assert.ok(sent);
-  const before = JSON.stringify((await api("shipments")).rows);
+  // stored fields only: the age in days is calculated and changes at midnight
+  const recorded = async () => JSON.stringify((await api("shipments")).rows.map((r) => [r.id, r.article, r.booked, r.recipient, r.destination, r.amount, r.status, r.payment, r.received, r.statusAt]));
+  const before = await recorded();
   await page.locator("#editMapping").click(); await status("Check the columns below"); assert.match(await page.locator("#matchForm").innerText(), /correcting the batch “parcels\.csv”/u);
   await field("landmark").selectOption("Notes"); await submit.click(); await status("3 records updated");
   data = await stored(); const rows = data.batches.find((b) => b.name === "parcels.csv"), mine = data.rows.filter((r) => ROWS.some((x) => x[0] === r.tracking));
   assert.equal(data.batches.length, 2); assert.ok(rows); assert.deepEqual(mine.map((r) => r.landmark), ["call first", "call first", "call first"]); assert.equal(mine[0].name, "Corrected Name");
-  assert.equal(JSON.stringify((await api("shipments")).rows), before); ok(`${label}-M05 Edit mapping reads only the changed column again, keeps the correction, the batch and every recorded shipment`);
+  assert.equal(await recorded(), before); ok(`${label}-M05 Edit mapping reads only the changed column again, keeps the correction, the batch and every recorded shipment`);
 
   // a batch imported before this release with the wrong columns: it is pointed out and can be corrected; without the kept file it asks for it
   await page.evaluate(() => new Promise((resolve) => { const o = indexedDB.open("epost-workspace"); o.onsuccess = () => { const tx = o.result.transaction(["batches", "files", "rows"], "readwrite"), store = tx.objectStore("batches"), get = store.getAll(); get.onsuccess = () => { for (const b of get.result) if (b.name === "parcels.csv") { delete b.approved; Object.assign(b.columns, { mobile2: "Full address", whatsapp: "Full address", product: "Full address" }); delete b.fingerprint; store.put(b); tx.objectStore("files").delete(b.id); const r = tx.objectStore("rows").getAll(IDBKeyRange.bound([b.id, 0], [b.id, 9])); r.onsuccess = () => { for (const part of r.result) { for (const row of part.rows) row.mobile2 = row.whatsapp = row.product = row.sourceAddress; tx.objectStore("rows").put(part); } }; } }; tx.oncomplete = () => { o.result.close(); resolve(); }; }; }));
@@ -113,12 +121,21 @@ async function run(label, viewport) {
   await api("shipments/import", "POST", { rows: [{ article: "VPL00000091", booked: day(5), amount: "1500" }] });
   await page.goto("/workspace/tracking/#statusBox");
   await page.locator("#statusFile").setInputFiles({ name: "paid.csv", mimeType: "text/csv", buffer: csv([["Article Number", "Amount", "Received Rs", "Full address"], ["VPL00000091", "1500", "1500", "House 1 Street 1 Model Town"]]) });
-  await page.locator("#statusMap").waitFor(); assert.equal((await api("shipments?q=VPL00000091")).rows[0].received ?? 0, 0);
+  await page.locator("#statusMap").waitFor(); assert.doesNotMatch(await page.locator("#statusMap").textContent(), /VPL00000091|1500|Model Town/u); assert.equal((await api("shipments?q=VPL00000091")).rows[0].received ?? 0, 0);
   const received = page.locator('#statusMap [name="amountReceived"]'); assert.deepEqual(await received.locator("option").allInnerTexts(), ["Not in my file", "Article Number", "Received Rs", "Full address"]);
   assert.equal(await received.inputValue(), ""); await received.selectOption("Full address"); assert.equal(await page.locator("#statusMapConfirm").isDisabled(), true);
   await received.selectOption("Received Rs"); await audit("4-payments-columns"); await page.locator("#statusMapConfirm").click(); await page.locator("#statusPreview", { hasText: "1 to record, Rs. 1,500" }).waitFor();
   await page.locator("#statusGo").click(); await page.locator("#statusPreview", { hasText: "Recorded 1 payment(s), Rs. 1,500" }).waitFor();
   ok(`${label}-M08 the payments file is confirmed before anything is compared or recorded`);
+  // every supported field at once, each against its own source column; a column without a header is left alone
+  const ALL = [["tracking", "Article Number", "PAR00000077"], ["name", "Receiver Name", "Field Receiver"], ["phone", "Mobile 1", "03000000071"], ["mobile2", "Mobile 2", "03010000072"], ["whatsapp", "WhatsApp Number", "03020000073"], ["address", "Full address", "House 7 Street 7 Block 7"], ["city", "City", "Multan"], ["province", "Province", "Punjab"], ["cod", "COD", "2500"], ["orderId", "Order ID", "000777"], ["product", "Product/Quantity", "Tomato seeds x 3"], ["landmark", "Nearby Landmark", "Old clock tower"], ["serial", "Sr. no", "009"], ["orderDate", "Order Date", "05-12-26"], ["email", "Email", "buyer@example.com"], ["facebookName", "Facebook Name", "Buyer Page"]];
+  await ready(); await choose("every.csv", csv([[...ALL.map(([, h]) => h), "Dispatch Date", ""], [...ALL.map(([, , v]) => v), day(2), "stray value"]]));
+  for (const [key, header] of ALL) assert.equal(await value(key), header, key); assert.equal(await page.locator('[name="dispatchColumn"]').inputValue(), "Dispatch Date");
+  await audit("5-every-field"); await submit.click(); await status("1 record imported");
+  const every = (await stored()).rows.find((r) => r.tracking === "PAR00000077");
+  for (const [key, , v] of ALL) assert.equal(key === "address" ? every.sourceAddress : every[key], v, `stored ${key}`);
+  assert.equal(every.dispatchDate, day(2)); assert.ok(!JSON.stringify(every).includes("stray value"));
+  ok(`${label}-M09 all 16 record fields and the dispatch date hold exactly their own column; the unnamed column is ignored`);
   assert.deepEqual(errors, []); await ctx.close();
 }
 try {

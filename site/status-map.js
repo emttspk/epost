@@ -1,7 +1,7 @@
 // EPOST-007A: the column screen for a tracking or payments file. The customer confirms which column is which before anything is read from it.
 import readXlsxFile from "read-excel-file/browser";
 import { parseWorkbook } from "../src/import-file";
-import { columnProblem, kindOf, mappingIssues, profileColumn, saveMapping, savedMapping } from "./column-map.js";
+import { columnProblem, kindOf, mappingIssues, mappingTable, namedFirst, profileColumn, saveMapping, savedMapping } from "./column-map.js";
 import { el } from "./api.js";
 
 const norm = (h) => String(h ?? "").toLowerCase().replace(/[^a-z0-9]/gu, "");
@@ -26,7 +26,7 @@ export async function readSheet(file, sheet = 0) {
 
 /** Shows the columns in `box`. `confirmed(rows)` receives only the chosen columns, under the names ship-core.js reads. */
 export function statusForm(box, sheet, { payments, onSheet, confirmed }) {
-  const { headers, duplicates, rows, sheets, sheetIndex } = sheet, named = headers.filter(Boolean), fields = FIELDS.filter(({ key }) => payments || !PAYMENT_FIELDS.has(key));
+  const { headers, duplicates, rows, sheets, sheetIndex } = sheet, named = namedFirst(headers), fields = FIELDS.filter(({ key }) => payments || !PAYMENT_FIELDS.has(key));
   const profiles = Object.fromEntries(headers.flatMap((h, i) => (h ? [[h, profileColumn(rows.map((row) => row[i]))]] : [])));
   const saved = savedMapping("status", headers, duplicates), taken = new Set();
   const chosen = Object.fromEntries(fields.map(({ key, names }) => {
@@ -36,20 +36,17 @@ export function statusForm(box, sheet, { payments, onSheet, confirmed }) {
     taken.add(use);
     return [key, use];
   }));
-  const sample = (column) => (profiles[column] ? profiles[column].samples.join(" · ") : "");
   const form = el("form", { id: "statusMap", className: "ws-map" });
-  form.append(el("p", {}, el("b", { textContent: "Check your columns. " }), "Nothing is read into your shipments until you confirm."));
+  form.append(el("p", {}, el("b", { textContent: "Match your columns" })));
   if (sheets.length > 1) { const pick = el("select", { id: "statusSheet" }, ...sheets.map((name, i) => el("option", { value: String(i), textContent: name, selected: i === sheetIndex }))); pick.addEventListener("change", () => onSheet(Number(pick.value))); form.append(el("label", {}, "Worksheet ", pick)); }
-  form.append(el("div", { className: "ws-fields" }, ...fields.map(({ key, label }) => {
+  form.append(mappingTable(fields.map(({ key, label }) => {
     // A column named like the amount to collect is never money received (protected payment rule).
     const options = key === "amountReceived" ? named.filter((h) => !AMOUNT_NAMES.includes(norm(h))) : named;
     const select = el("select", { name: key }, el("option", { value: "", textContent: "Not in my file" }), ...options.map((h) => el("option", { value: h, textContent: h, selected: chosen[key] === h })));
     select.dataset.match = key;
-    const hint = el("small", { className: "ws-samples", dir: "auto", textContent: sample(chosen[key]) });
-    select.addEventListener("change", () => { hint.textContent = sample(select.value); });
-    return el("label", {}, label, select, hint);
+    return { label, required: key === "article", select };
   })));
-  const issues = el("div", { id: "statusIssues" }), ack = el("input", { type: "checkbox", id: "statusAck" }), ackRow = el("label", { className: "ws-ack", hidden: true }, ack, " I have checked these warnings.");
+  const issues = el("div", { id: "statusIssues" }), ack = el("input", { type: "checkbox", id: "statusAck" }), ackRow = el("label", { className: "ws-ack", hidden: true }, ack, " Use the columns as chosen.");
   const submit = el("button", { type: "submit", id: "statusMapConfirm", className: "button btn-green", textContent: "Confirm columns" });
   form.append(issues, ackRow, submit);
   const read = () => Object.fromEntries(new FormData(form));

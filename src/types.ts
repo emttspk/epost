@@ -46,7 +46,7 @@ export const FIELDS: Array<{ key: keyof ImportMapping; label: string; aliases: s
   { key: "facebookName", label: "Facebook Name", aliases: ["Facebook Name"], required: false },
   { key: "tracking", label: "Tracking Number", aliases: ["Tracking Number", "Tracking", "Consignment Number"], required: true },
   { key: "cod", label: "Amount to collect (VPL, VPP, COD)", aliases: ["COD", "VPL COD", "COD Amount", "Declared Amount", "VPP COD"], required: false },
-  { key: "product", label: "Product", aliases: ["Product", "Products", "Item"], required: false },
+  { key: "product", label: "Product", aliases: ["Product", "Products", "Item", "Product/Quantity", "Product / Qty"], required: false },
   { key: "city", label: "City", aliases: ["City", "Destination City"], required: true },
   { key: "province", label: "Province", aliases: ["Province", "State"], required: true },
   { key: "landmark", label: "Near by", aliases: ["Nearby Landmark", "Near by", "Landmark", "Nearby Famous Place"], required: false },

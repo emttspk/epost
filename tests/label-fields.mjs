@@ -16,7 +16,7 @@ const project = resolve(fileURLToPath(new URL("..", import.meta.url))), evidence
 const { getDocument } = await import(pathToFileURL(join(project, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.mjs")).href);
 const server = spawn(process.execPath, [join(project, "node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], { cwd: project, stdio: "ignore", env: { ...process.env, VITE_MONITOR_URL: "" }, windowsHide: true });
 const csv = (rows) => Buffer.from("\ufeff" + rows.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\r\n"));
-const HEAD = ["Order ID", "Name", "Mobile 1", "Mobile 2", "WhatsApp Number", "Address", "City", "Province", "Nearby Landmark", "Tracking Number", "COD", "Product", "Sender", "S.Address"];
+const HEAD = ["Order ID", "Name", "Mobile 1", "Mobile 2", "WhatsApp Number", "Address", "City", "Province", "Nearby Landmark", "Tracking Number", "COD", "Product/Quantity", "Sender", "S.Address"]; // EPOST-007B: the combined header must be recognised
 const SERVICES = ["VPL", "VPP", "RGL", "UMS", "COD", "PAR"], AMOUNTS = [10000, 30000, 50000, 70000, 90000, 100000];
 /** The published VPL/VPP commission (owner, EPOST-007) at every amount where it changed, written out so that the test does not repeat the code it checks. COD has none (owner, EPOST-006F). */
 const COMMISSION = { 10000: 75, 30000: 175, 50000: 275, 70000: 375, 90000: 475, 100000: 500 };

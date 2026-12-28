@@ -1,7 +1,7 @@
-/** EPOST-007A: the screen every import goes through. The customer sees each column of the file with sample values and confirms which field it
- *  fills. Nothing is validated, stored or printed before that. */
+/** The screen every import goes through (EPOST-007A, compact since EPOST-007B): ePost field and uploaded column header, nothing from the
+ *  records themselves. Nothing is validated, stored or printed before the customer confirms. */
 import { el } from "../../site/api.js";
-import { mappingIssues, type ColumnProfile } from "../../site/column-map.js";
+import { mappingIssues, mappingTable, namedFirst, type ColumnProfile } from "../../site/column-map.js";
 import type { ImportMapping } from "../types";
 import { IMPORT_FIELDS } from "./match";
 
@@ -19,42 +19,36 @@ export type MappingFormOptions = MappingChoice & {
   onSheet(index: number): void; onConfirm(choice: MappingChoice): void; onCancel(): void;
 };
 
-const sample = (profile: ColumnProfile | undefined) => (!profile ? "" : profile.samples.length ? profile.samples.join(" · ") : "(empty column)");
-
 export function mappingForm(o: MappingFormOptions): HTMLFormElement {
-  const headers = o.headers.filter(Boolean), form = el("form", { id: "matchForm", className: "ws-map" }) as HTMLFormElement;
-  const select = (name: string, chosen: string, label: string, required: string) => {
-    const box = el("select", { name }, el("option", { value: "", textContent: "Not in my file" }), ...headers.map((h) => el("option", { value: h, textContent: h, selected: chosen === h }))) as HTMLSelectElement;
-    if (name !== "dispatchColumn") box.dataset.match = name;
-    const hint = el("small", { className: "ws-samples", id: `sample-${name}`, dir: "auto" }); box.setAttribute("aria-describedby", hint.id);
-    const show = () => { hint.textContent = sample(o.profiles[box.value]); }; box.addEventListener("change", show); show();
-    return el("label", {}, el("span", {}, label, el("em", { textContent: required })), box, hint);
+  const headers = namedFirst(o.headers), form = el("form", { id: "matchForm", className: "ws-map" }) as HTMLFormElement;
+  const row = (name: string, label: string, chosen: string, required: boolean) => {
+    const select = el("select", { name }, el("option", { value: "", textContent: "Not in my file" }), ...headers.map((h) => el("option", { value: h, textContent: h, selected: chosen === h }))) as HTMLSelectElement;
+    if (name !== "dispatchColumn") select.dataset.match = name;
+    return { label, required, select };
   };
-  form.append(el("h2", { textContent: "Check your columns" }), el("p", { className: "ws-note", dir: "auto", textContent: `${o.fileName} · ${o.total.toLocaleString("en-PK")} record${o.total === 1 ? "" : "s"}. Nothing is imported until you confirm.` }));
-  if (o.sheets.length > 1) { const pick = el("select", { id: "sheetPick" }, ...o.sheets.map((name, i) => el("option", { value: String(i), textContent: name, selected: i === o.sheetIndex }))) as HTMLSelectElement; pick.addEventListener("change", () => o.onSheet(Number(pick.value))); form.append(el("div", { className: "ws-fields" }, el("label", {}, "Worksheet", pick))); }
-  const repeated = o.duplicates.length ? [`Several columns have the same name: ${o.duplicates.join(", ")}. None was chosen for you.`] : [];
+  form.append(el("h2", { textContent: "Match your columns" }), el("p", { className: "ws-note", dir: "auto", textContent: `${o.fileName} · ${o.total.toLocaleString("en-PK")} record${o.total === 1 ? "" : "s"}. * required (one contact number).` }));
+  if (o.sheets.length > 1) { const pick = el("select", { id: "sheetPick" }, ...o.sheets.map((name, i) => el("option", { value: String(i), textContent: name, selected: i === o.sheetIndex }))) as HTMLSelectElement; pick.addEventListener("change", () => o.onSheet(Number(pick.value))); form.append(el("div", { className: "ws-fields ws-one" }, el("label", {}, "Worksheet", pick))); }
+  const repeated = o.duplicates.length ? [`Repeated column names: ${o.duplicates.join(", ")}. Choose by hand.`] : [];
   form.append(...[...o.notes, ...repeated].map((textContent) => el("p", { className: "ws-note ws-held", dir: "auto", textContent })));
-  const picker = ({ key, label }: { key: keyof ImportMapping; label: string }) => select(key, o.mapping[key], label, key === "phone" ? " (one contact number is required)" : REQUIRED.has(key) ? " (required)" : "");
+  const field = ({ key, label }: { key: keyof ImportMapping; label: string }) => row(key, label, o.mapping[key], REQUIRED.has(key));
   const rare = SHOWN_FIELDS.filter(({ key }) => RARE.has(key));
-  form.append(el("div", { className: "ws-fields" }, ...SHOWN_FIELDS.filter(({ key }) => !RARE.has(key)).map(picker), select("dispatchColumn", o.dispatchColumn, "Dispatch date", "")),
-    el("details", { id: "otherFields", open: rare.some(({ key }) => o.mapping[key]) }, el("summary", { textContent: "Other fields" }), el("div", { className: "ws-fields" }, ...rare.map(picker))));
-  const unused = el("div", { id: "unusedSamples" }), issues = el("div", { id: "mapIssues", role: "alert" });
-  const ack = el("input", { type: "checkbox", id: "matchAck" }) as HTMLInputElement, ackRow = el("label", { className: "ws-ack", hidden: true }, ack, " I have checked these warnings; use the columns as chosen.");
+  form.append(mappingTable([...SHOWN_FIELDS.filter(({ key }) => !RARE.has(key)).map(field), row("dispatchColumn", "Dispatch date", o.dispatchColumn, false)]),
+    el("details", { id: "otherFields", open: rare.some(({ key }) => o.mapping[key]) }, el("summary", { textContent: "Other fields" }), mappingTable(rare.map(field))));
+  const issues = el("div", { id: "mapIssues", role: "alert" });
+  const ack = el("input", { type: "checkbox", id: "matchAck" }) as HTMLInputElement, ackRow = el("label", { className: "ws-ack", hidden: true }, ack, " Use the columns as chosen.");
   const submit = el("button", { className: "ws-btn primary", type: "submit", textContent: "Confirm columns" }) as HTMLButtonElement;
-  form.append(unused, issues, ackRow, el("div", { className: "ws-actions" }, submit, el("button", { className: "ws-btn", type: "button", id: "cancelMapping", textContent: "Cancel", onclick: () => o.onCancel() })));
+  form.append(issues, ackRow, el("div", { className: "ws-actions" }, submit, el("button", { className: "ws-btn", type: "button", id: "cancelMapping", textContent: "Cancel", onclick: () => o.onCancel() })));
   const read = (): MappingChoice => { const data = new FormData(form); return { mapping: { ...o.mapping, ...Object.fromEntries(SHOWN_FIELDS.map(({ key }) => [key, String(data.get(key) ?? "")])) } as ImportMapping, dispatchColumn: String(data.get("dispatchColumn") ?? "") }; };
   let seen = "";
   const check = () => {
-    const { mapping, dispatchColumn } = read(), found = mappingIssues(mapping, SHOWN_FIELDS, o.profiles), errors = found.filter((i) => i.level === "error"), warnings = found.filter((i) => i.level === "warn");
+    const { mapping } = read(), found = mappingIssues(mapping, SHOWN_FIELDS, o.profiles), errors = found.filter((i) => i.level === "error"), warnings = found.filter((i) => i.level === "warn");
     const missing = SHOWN_FIELDS.filter(({ key }) => REQUIRED.has(key) && !mapping[key]).map(({ label }) => label);
     if (!mapping.phone && !mapping.mobile2 && !mapping.whatsapp) missing.push("a contact number");
     const key = warnings.map((i) => i.text).join("|"); if (key !== seen) { seen = key; ack.checked = false; }
     issues.replaceChildren(...errors.map((i) => el("p", { className: "ws-ask ws-error", dir: "auto", textContent: i.text })), ...warnings.map((i) => el("p", { className: "ws-ask", dir: "auto", textContent: i.text })),
-      ...(missing.length ? [el("p", { className: "ws-note", textContent: `No column chosen for ${missing.join(", ")}. ${mapping.tracking ? "Those records will need correction." : "Choose the article number column to continue."}` })] : []));
+      ...(missing.length ? [el("p", { className: "ws-note", textContent: `Not chosen: ${missing.join(", ")}.` })] : []));
     ackRow.hidden = !warnings.length || errors.length > 0; // nothing to tick while something is refused
     submit.disabled = !mapping.tracking || errors.length > 0 || (warnings.length > 0 && !ack.checked);
-    const used = new Set([...Object.values(mapping), dispatchColumn]), rest = headers.filter((h) => !used.has(h));
-    unused.replaceChildren(...(rest.length ? [el("p", { className: "ws-note", textContent: "Columns of your file that are not used:" }), el("ul", { className: "ws-note" }, ...rest.map((h) => el("li", { dir: "auto", textContent: `${h}: ${sample(o.profiles[h])}` })))] : []));
   };
   form.addEventListener("change", check); check();
   form.addEventListener("submit", (event) => { event.preventDefault(); if (!submit.disabled) { submit.disabled = true; o.onConfirm(read()); } });

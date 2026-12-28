@@ -60,3 +60,6 @@ details.card{margin:14px 0;padding:12px 16px}details.card>summary{cursor:pointer
 .table-wrap td .hint{margin:4px 0 0;font-size:13px;max-width:260px}.table-wrap select.small-btn{max-width:190px}
 
 button.btn-line{background:transparent}#regDone button.btn-green{border:1.5px solid var(--green-950)}
+
+/* EPOST-007B column table */
+.ws-map-table{width:100%;max-width:560px;min-width:0;white-space:normal;border-collapse:collapse;table-layout:fixed;margin:8px 0;font-size:14px}.ws-map-table th,.ws-map-table td{text-align:left;padding:3px 6px;border-bottom:1px solid #eceee8}.ws-map-table th:first-child{width:40%}.ws-map-table tbody th{font-size:13px;font-weight:600;overflow-wrap:anywhere}.ws-map-table select{width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:7px;border:1.5px solid #9aa89f;border-radius:8px;background:#fff}

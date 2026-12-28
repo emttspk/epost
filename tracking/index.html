@@ -30,7 +30,7 @@
 <details class="card" id="importBox"><summary><b>Import a spreadsheet (CSV or Excel .xlsx)</b></summary>
 <p>First row = column names. Dates are read day first (05/01/2026 is 5 January). Keep the article column formatted as <b>Text</b> in Excel so leading zeros survive; ePost.pk never changes an article number you give it and never invents one.</p>
 <label>Choose file <input type="file" id="importFile" accept=".csv,.xlsx,text/csv"></label>
-<div id="importMap" hidden><h3>Match your columns</h3><div class="form" id="mapGrid" style="max-width:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))"></div>
+<div id="importMap" hidden><h3>Match your columns</h3><div id="mapGrid"></div>
 <div class="form" style="max-width:none;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><label>Article already recorded with the same date<select id="onDuplicate"><option value="skip">Skip it</option><option value="update">Update its details (never its status)</option></select></label><label>Article already recorded with a different date<select id="onReforward"><option value="skip">Skip it</option><option value="add">Add it as a separate re-forwarded dispatch</option></select></label></div>
 <div id="importPreview" class="notice" role="status"></div><div class="cta-row"><button class="button btn-green" type="button" id="importGo" disabled>Import</button><button class="button btn-line" type="button" id="importCancel">Cancel</button></div></div></details>
 <details class="card" id="statusBox"><summary><b>Update statuses from a tracking file you already have</b></summary>
