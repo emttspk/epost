@@ -184,7 +184,8 @@ function textValue(value: unknown): string {
 }
 
 export function normalizeRows(headers: string[], rows: unknown[][], mapping: ImportMapping, sourceIsCsv = false, date1904 = false, sender?: { binding: SenderBinding; profile: SenderProfile | undefined }): Order[] {
-  const headerIndex = new Map(headers.map((header, index) => [header, index]));
+  // A column without a name must never answer for a field that has no column (EPOST-007A).
+  const headerIndex = new Map(headers.map((header, index) => [header, index] as const).filter(([header]) => header !== ""));
   const orders = rows.map((cells, index) => {
     const value = (key: keyof ImportMapping): string => {
       const mapped = mapping[key];

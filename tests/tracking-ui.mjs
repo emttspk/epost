@@ -1,7 +1,7 @@
 // EPOST-006 tracking, import, aging, complaints, dashboard and admin screens in a real browser (desktop + mobile) against a LOCAL Worker. Fictional data only.
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { Client, startWorker } from "./lib/local-worker.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -113,10 +113,10 @@ async function run(label, viewport) {
   await page.locator("#trackMsg.err").waitFor(); assert.match(await page.locator("#trackMsg").innerText(), /already recorded/);
 
   // bulk: the file is imported once on the dashboard; Tracking confirms the dispatch with the dates of the file
-  await page.goto("/workspace/"); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles(csvFile);
-  await page.locator("#importStatus.ok", { hasText: "1,203 records imported" }).waitFor();
+  await page.goto("/workspace/"); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles(csvFile); await page.locator("#importStatus", { hasText: "Check the columns below" }).waitFor();
   assert.equal(await page.locator('[data-match="tracking"]').inputValue(), "Tracking No"); assert.equal(await page.locator('[name="dispatchColumn"]').inputValue(), "Dispatch Date");
   assert.equal(await page.locator('[data-match="cod"]').inputValue(), "COD Amount"); assert.equal(await page.locator('[data-match="city"]').inputValue(), "Delivery City"); assert.equal(await page.locator('[data-match="name"]').inputValue(), "Receiver Name");
+  await confirmImport(page); await page.locator("#importStatus.ok", { hasText: "1,203 records imported" }).waitFor();
   await page.goto("/workspace/tracking/"); await page.locator("#dispatchGo", { hasText: "Confirm dispatch of 1,201 articles" }).waitFor(); assert.equal(await page.locator("#dispatchFromFile").isChecked(), true);
   await page.locator("#dispatchSure").check(); await page.screenshot({ path: `${evidence}/${label}-dispatch.png`, fullPage: true }); await page.locator("#dispatchGo").click();
   await page.locator("#dispatchStatus", { hasText: "1,200 recorded as dispatched" }).waitFor({ timeout: 60000 }); await page.locator("#dispatchAgainNote", { hasText: "already recorded with another dispatch date" }).waitFor();
@@ -139,7 +139,7 @@ async function run(label, viewport) {
   page.once("dialog", (d) => d.accept()); await page.locator("#trackRows tr select").first().selectOption("transit");
   await page.locator("#trackRows tr", { hasText: "In transit · Recorded by you" }).waitFor();
   await page.locator("#filters [name=q]").fill("");
-  await page.locator("#statusBox summary").click(); await page.locator("#statusFile").setInputFiles(statusFile);
+  await page.locator("#statusBox summary").click(); await page.locator("#statusFile").setInputFiles(statusFile); await page.locator("#statusMapConfirm").click();
   await page.locator("#statusPreview", { hasText: "would change" }).waitFor(); assert.match(await page.locator("#statusPreview").innerText(), /2 shipment\(s\) would change; 0 already match; 1 not in your records/);
   await page.locator("#statusGo").click(); await page.locator("#statusPreview", { hasText: "Updated 2" }).waitFor();
   await page.locator("#filters [name=q]").fill("RGL00001001"); await page.locator("#trackRows tr", { hasText: "Your tracking import" }).waitFor(); await page.locator("#filters [name=q]").fill("");

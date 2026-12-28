@@ -3,7 +3,7 @@
 // Limits are generous guards against regressions, not targets; the measured numbers are written to the evidence folder.
 import { seedSenderProfile } from "./lib/sender.mjs";
 import { chromeExecutable } from "./lib/chrome.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -40,7 +40,7 @@ async function current(base, n) {
   const { ctx, page, heap, take } = await session(base), out = { records: n };
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/workspace/", { waitUntil: "networkidle" }); out.dashboardKB = take().kB;
-  const t = Date.now(); await page.locator("#batchFile").setInputFiles({ name: `bench-${n}.csv`, mimeType: "text/csv", buffer: file(n) });
+  const t = Date.now(); await page.locator("#batchFile").setInputFiles({ name: `bench-${n}.csv`, mimeType: "text/csv", buffer: file(n) }); await confirmImport(page);
   await page.waitForFunction(() => performance.getEntriesByName("epost:first-preview").length > 0, null, { timeout: 60000 }); await page.locator("#importStatus", { hasText: "imported" }).waitFor(); out.importToPreviewMs = Date.now() - t;
   const m = await marks(page); out.parseMs = m.parse; out.validateMs = m.validate; out.firstPreviewMs = m["first-preview"]; const net = take(); out.importKB = net.kB; out.importSentBytes = net.sent; out.dashboardHeapMB = await heap();
   out.modules = {};

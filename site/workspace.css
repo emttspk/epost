@@ -165,3 +165,6 @@ button.ws-pill{border:0;font:inherit;font-size:.8rem;font-weight:700;cursor:poin
 .ws-pager{flex-wrap:wrap}
 .ws-sheet .empty-label{display:grid;place-items:center;color:#555;font:600 13px/1 Arial,sans-serif}.ws-note .small-btn{margin-left:4px}
 #senders{scroll-margin-top:90px}.ws-sender p{margin:auto 0}
+/* EPOST-007A column screen */
+.ws-map h2{margin:0 0 4px;font-size:18px}.ws-fields label em{font-style:normal;font-weight:400;color:var(--ws-muted)}.ws-samples{display:block;font-size:12px;font-weight:400;color:var(--ws-muted);overflow-wrap:anywhere}
+.ws-held{margin:0 0 6px}.ws-error{font-weight:650}.ws-ack{display:flex;gap:8px;align-items:center;font-size:14px}.ws-ack[hidden]{display:none}

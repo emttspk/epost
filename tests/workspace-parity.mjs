@@ -5,7 +5,7 @@
 // REFERENCE_PROJECT=<folder> serves the harness from another checkout (used once to compare with the release before EPOST-006C).
 import { seedSenderProfile } from "./lib/sender.mjs";
 import { chromeExecutable } from "./lib/chrome.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -57,7 +57,7 @@ async function labelParity() {
   await old.locator("#applyMapping").click(); await old.getByText("Review every parcel.").waitFor(); if ((await old.locator("#selectAll").innerText()).startsWith("Select")) await old.locator("#selectAll").click();
   await old.locator('[data-view="print"]').first().click();
   for (const [size, start] of [["A4", 1], ["A4", 5], ["CUSTOM", 1]]) { await old.locator("#paperPreset").selectOption(size); await old.locator("#printStart").selectOption(String(start)); out[`${size}-${start}`] = { pdf: await save(old, "#savePdf"), print: await popupLabels(old, "#printNow") }; }
-  const page = await open(PORT, "/workspace/"); await page.locator("#batchFile").setInputFiles(file(labels)); await page.locator("#importStatus", { hasText: "23 records imported" }).waitFor();
+  const page = await open(PORT, "/workspace/"); await page.locator("#batchFile").setInputFiles(file(labels)); await confirmImport(page); await page.locator("#importStatus", { hasText: "23 records imported" }).waitFor();
   await page.goto(`http://127.0.0.1:${PORT}/workspace/labels/`); await page.locator("#labelsCount", { hasText: "23 labels" }).waitFor(); await page.locator("#labelsWork details").evaluate((d) => { d.open = true; });
   for (const [size, start] of [["A4", 1], ["A4", 5], ["CUSTOM", 1]]) {
     await page.locator("#paperPreset").selectOption(size); await page.locator("#startPosition").selectOption(String(start)); await page.waitForFunction(() => !document.querySelector("#checkNote").textContent);
@@ -68,7 +68,7 @@ async function labelParity() {
   assert.deepEqual([...old.errors, ...page.errors], []);
 }
 async function moneyParity() {
-  const page = await open(PORT, "/workspace/"); await page.locator("#batchFile").setInputFiles(file(orders)); await page.locator("#importStatus", { hasText: "6 records imported" }).waitFor().catch(async (e) => { throw new Error(`import: ${await page.locator("#importStatus").innerText()} ${page.errors.join("; ")}`, { cause: e }); });
+  const page = await open(PORT, "/workspace/"); await page.locator("#batchFile").setInputFiles(file(orders)); await confirmImport(page); await page.locator("#importStatus", { hasText: "6 records imported" }).waitFor().catch(async (e) => { throw new Error(`import: ${await page.locator("#importStatus").innerText()} ${page.errors.join("; ")}`, { cause: e }); });
   const make = async (cnic) => { await page.goto(`http://127.0.0.1:${PORT}/workspace/money-orders/`); await page.locator("#moOutput #moPdf:not([disabled])").waitFor({ timeout: 30000 });
     // The stored reference has another sender on every record and shorter fictional article numbers than an import accepts, so only this test sets them per record.
     await page.evaluate(async () => { const { SenderPicker } = await import("/src/workspace/sender.ts"), real = SenderPicker.prototype.apply; SenderPicker.prototype.apply = function (rows) { return real.call(this, rows).map((row, i) => ({ ...row, senderName: `Seed ${i + 1}`, senderAddress: `Synthetic Sender Road ${i + 1}`, tracking: `VPL${String(i + 1).padStart(6, "0")}` })); }; });

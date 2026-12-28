@@ -3,7 +3,7 @@
 // Fictional data only. Nothing here touches production or any other project.
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { Client, startWorker } from "./lib/local-worker.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
@@ -50,7 +50,7 @@ try {
     ok(`${name}-J2 register, confirm by emailed link, sign in`);
     // J3 one import on the dashboard
     await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" });
-    await page.locator("#batchFile").setInputFiles({ name: "fictional.csv", mimeType: "text/csv", buffer: csv([HEAD, rec(1), rec(2), rec(3)]) });
+    await page.locator("#batchFile").setInputFiles({ name: "fictional.csv", mimeType: "text/csv", buffer: csv([HEAD, rec(1), rec(2), rec(3)]) }); await confirmImport(page);
     await page.locator("#importStatus", { hasText: "3 records imported" }).waitFor(); await page.locator('#labelPreview canvas[data-verified="true"]').waitFor();
     ok(`${name}-J3 fictional CSV imported once on the dashboard with an automatic label preview`);
     // J4 Labels: sender profile, sheet preview, PDF

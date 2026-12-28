@@ -1,24 +1,27 @@
 /** Dashboard import: one file, read once, validated once, then used by all four services. */
 import { $, el } from "../../site/api.js";
 import { startSync } from "../../site/sync.js";
-import { detectMapping, findAmbiguousMappings } from "../engine";
-import { mergeTemplate } from "../sender";
+import { columnProblem, kindOf, safeSuggestion, saveMapping, savedMapping, type ColumnProfile } from "../../site/column-map.js";
+import { detectMapping } from "../engine";
+import { reviseOrder } from "../order-edit";
 import type { ImportMapping } from "../types";
 import type { LabelOutput } from "../label-output";
 import { Batches, isValuePayable, rowProblem, type BatchInfo, type BatchRow } from "./batch";
 import { batchLabel, count } from "./batch-bar";
 import type { ImportRequest } from "./import.worker";
 import { allowedLayouts, asPrinted, checkLabels, loadPrefs, markSender, paperOf, reasonList, senderGap } from "./label-check";
+import { SHOWN_FIELDS, mappingForm, type MappingChoice } from "./mapping-form";
 import { IMPORT_FIELDS, doubtfulColumns, matchColumns, misplacedProduct } from "./match";
+import { checkRecord } from "./rules";
 import type { Selection } from "./selection";
 import { RecordsTable, editRecord } from "./records";
-import { remember, remembered } from "./sender";
+import { remembered } from "./sender";
 
 const ERRORS: Record<string, string> = {
   FILE_SIZE_LIMIT_25MB: "The file is larger than 25 MB.", ROW_LIMIT_20000: "A batch holds up to 20,000 records. Split the file and import the parts.",
   NO_ROWS_FOUND: "The file needs a header row and at least one record.", CSV_UNCLOSED_QUOTE: "The CSV file has an unclosed quotation mark.",
 };
-type ReadReply = { headers: string[]; duplicates: string[]; sheets: string[]; sheetIndex: number; total: number; ms: number };
+type ReadReply = { headers: string[]; duplicates: string[]; sheets: string[]; sheetIndex: number; total: number; profiles: Record<string, ColumnProfile>; ms: number };
 
 class FileReaderWorker {
   private worker = new Worker(new URL("./import.worker.ts", import.meta.url), { type: "module" }); private id = 0;
@@ -34,9 +37,7 @@ class FileReaderWorker {
 
 const panel = $("#batchPanel"), status = $("#importStatus"), input = $<HTMLInputElement>("#batchFile"), drop = $("#importDrop"), pick = $<HTMLSelectElement>("#batchPick"), match = $("#matchPanel");
 let reader: FileReaderWorker | undefined, read: ReadReply | undefined, mapping: ImportMapping = detectMapping([]), dispatchColumn = "", fileName = "";
-let info: BatchInfo | undefined, built: BatchInfo | undefined, fingerprint = "", rows: BatchRow[] = [], selection: Selection, table: RecordsTable | undefined, generation = 0;
-/** Columns that were matched by name but hold something else, and whether the customer has confirmed the matches of this file. */
-let doubts: { key: keyof ImportMapping; column: string }[] = [], confirmed = false, reopened = false;
+let info: BatchInfo | undefined, fingerprint = "", rows: BatchRow[] = [], selection: Selection, table: RecordsTable | undefined, generation = 0;
 const say = (text: string, bad = false) => { status.textContent = text; status.className = `form-status ${bad ? "err" : "ok"}`; };
 const message = (error: unknown) => { const code = error instanceof Error ? error.message : ""; return ERRORS[code] ?? (/^[A-Z0-9_]+$/u.test(code) || !code ? "This file could not be read. Save it as .xlsx or CSV and try again." : code); };
 const time = (name: string, started: number) => performance.measure(`epost:${name}`, { start: started, end: performance.now() });
@@ -45,108 +46,107 @@ const syncing = startSync(["profiles", "templates", "lastMapping", "labelPrefs"]
 const opening = syncing.then(() => Batches.open());
 
 // ---------- reading a file ----------
+/** The batch the next chosen file belongs to, when the customer asked to correct its columns and the file is no longer on this device. */
+let relink: BatchInfo | undefined;
 async function importFile(file: File, sheet = 0): Promise<void> {
-  const mine = ++generation, started = performance.now();
+  const mine = ++generation, started = performance.now(), target = relink; relink = undefined;
   if (!/\.(xlsx|csv)$/iu.test(file.name)) return say(/\.xls$/iu.test(file.name) ? "Old .xls files are not supported. Save the sheet as .xlsx or CSV and try again." : "Choose an Excel (.xlsx) or CSV file.", true);
-  say(`Reading ${file.name}…`); match.hidden = true;
-  reader?.stop(); reader = new FileReaderWorker(); built = undefined; doubts = []; confirmed = reopened = false;
+  say(`Reading ${file.name}…`);
   try {
+    const print = await fingerprintOf(file, sheet), store = await opening;
     // The same file again opens the batch it already created (with its corrections) instead of a second copy.
-    fingerprint = await fingerprintOf(file, sheet);
-    const known = (await (await opening).list()).find((b) => b.fingerprint === fingerprint);
+    const known = target ? undefined : (await store.list()).find((b) => b.fingerprint === print);
     if (mine !== generation) return;
-    if (known) { await openBatch(known.id); say(`${file.name} was imported before, so its existing batch is open.`); return await offerColumns(file, sheet, known.id); }
-    const [reply] = await Promise.all([reader.call<ReadReply>({ type: "read", file, sheet }), syncing]);
-    if (mine !== generation) return;
-    time("parse", started); read = reply; fileName = file.name; currentFile = file;
-    const found = matchColumns(reply.headers, reply.duplicates); dispatchColumn = found.dispatchColumn;
-    mapping = mergeTemplate(found.mapping, remembered().mapping ?? {}, reply.headers);
-    if (!reply.total) { renderMatch("This worksheet has no records. Choose another worksheet."); return say("This worksheet has no records.", true); }
-    const open = openFields();
-    if (open.some((field) => field.key === "tracking")) { renderMatch(); return say("Choose the column that holds the article / tracking number.", true); }
-    await build(mine);
-    renderMatch(open.length || doubts.length ? undefined : "");
-  } catch (error) { if (mine === generation) say(message(error), true); }
+    if (known) {
+      await openBatch(known.id); if (info?.id !== known.id) return;
+      await store.keepFile(known.id, file, sheet).catch(() => {});
+      if (info.approved) return say(`${file.name} was imported before, so its existing batch is open.`);
+    }
+    await mapColumns(file, sheet, print, target ?? (known ? info : undefined), started);
+  } catch (error) { say(message(error), true); }
 }
-/** A file that was imported before: its batch stays as it is, but the columns can still be corrected. */
-async function offerColumns(file: File, sheet: number, id: string): Promise<void> {
-  if (info?.id !== id) return;
-  const mine = generation; reader = new FileReaderWorker();
-  const [reply] = await Promise.all([reader.call<ReadReply>({ type: "read", file, sheet }), syncing]); if (mine !== generation) return;
-  read = reply; fileName = file.name; currentFile = file; built = info; reopened = true;
-  const found = matchColumns(reply.headers, reply.duplicates), before = info.columns; dispatchColumn = before ? before.dispatchDate ?? "" : found.dispatchColumn;
-  mapping = before ? { ...detectMapping([]), ...Object.fromEntries(IMPORT_FIELDS.map(({ key }) => [key, before[key] ?? ""])) } : mergeTemplate(found.mapping, remembered().mapping ?? {}, reply.headers);
-  if (!mapping.tracking) return renderMatch();
-  const fresh = await matched(mine); if (!fresh) return;
-  // EPOST-006D left the whole Product column out of some batches. The same file brings those products back; everything else, also corrections, stays.
-  if (!before && fresh.length === rows.length && !rows.some((row) => row.product) && fresh.some((row) => row.product)) {
-    const products = new Map(fresh.map((row) => [row.rowNumber, row.product])); let n = 0;
-    for (const row of rows) { row.product = products.get(row.rowNumber) ?? ""; if (row.product) n += 1; }
-    Object.assign(info, columnsUsed()); const store = await opening; await store.store(info, rows); if (info.saved) await save(); if (mine !== generation) return;
-    await show(); say(`${file.name} was imported before, so its existing batch is open. ${count(n)} product descriptions were added to it.`);
-  }
-  renderMatch(doubts.length ? undefined : "");
+/** Reads the file and shows the column screen. Only the customer's confirmation builds records. */
+async function mapColumns(file: File, sheet: number, print: string, target: BatchInfo | undefined, started = performance.now()): Promise<void> {
+  const mine = ++generation;
+  reader?.stop(); reader = new FileReaderWorker();
+  const [reply] = await Promise.all([reader.call<ReadReply>({ type: "read", file, sheet }), syncing]);
+  if (mine !== generation) return;
+  time("parse", started); read = reply; fileName = file.name; fingerprint = print;
+  const found = matchColumns(reply.headers, reply.duplicates), before = target?.columns, notes: string[] = [];
+  // `strict`: an earlier choice for another file never puts a doubtful column into the product field (a phone field refuses text outright).
+  const held = (chosen: Partial<ImportMapping>, strict = false) => {
+    const clean = detectMapping([]);
+    for (const { key, label } of SHOWN_FIELDS) {
+      const column = chosen[key]; if (!column || !reply.headers.includes(column)) continue;
+      const problem = columnProblem(kindOf(key), reply.profiles[column]);
+      if (problem && (problem.level === "error" || (strict && kindOf(key) === "product"))) notes.push(`“${column}” was not chosen for ${label}: ${problem.why}.`); else clean[key] = column;
+    }
+    return clean;
+  };
+  const saved = savedMapping("batch", reply.headers, reply.duplicates) as (Partial<ImportMapping> & { dispatchDate?: string }) | undefined;
+  let dispatch = found.dispatchColumn;
+  if (target?.approved && before) { mapping = held(before as Partial<ImportMapping>); dispatch = before.dispatchDate ?? ""; }
+  else if (saved) { mapping = held(saved, true); dispatch = saved.dispatchDate ?? ""; notes.unshift("Your saved choice for files with these columns is filled in. Check it."); }
+  else { const safe = safeSuggestion(found.mapping, SHOWN_FIELDS, reply.profiles); mapping = { ...detectMapping([]), ...safe.mapping }; notes.push(...safe.held); }
+  if (target) notes.unshift(`You are correcting the batch “${target.name}”. ${target.columns ? "Corrections you made are kept for fields whose column you do not change." : "Corrections made to its records are replaced."} Shipments, payments and complaints already recorded are not changed.`);
+  if (!reply.total) notes.unshift("This worksheet has no records. Choose another worksheet.");
+  panel.hidden = $("#batchDetail").hidden = true; match.hidden = false; match.classList.remove("ws-quiet");
+  match.replaceChildren(mappingForm({
+    fileName, headers: reply.headers, duplicates: reply.duplicates, sheets: reply.sheets, sheetIndex: reply.sheetIndex, total: reply.total, profiles: reply.profiles, mapping, dispatchColumn: dispatch, notes,
+    onSheet: (next) => { void (async () => { try { await mapColumns(file, next, await fingerprintOf(file, next), target); } catch (error) { say(message(error), true); } })(); },
+    onConfirm: (choice) => { void confirmColumns(file, reply.sheetIndex, target, choice).catch((error) => say(message(error), true)); },
+    onCancel: () => { generation += 1; void restore(); say("Import cancelled. Nothing was changed."); },
+  }));
+  if (reply.total) say("Check the columns below, then press Confirm columns."); else { say("This worksheet has no records.", true); match.querySelector<HTMLButtonElement>("button[type=submit]")!.remove(); }
+  match.scrollIntoView({ block: "nearest" });
 }
-let currentFile: File | undefined;
+/** Back to the batch that was open before the column screen. */
+async function restore(): Promise<void> {
+  match.hidden = true; if (!info) return;
+  showColumns(info); await show();
+}
 async function fingerprintOf(file: File, sheet: number): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return `${sheet}:${[...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
-/** Required label columns that are still unmatched, or matched by more than one column of the file. */
-function openFields() {
-  const unclear = new Set(findAmbiguousMappings(read!.headers).filter(({ key }) => !mapping[key]).map(({ key }) => key));
-  return IMPORT_FIELDS.filter(({ key, required }) => (required && !mapping[key] && !(key === "phone" && (mapping.mobile2 || mapping.whatsapp))) || unclear.has(key));
+/** Records of a corrected batch: only fields whose column changed take the file's value again; corrections elsewhere stay. */
+function keepCorrections(fresh: BatchRow[], old: BatchRow[], target: BatchInfo, columns: Record<string, string>): void {
+  const before = target.columns; if (!before) return;
+  const same = IMPORT_FIELDS.map(({ key }) => key).filter((key) => (before[key] ?? "") === (columns[key] ?? "") && (columns[key] || target.approved));
+  fresh.forEach((row, i) => {
+    const earlier = old[i], patch = Object.fromEntries(same.filter((key) => earlier[key] !== row[key]).map((key) => [key, earlier[key]]));
+    if (Object.keys(patch).length) { reviseOrder(fresh, i, patch, false); checkRecord(fresh[i]); }
+  });
 }
-/** The records with the current columns. Columns that seem to hold something else are pointed out; no value is dropped here (Labels decides for each record). */
-async function matched(mine: number): Promise<BatchRow[] | undefined> {
-  const reply = await reader!.call<{ rows: BatchRow[] }>({ type: "build", mapping, dispatchColumn });
+async function confirmColumns(file: File, sheet: number, target: BatchInfo | undefined, choice: MappingChoice): Promise<void> {
+  const mine = ++generation, started = performance.now(), store = await opening;
+  mapping = choice.mapping; dispatchColumn = choice.dispatchColumn;
+  const list = (await reader!.call<{ rows: BatchRow[] }>({ type: "build", mapping, dispatchColumn })).rows;
   if (mine !== generation) return;
-  doubts = confirmed ? [] : doubtfulColumns(reply.rows).map((key) => ({ key, column: mapping[key] }));
-  return reply.rows;
-}
-async function build(mine = ++generation): Promise<void> {
-  const started = performance.now(), store = await opening, list = await matched(mine);
-  if (!list) return;
   time("validate", started);
-  const next: BatchInfo = built ?? { id: crypto.randomUUID(), owner: store.owner, name: fileName, createdAt: Date.now(), updatedAt: Date.now(), total: 0, invalid: 0, saved: false, local: true };
-  next.fingerprint = fingerprint; info = built = next; rows = list; next.product = undefined; Object.assign(next, columnsUsed());
-  selection = await store.selection(next, rows);
+  const columns = columnsUsed();
+  if (target) {
+    const old = await store.rows(target); if (mine !== generation) return;
+    const alike = list.filter((row, i) => old[i] && (["tracking", "name", "address"] as const).some((key) => row[key] && row[key] === old[i][key])).length;
+    if (old.length !== list.length || alike < list.length * 0.9) { await restore(); return say(`${file.name} does not hold the records of “${target.name}”, so nothing was changed. Upload it on its own to make a new batch.`, true); }
+    keepCorrections(list, old, target, columns.columns);
+  }
+  const next: BatchInfo = target ?? { id: crypto.randomUUID(), owner: store.owner, name: file.name, createdAt: Date.now(), updatedAt: Date.now(), total: 0, invalid: 0, saved: false, local: true };
+  next.fingerprint = fingerprint; next.approved = Date.now(); next.product = undefined; Object.assign(next, columns);
+  info = next; rows = list; selection = await store.selection(next, rows);
+  saveMapping("batch", read!.headers, { ...mapping, dispatchDate: dispatchColumn });
+  showColumns(next);
   await show(started);
-  try { await store.store(next, rows); store.currentId = next.id; } catch { say("The records are shown, but this browser could not keep them. Free some disk space and import the file again.", true); return; }
+  try { await store.store(next, rows); await store.keepFile(next.id, file, sheet); store.currentId = next.id; } catch { say("The records are shown, but this browser could not keep them. Free some disk space and import the file again.", true); return; }
   if (next.saved) await save();
   await listBatches();
-  say(`${count(next.total)} record${next.total === 1 ? "" : "s"} imported from ${fileName}.`);
+  say(`${count(next.total)} record${next.total === 1 ? "" : "s"} ${target ? "updated" : "imported"} from ${file.name}.`);
 }
-
-// ---------- column matching: only what could not be matched automatically ----------
-function renderMatch(notice?: string): void {
-  const open = new Set(openFields().map(({ key }) => key)), headers = read!.headers;
-  const field = ({ key, label, required }: (typeof IMPORT_FIELDS)[number]) => {
-    const select = el("select", { name: key }, el("option", { value: "", textContent: "Not in my file" }), ...headers.filter(Boolean).map((h) => el("option", { value: h, textContent: h, selected: mapping[key] === h }))); select.dataset.match = key;
-    return el("label", {}, `${label}${required ? " *" : ""}`, select);
-  };
-  const form = el("form", { id: "matchForm" }) as HTMLFormElement;
-  if (read!.sheets.length > 1) { const s = el("select", { id: "sheetPick" }, ...read!.sheets.map((name, i) => el("option", { value: String(i), textContent: name, selected: i === read!.sheetIndex }))) as HTMLSelectElement; s.addEventListener("change", () => currentFile && importFile(currentFile, Number(s.value))); form.append(el("div", { className: "ws-fields" }, el("label", {}, "Worksheet", s))); }
-  const unsure = new Set(doubts.map(({ key }) => key));
-  const needed = IMPORT_FIELDS.filter(({ key }) => open.has(key) || unsure.has(key)), rest = IMPORT_FIELDS.filter(({ key }) => !open.has(key) && !unsure.has(key));
-  for (const { key, column } of doubts) { const label = IMPORT_FIELDS.find((f) => f.key === key)!.label; form.append(el("p", { className: "ws-ask", role: "alert", textContent: key === "product" ? `${count(rows.filter(misplacedProduct).length)} of ${count(rows.filter((row) => row.product).length)} values in “${column}” are addresses or phone numbers; those labels print without a product. If Product is in another column, choose it here.` : `The column “${column}” is used for ${label}, but it seems to hold phone numbers. Please check it.` })); }
-  if (open.size) form.append(el("p", { className: "ws-note", textContent: "These columns were not recognised. Match them once; ePost.pk remembers your choice." }));
-  if (needed.length) form.append(el("div", { className: "ws-fields" }, ...needed.map(field)));
-  const date = el("select", { name: "dispatchColumn" }, el("option", { value: "", textContent: "Not in my file" }), ...headers.filter(Boolean).map((h) => el("option", { value: h, textContent: h, selected: dispatchColumn === h })));
-  const use = el("div", { className: "ws-actions" }, el("button", { className: "ws-btn primary", type: "submit", textContent: "Use these columns" }), ...(reopened ? [el("span", { className: "ws-note", textContent: "This replaces corrections made to this batch." })] : []));
-  form.append(el("details", { open: Boolean(notice) }, el("summary", { textContent: `${columnCount(columnsUsed())}. Check or change them` }), el("div", { className: "ws-fields" }, ...rest.map(field), el("label", {}, "Dispatch date", date)), ...unusedNote(columnsUsed().unused), ...(needed.length ? [] : [use])), ...(needed.length ? [use] : []));
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const data = new FormData(form);
-    for (const { key } of IMPORT_FIELDS) mapping[key] = String(data.get(key) ?? "");
-    dispatchColumn = String(data.get("dispatchColumn") ?? "");
-    if (!mapping.tracking) return say("Choose the column that holds the article / tracking number.", true);
-    remember({ mapping }); confirmed = true;
-    try { await build(); renderMatch(""); } catch (error) { say(message(error), true); }
-  });
-  match.replaceChildren(form); match.hidden = false;
-  const collapse = notice === "" && !needed.length && read!.sheets.length < 2;
-  match.classList.toggle("ws-quiet", collapse);
+/** Change the columns of the open batch: with the file kept on this device, or else by choosing it again. */
+async function editMapping(): Promise<void> {
+  const batch = info!, store = await opening, kept = await store.file(batch.id);
+  if (kept) return mapColumns(kept.file, kept.sheet, await fingerprintOf(kept.file, kept.sheet), batch);
+  relink = batch; say(`Choose the file “${batch.name}” came from. It is no longer kept in this browser.`); input.value = ""; input.click();
 }
 
 /** Which column each value came from, and what in the file is not used: nothing is left out silently. */
@@ -154,15 +154,23 @@ function columnsUsed(): { columns: Record<string, string>; unused: string[] } {
   const columns = Object.fromEntries([...IMPORT_FIELDS.map(({ key }) => [key, mapping[key]]), ["dispatchDate", dispatchColumn]].filter(([, column]) => column)), used = new Set(Object.values(columns));
   return { columns, unused: read!.headers.filter((h) => h && !used.has(h)) };
 }
-const columnCount = ({ columns, unused }: { columns: Record<string, string>; unused: string[] }) => `Columns: ${count(Object.keys(columns).length)} used${unused.length ? `, ${count(unused.length)} not used` : ""}`;
 const unusedNote = (unused: string[]) => (unused.length ? [el("p", { className: "ws-note", id: "unusedColumns", dir: "auto", textContent: `Not used from your file: ${unused.join(", ")}.${matchSender(unused) ? " The sender is printed from your saved sender profile." : ""}` })] : []);
 const matchSender = (unused: string[]) => { const found = detectMapping(unused); return Boolean(found.senderName || found.senderAddress); };
-/** An opened batch: its columns for reading. Changing them needs the file, which is never kept. */
+/** The columns of the open batch, with a warning when they were never confirmed or do not fit together. */
 function showColumns(batch: BatchInfo): void {
-  match.hidden = !batch.columns; if (!batch.columns) return;
-  const columns = batch.columns, unused = batch.unused ?? [];
-  match.classList.add("ws-quiet");
-  match.replaceChildren(el("details", {}, el("summary", { textContent: columnCount({ columns, unused }) }), el("ul", { id: "columnList" }, ...[...IMPORT_FIELDS, { key: "dispatchDate", label: "Dispatch date" }].filter(({ key }) => columns[key]).map(({ key, label }) => el("li", { dir: "auto", textContent: `${label}: ${columns[key]}` }))), ...unusedNote(unused), el("p", { className: "ws-note", textContent: "To change a column, upload the same file again." })));
+  match.hidden = false; match.classList.add("ws-quiet");
+  const columns = batch.columns ?? {}, unused = batch.unused ?? [], used = SHOWN_FIELDS.filter(({ key }) => columns[key]);
+  const shared = used.filter(({ key }) => !["phone", "mobile2", "whatsapp"].includes(key) && used.some((other) => other.key !== key && columns[other.key] === columns[key]));
+  const odd = batch.approved ? [] : doubtfulColumns(rows).map((key) => columns[key]).filter(Boolean);
+  // A copy that came from the account does not say how its columns were chosen, so there only the records themselves can show a fault.
+  const misfiled = rows.filter((row) => row.sourceAddress && [row.mobile2, row.whatsapp, row.product].includes(row.sourceAddress)).length, unknown = batch.approved || (!batch.columns && batch.saved);
+  const warning = shared.length ? `One column fills several fields here: ${shared.map(({ label, key }) => `${label} (${columns[key]})`).join(", ")}. Correct the columns before you print.`
+    : misfiled ? `${count(misfiled)} record${misfiled === 1 ? " holds" : "s hold"} the address as a mobile number or product. Correct the columns before you print.`
+    : unknown ? "" : `The columns of this batch were matched automatically and never confirmed.${odd.length ? ` Check “${odd.join("”, “")}”.` : ""} Check them before you print.`;
+  const button = el("button", { className: "ws-btn", type: "button", id: "editMapping", textContent: "Edit mapping" }); button.addEventListener("click", () => void editMapping().catch((error) => say(message(error), true)));
+  match.replaceChildren(...(warning ? [el("p", { className: "ws-ask", id: "columnWarning", role: "alert", dir: "auto", textContent: warning })] : []),
+    ...(used.length ? [el("details", {}, el("summary", { textContent: `Columns: ${count(Object.keys(columns).length)} used${unused.length ? `, ${count(unused.length)} not used` : ""}` }), el("ul", { id: "columnList" }, ...[...used, { key: "dispatchDate", label: "Dispatch date" }].filter(({ key }) => columns[key]).map(({ key, label }) => el("li", { dir: "auto", textContent: `${label}: ${columns[key]}` }))), ...unusedNote(unused))] : []),
+    button);
 }
 
 // ---------- the current batch ----------

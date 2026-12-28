@@ -1,7 +1,7 @@
 // EPOST-004/005 customer journey in a real browser (desktop, tablet, mobile) against a LOCAL Worker. Fictional data only.
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { Client, startWorker } from "./lib/local-worker.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -66,7 +66,7 @@ async function journey(name, viewport, email) {
   for (const id of ["mRecv", "mPend"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "Rs. 0");
   assert.deepEqual(await page.locator(".ws-services a").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
   assert.match(await page.locator('.ws-services a[data-service="money-orders"]').innerText(), /Opens after validation/);
-  await page.locator("#batchFile").setInputFiles("public/samples/epost-sample.csv"); await page.locator("#importStatus", { hasText: "6 records imported" }).waitFor(); // calibration sheets live in Labels (EPOST-006C)
+  await page.locator("#batchFile").setInputFiles("public/samples/epost-sample.csv"); await confirmImport(page); await page.locator("#importStatus", { hasText: "6 records imported" }).waitFor(); // calibration sheets live in Labels (EPOST-006C)
   await page.goto("/workspace/labels/"); await page.locator("#labelsWork summary", { hasText: "More options" }).click();
   assert.equal(await page.locator('[data-calibration="CUSTOM"]').isVisible(), false, "custom sheets need a permission (EPOST-006D)");
   for (const id of ["A4"]) {

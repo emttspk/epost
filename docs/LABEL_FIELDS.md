@@ -21,7 +21,7 @@ What an approved label shows, where each value comes from and what happens when 
 
 1. Sender columns of a file are never used; the import names them as not used. There is no default sender.
 2. The product is judged for each record (`misplacedProduct` in `src/workspace/match.ts`). Only a value that is the record's address or a phone number is left off, the number of such labels is stated, and the customer can print them anyway. A valid product is never dropped because of other records.
-3. No import step removes a value. Which column each value came from, and which columns are not used, is shown on the dashboard and can be corrected with the file.
+3. Every field comes from the column the customer confirmed ([COLUMN_MAPPING.md](COLUMN_MAPPING.md), EPOST-007A). No import step removes a value. Which column each value came from, and which columns are not used, is shown on the dashboard and can be corrected with Edit mapping.
 4. A From line that is too long for its approved place is reported in the sender form and stops the label; it is never cut.
 5. A label on screen without a sender says "Sender missing". That text is never printed.
 6. `npm run test:label-fields` compares every field of every record in the dashboard preview, the sheet, the print window and the PDF. It must pass before a release.

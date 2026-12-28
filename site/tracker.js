@@ -2,7 +2,8 @@
 // Signed out: the same screen works on a notebook kept only in this browser. ePost.pk never reads postal systems; every status is recorded by the customer.
 import * as core from "./ship-core.js";
 import { $, api, el } from "./api.js";
-import { KEYS } from "./sync.js";
+import { KEYS, startSync } from "./sync.js";
+import { mappingIssues, profileColumn } from "./column-map.js";
 
 const LOCAL_KEY = KEYS.shipments, PAGE = 50;
 const rows = $("#trackRows"), msg = $("#trackMsg"), note = $("#actionMsg");
@@ -176,6 +177,10 @@ function currentMapping() { const m = {}; for (const f of core.FIELDS) m[f] = Nu
 async function previewImport() {
   const m = currentMapping(), box = $("#importPreview"), go = $("#importGo");
   go.disabled = true;
+  const profiles = {}, named = {};
+  for (const f of core.FIELDS) if (m[f] >= 0) { named[f] = String(parsed.rows[0][m[f]] || `Column ${m[f] + 1}`); profiles[named[f]] = profileColumn(parsed.rows.slice(1).map((row) => row[m[f]])); }
+  const wrong = mappingIssues(named, core.FIELDS.map((key) => ({ key, label: FIELD_LABEL[key].replace(" *", "") })), profiles).filter((issue) => issue.level === "error");
+  if (wrong.length) { box.replaceChildren(...wrong.map((issue) => el("p", { textContent: issue.text }))); return; }
   if (m.article < 0 || m.booked < 0) { box.textContent = "Choose the article-number column and the dispatch-date column."; return; }
   built = core.buildRecords(parsed.rows, m);
   const warn = parsed.numericColumns.includes(m.article) ? " Warning: the article column holds Excel numbers, so leading zeros may already be lost. Re-save the column as Text if your numbers start with 0." : "";
@@ -198,7 +203,8 @@ $("#importFile")?.addEventListener("change", async (event) => {
   const suggest = core.suggestMapping(parsed.rows[0]), grid = $("#mapGrid"); grid.replaceChildren();
   for (const f of core.FIELDS) {
     const sel = el("select", { id: `map_${f}` }, el("option", { value: "-1", textContent: "— not in my file —" }), ...parsed.rows[0].map((h, i) => el("option", { value: String(i), textContent: String(h || `Column ${i + 1}`), selected: suggest[f] === i })));
-    sel.addEventListener("change", previewImport); grid.append(el("label", { textContent: FIELD_LABEL[f] }, sel));
+    const hint = el("small", { dir: "auto" }), show = () => { const i = Number(sel.value); hint.textContent = i < 0 ? "" : profileColumn(parsed.rows.slice(1).map((row) => row[i])).samples.join(" · "); };
+    sel.addEventListener("change", () => { show(); previewImport(); }); show(); grid.append(el("label", { textContent: FIELD_LABEL[f] }, sel, hint));
   }
   for (const id of ["#onDuplicate", "#onReforward"]) $(id).onchange = previewImport;
   await previewImport();
@@ -234,15 +240,32 @@ async function previewReceipts(found) {
   if (found.errors.length) lines.push(`${found.errors.length} unreadable row(s), for example row ${found.errors[0].row}: ${found.errors[0].message}`);
   return { lines, count: sum.recorded };
 }
+let statusTurn = 0, syncing;
 $("#statusFile")?.addEventListener("change", async (event) => {
   const file = event.currentTarget.files?.[0]; if (!file) return; // read before waiting: the event is over afterwards
   await ready;
-  const box = $("#statusPreview"), go = $("#statusGo"); box.hidden = false; go.hidden = true; pendingUpdates = []; pendingReceipts = [];
+  await showColumns(file, 0);
+});
+/** EPOST-007A: the customer confirms the columns first; only then is anything compared with the shipments. */
+async function showColumns(file, sheet) {
+  const box = $("#statusPreview"), go = $("#statusGo"), turn = ++statusTurn; box.hidden = false; go.hidden = true; pendingUpdates = []; pendingReceipts = []; box.textContent = "Reading the file…";
   try {
-    const t = await readTable(file), b = core.buildStatusUpdates(t.rows), found = mode === "remote" ? core.buildReceipts(t.rows) : { found: false }, noStatus = b.errors[0]?.row === 1;
+    if (file.size > 25_000_000) throw new Error("The file is larger than 25 MB.");
+    if (!/\.(xlsx|csv)$/iu.test(file.name)) throw new Error("Choose an Excel (.xlsx) or CSV file.");
+    const [{ readSheet, statusForm }] = await Promise.all([import("./status-map.js"), syncing ??= startSync(["templates"]).catch(() => null)]);
+    const table = await readSheet(file, sheet); if (turn !== statusTurn) return;
+    if (!table.rows.length) throw new Error("The file needs a header row and at least one data row.");
+    statusForm(box, table, { payments: mode === "remote", onSheet: (next) => showColumns(file, next), confirmed: (rows, columns) => { if (turn === statusTurn) previewStatus(rows, columns); } });
+  } catch (e) { box.textContent = e.message === "NO_ROWS_FOUND" ? "The file needs a header row and at least one data row." : e.message; }
+}
+async function previewStatus(rows, columns) {
+  const box = $("#statusPreview"), go = $("#statusGo"), turn = statusTurn; box.textContent = "Checking against your shipments…";
+  try {
+    const b = core.buildStatusUpdates(rows), found = mode === "remote" ? core.buildReceipts(rows) : { found: false }, noStatus = b.errors[0]?.row === 1;
+    if (found.found) found.columns = columns.filter((_, i) => ["article number", "amount received", "payment date", "payment reference", "dispatch date"].includes(rows[0][i]));
     const pay = found.found ? await previewReceipts(found) : { lines: [], count: 0 };
-    if (noStatus && !found.found) { box.textContent = `The file needs an article-number column and a status column${mode === "remote" ? ", or a column named Amount received" : ""}.`; return; }
-    if (noStatus) { box.replaceChildren(...pay.lines.map((x) => el("p", { textContent: x }))); pendingReceipts = found.receipts; go.hidden = pay.count === 0; return; }
+    if (turn !== statusTurn) return;
+    if (noStatus) { box.replaceChildren(...pay.lines.map((x) => el("p", { textContent: x }))); pendingReceipts = found.receipts ?? []; go.hidden = pay.count === 0; return; }
     pendingUpdates = b.updates;
     const agg = { updated: 0, unchanged: 0, unmatched: 0, blocked: 0, ambiguous: 0 };
     for (const part of chunks(b.updates, core.IMPORT_BATCH)) { const r = await store().statusImport(part, true); agg.updated += r.updated; agg.unchanged += r.unchanged; agg.unmatched += r.unmatched.length; agg.blocked += r.blocked.length; agg.ambiguous += r.ambiguous.length; }
@@ -250,7 +273,7 @@ $("#statusFile")?.addEventListener("change", async (event) => {
     box.replaceChildren(...[line, ...pay.lines].map((x) => el("p", { textContent: x }))); pendingReceipts = found.receipts ?? [];
     go.hidden = agg.updated + pay.count === 0;
   } catch (e) { box.textContent = e.message; }
-});
+}
 $("#statusGo")?.addEventListener("click", async () => {
   const box = $("#statusPreview"), go = $("#statusGo"); let n = 0, paid = 0, amount = 0; go.disabled = true;
   try { for (const part of core.receiptParts(pendingReceipts)) { const r = await store().payImport(part, false); paid += r.recorded; amount += r.amount; } for (const part of chunks(pendingUpdates, core.IMPORT_BATCH)) n += (await store().statusImport(part, false)).updated; } catch (e) { box.textContent = `${e.message} You can safely apply the same file again.`; go.disabled = false; return; }

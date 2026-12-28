@@ -1,7 +1,7 @@
 // EPOST-007 payment reconciliation: API and screens (desktop + mobile) on a LOCAL Worker, or on private staging with TARGET_URL. Fictional data only.
 import { chromeExecutable } from "./lib/chrome.mjs";
 import { Client, startWorker } from "./lib/local-worker.mjs";
-import { evidenceFor } from "./lib/workspace.mjs";
+import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -84,13 +84,13 @@ try {
 
     await page.goto("/workspace/tracking/#statusBox"); const upload = (text) => page.locator("#statusFile").setInputFiles({ name: "paid.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
     await upload("Article,Amount\nVPL00000021,1500\n"); await page.locator("#statusPreview", { hasText: "a column named Amount received" }).waitFor(); assert.equal(await page.locator("#statusGo").isVisible(), false);
-    const file = `Article,Status,Amount received,Payment date,Reference\n${art},Delivered,1500,${day(0)},MO-2\n`; await upload(file); await page.locator("#statusPreview", { hasText: "1 to record, Rs. 1,500" }).waitFor(); await page.locator("#statusGo").click();
+    const file = `Article,Status,Amount received,Payment date,Reference\n${art},Delivered,1500,${day(0)},MO-2\n`; await upload(file); await page.locator("#statusMapConfirm").click(); await page.locator("#statusPreview", { hasText: "1 to record, Rs. 1,500" }).waitFor(); await page.locator("#statusGo").click();
     await page.locator("#statusPreview", { hasText: "Recorded 1 payment(s), Rs. 1,500" }).waitFor(); assert.equal((await money(id)).state, "received"); assert.equal((await a.req(`/api/shipments?q=${art}`)).data.rows[0].status, "delivered");
-    await page.locator("#statusFile").setInputFiles([]); await upload(file); await page.locator("#statusPreview", { hasText: `Already recorded: 1 (${art})` }).waitFor(); assert.equal(await page.locator("#statusGo").isVisible(), false);
+    await page.locator("#statusFile").setInputFiles([]); await upload(file); await page.locator("#statusMapConfirm").click(); await page.locator("#statusPreview", { hasText: `Already recorded: 1 (${art})` }).waitFor(); assert.equal(await page.locator("#statusGo").isVisible(), false);
     ok(`P07 ${label}: one file updates the status and records the payment after a preview; a plain Amount column is never used; the second time nothing is offered`);
 
     if (label === "desktop") {
-      await page.goto("/workspace/"); await page.locator("#batchFile").setInputFiles({ name: "limit.csv", mimeType: "text/csv", buffer: Buffer.from("Tracking Number,Name,Phone,Address,City,COD Amount\nCOD00000031,Test One,03001234567,Street 1,Lahore,100000\nCOD00000032,Test Two,03001234568,Street 2,Lahore,100001\nCOD00000033,Test Three,03001234569,Street 3,Lahore,\nVPL00000034,Test Four,03001234570,Street 4,Lahore,0\n") });
+      await page.goto("/workspace/"); await page.locator("#batchFile").setInputFiles({ name: "limit.csv", mimeType: "text/csv", buffer: Buffer.from("Tracking Number,Name,Phone,Address,City,COD Amount\nCOD00000031,Test One,03001234567,Street 1,Lahore,100000\nCOD00000032,Test Two,03001234568,Street 2,Lahore,100001\nCOD00000033,Test Three,03001234569,Street 3,Lahore,\nVPL00000034,Test Four,03001234570,Street 4,Lahore,0\n") }); await confirmImport(page);
       await page.locator("#batchCount", { hasText: "4" }).waitFor(); await page.goto("/workspace/tracking/"); await page.locator("#dispatchRecords", { hasText: "at most Rs. 100,000" }).waitFor({ state: "attached" });
       await page.locator("#dispatchRecords", { hasText: "Enter the amount to collect" }).waitFor({ state: "attached" });
       await page.locator("#dispatchDate").fill(day(1)); await page.locator("#dispatchSure").check(); await page.locator("#dispatchGo", { hasText: "of 1 article" }).click(); await page.locator("#dispatchStatus", { hasText: "1 recorded as dispatched" }).waitFor();

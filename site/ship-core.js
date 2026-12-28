@@ -322,7 +322,7 @@ const SYN = {
   recipient: ["recipientname", "recipient", "consigneename", "consignee", "receivername", "receiver", "addressee", "customername", "customer", "name", "to"],
   destination: ["destination", "destinationcity", "deliverycity", "city", "tocity", "destinationaddress", "address", "district", "location"],
   service: ["servicecategory", "servicetype", "service", "mailclass", "category", "type", "productcode"],
-  amount: ["amountreceivable", "codamount", "amountpkr", "receivable", "amount", "cod", "collectamount", "valuepayable", "vpamount", "price", "value"],
+  amount: ["amountreceivable", "codamount", "codamountpkr", "codamountrs", "amountpkr", "receivable", "amount", "cod", "collectamount", "valuepayable", "vpamount", "price", "value"],
   notes: ["notes", "note", "remarks", "remark", "comments", "comment", "description"],
   status: ["status", "deliverystatus", "shipmentstatus", "currentstatus"],
   payment: ["paymentstatus", "payment", "paid", "moneystatus"],
@@ -336,7 +336,7 @@ export function suggestMapping(headers) {
     keys.forEach((k, i) => {
       if (!k || taken.has(i)) return;
       const rank = SYN[field].indexOf(k);
-      const score = rank >= 0 ? 100 - rank : SYN[field].some((s) => s.length >= 5 && k.includes(s)) ? 40 : 0;
+      const score = rank >= 0 ? 100 - rank : 0; // whole names only: a name that merely contains a word is the customer's choice (EPOST-007A)
       if (score > bestScore) { best = i; bestScore = score; }
     });
     map[field] = best; if (best >= 0) taken.add(best);
