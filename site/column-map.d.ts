@@ -12,3 +12,6 @@ export function safeSuggestion(mapping: Record<string, string>, fields: Field[],
 export function structureKey(kind: string, headers: readonly string[]): string;
 export function savedMapping(kind: string, headers: readonly string[], duplicates?: readonly string[]): Record<string, string> | undefined;
 export function saveMapping(kind: string, headers: readonly string[], mapping: Record<string, string>): void;
+export function isUnnamed(header: string): boolean;
+export function namedFirst(headers: readonly string[]): string[];
+export function mappingTable(rows: { label: string; required: boolean; select: HTMLSelectElement }[]): HTMLTableElement;

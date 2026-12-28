@@ -1,11 +1,12 @@
 // EPOST-007A: every column mapping rule, including the owner's regression (the address column in Mobile 2, WhatsApp and Product). Fictional data only.
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { TEMPLATES_KEY, columnProblem, mappingIssues, profileColumn, safeSuggestion, saveMapping, savedMapping, structureKey, type ColumnProfile } from "../site/column-map.js";
+import { TEMPLATES_KEY, columnProblem, isUnnamed, mappingIssues, namedFirst, profileColumn, safeSuggestion, saveMapping, savedMapping, structureKey, type ColumnProfile } from "../site/column-map.js";
 import { buildReceipts, suggestMapping } from "../site/ship-core.js";
 import { detectMapping, normalizeRows } from "../src/engine";
 import { parseWorkbook } from "../src/import-file";
 import { mergeTemplate } from "../src/sender";
-import { matchColumns } from "../src/workspace/match";
+import { DISPATCH, IMPORT_FIELDS, MORE, matchColumns } from "../src/workspace/match";
 
 const FIELDS = ["tracking", "name", "phone", "mobile2", "whatsapp", "address", "city", "province", "cod", "orderId", "product", "landmark"].map((key) => ({ key, label: key }));
 const HEADERS = ["Article Number", "Receiver Name", "Mobile 1", "Full address", "City", "Province", "COD"];
@@ -92,5 +93,32 @@ describe("source values", () => {
   });
   it("takes no payment from a column the customer did not map as received", () => {
     expect(buildReceipts([["article number", "status"], ["VPL00000001", "delivered"]]).found).toBe(false);
+  });
+});
+
+describe("header-only suggestions (EPOST-007B)", () => {
+  it("recognises Product/Quantity headers, and not a bare quantity", () => {
+    for (const header of ["Product/Quantity", "Product / Quantity", "PRODUCT & QTY", "Product and Quantity", "Product Qty", "Item/Qty"]) expect(matchColumns(["Name", header]).mapping.product, header).toBe(header);
+    for (const header of ["Quantity", "Qty", "Weight"]) expect(matchColumns(["Name", header]).mapping.product, header).toBe("");
+  });
+  it("gives the same suggestion for any order of the columns", () => {
+    const headers = ["Article Number", "Receiver Name", "Mobile 1", "Mobile 2", "Full address", "City", "Province", "COD", "Product/Quantity"];
+    expect(matchColumns([...headers].reverse())).toEqual(matchColumns(headers));
+  });
+  it("never picks a column for what it holds", () => {
+    const { mapping } = matchColumns(["Column A", "Notes", "Remarks 2"]);
+    expect(Object.values(mapping).filter(Boolean)).toEqual([]);
+  });
+  it("ignores columns without a header: never suggested, listed last, not part of the file's structure", async () => {
+    const parsed = await parseWorkbook(new File(["Name,,Address\nA,0300-0000001,House 1\n"], "u.csv"), 0, async () => []);
+    expect(parsed.headers.filter(isUnnamed)).toHaveLength(1); expect(namedFirst(parsed.headers)).toEqual(["Name", "Address", "Column 2 (no name)"]);
+    expect(Object.values(matchColumns(parsed.headers).mapping)).not.toContain("Column 2 (no name)");
+    expect(structureKey("batch", parsed.headers)).toBe(structureKey("batch", ["Name", "Address"]));
+  });
+  it("suggests only the approved names written in the specification", () => {
+    const spec = readFileSync("docs/COLUMN_MAPPING.md", "utf8"), table = spec.slice(spec.indexOf("## Approved header names"));
+    const listed = [...table.matchAll(/`([^`|]+)`/gu)].map((m) => m[1]).filter((name) => !IMPORT_FIELDS.some(({ key }) => key === name) && !name.startsWith("tests/"));
+    const code = [...IMPORT_FIELDS.flatMap(({ key, aliases }) => [...aliases, ...(MORE[key] ?? [])]), ...DISPATCH];
+    expect([...listed].sort()).toEqual([...code].sort());
   });
 });

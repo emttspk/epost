@@ -174,7 +174,7 @@ describe("complaints (preparation only)", () => {
     expect(core.complaintMove(ap, "submitted", {}).ok).toBe(false);
     expect(core.complaintMove(ap, "submitted", { reference: "A", submittedAt: iso(1) }).ok).toBe(false);
     expect(core.complaintMove(ap, "submitted", { reference: "CMP-778", submittedAt: "" }).ok).toBe(false);
-    expect(core.complaintMove(ap, "submitted", { reference: "CMP-778", submittedAt: iso(-3) }).ok).toBe(false);
+    expect(core.complaintMove(ap, "submitted", { reference: "CMP-778", submittedAt: new Date(Date.parse(`${core.todayPK()}T00:00:00Z`) + 86400000).toISOString().slice(0, 10) }).ok).toBe(false); // tomorrow, on any day the test runs
     expect(core.complaintMove(ap, "submitted", { reference: "CMP-778", submittedAt: iso(1) })).toMatchObject({ ok: true, reference: "CMP-778" });
     expect(core.complaintsDue([{ status: "submitted", followUp: iso(1) }, { status: "submitted", followUp: iso(-5) }, { status: "closed", followUp: iso(3) }], T)).toHaveLength(1);
   });

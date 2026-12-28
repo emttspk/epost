@@ -6,7 +6,7 @@ import { FIELDS, type ImportMapping, type Order } from "../types";
 export const IMPORT_FIELDS = FIELDS.filter(({ key }) => key !== "senderName" && key !== "senderAddress");
 
 const norm = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/gu, "");
-const MORE: Partial<Record<keyof ImportMapping, readonly string[]>> = {
+export const MORE: Partial<Record<keyof ImportMapping, readonly string[]>> = {
   tracking: ["trackingno", "trackingid", "articlenumber", "articleno", "articleid", "article", "consignmentno", "barcodenumber", "barcodeno"],
   name: ["receivername", "recipientname", "receiver", "recipient", "consignee", "addressee"],
   phone: ["mobile1", "cell1", "phone1", "mobilenumber1", "contactnumber1", "cellno", "cellnumber", "mobileno", "mobilenumber", "phoneno", "phonenumber", "contactno", "receiverphone", "recipientphone"],
@@ -14,10 +14,10 @@ const MORE: Partial<Record<keyof ImportMapping, readonly string[]>> = {
   whatsapp: ["whatsappmobile", "whatsappcontact"],
   address: ["fulladdress", "receiveraddress", "recipientaddress", "consigneeaddress", "shippingaddress"],
   city: ["deliverycity", "destination", "receivercity", "recipientcity"],
-  product: ["productname", "productdescription", "productdetails", "itemname", "itemdescription", "items"],
+  product: ["productname", "productdescription", "productdetails", "itemname", "itemdescription", "items", "productquantity", "productqty", "productsquantity", "productandquantity", "productandqty", "itemquantity", "itemqty"],
   cod: ["codamountpkr", "codamountrs", "amountreceivable", "valuepayableamount"],
 };
-const DISPATCH = ["dispatchdate", "datedispatched", "dispatchedon", "bookingdate", "datebooked", "bookedon", "shipdate"];
+export const DISPATCH = ["dispatchdate", "datedispatched", "dispatchedon", "bookingdate", "datebooked", "bookedon", "shipdate"];
 const only = (headers: readonly string[], names: readonly string[], taken: ReadonlySet<string>) => { const found = headers.filter((h) => names.includes(norm(h)) && !taken.has(h)); return found.length === 1 ? found[0] : ""; };
 
 const PHONE = /(?<!\d)(?:\+|00)?(?:92|0)[\s()-]*3(?:[\s()-]*\d){9}(?!\d)/gu, plain = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), words = (value: string) => value.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);

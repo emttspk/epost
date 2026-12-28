@@ -157,4 +157,7 @@ describe("column mapping protocol (EPOST-007A)", () => {
   it("is recorded in AGENTS.md, rules.md and its protected specification", () => {
     for (const file of ["AGENTS.md", "rules.md", "docs/COLUMN_MAPPING.md"]) { const text = read(file); for (const phrase of [/confirm/iu, /phone or product/iu, /preselect|fill the screen/iu]) expect(text, file).toMatch(phrase); }
   });
+  it("keeps the column screen to headers and approved names (EPOST-007B)", () => {
+    for (const file of ["AGENTS.md", "rules.md", "docs/COLUMN_MAPPING.md"]) { const text = read(file); for (const phrase of [/EPOST-007B/u, /header/iu, /approved/iu]) expect(text, file).toMatch(phrase); }
+  });
 });

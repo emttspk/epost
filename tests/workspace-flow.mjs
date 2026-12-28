@@ -112,7 +112,7 @@ async function run(label, viewport) {
   await page.goto("/workspace/"); await status(page, "is the current batch");
   const odd = ["Ref", "Buyer Title", "Mob", "Full Location", "Town", "Region", "Barcode Value", "To Collect", "Goods"], rows = [["01", "Receiver A", "03001234567", "1 Example Road", "Lahore", "Punjab", "RGL00012345", "", "Item"], ["02", "Receiver B", "", "2 Example Road", "Multan", "Punjab", "VPP00000777", "900", "Item"]];
   await page.locator("#batchFile").setInputFiles({ name: "odd.csv", mimeType: "text/csv", buffer: csv([odd, ...rows]) }); await status(page, "Check the columns below");
-  assert.equal(await page.locator("#matchForm button[type=submit]").isDisabled(), true, "no article column, nothing to confirm"); assert.match(await page.locator("#unusedSamples").innerText(), /Barcode Value: RGL00012345 · VPP00000777/u);
+  assert.equal(await page.locator("#matchForm button[type=submit]").isDisabled(), true, "no article column, nothing to confirm"); assert.doesNotMatch(await page.locator("#matchForm").textContent(), /RGL00012345|Receiver A|0300123/u);
   const to = { orderId: "Ref", name: "Buyer Title", phone: "Mob", address: "Full Location", city: "Town", province: "Region", tracking: "Barcode Value", cod: "To Collect", product: "Goods" };
   for (const [key, header] of Object.entries(to)) await page.locator(`[data-match="${key}"]`).selectOption(header);
   await page.locator("#matchForm button[type=submit]").click(); await status(page, "2 records imported from odd.csv"); assert.match(await page.locator("#batchRecords").innerText(), /RGL00012345|VPP00000777/u);

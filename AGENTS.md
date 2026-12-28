@@ -192,6 +192,7 @@ Owner instruction 2026-12-28. Rules: [docs/COLUMN_MAPPING.md](docs/COLUMN_MAPPIN
 - **Never assign address data to a phone or product field.** A column is judged by its values; one column fills one field (contact numbers may share one with a tick).
 - **Saved mappings** only preselect, per customer and per set of column names.
 - **Edit mapping** never changes recorded shipments, payments or complaints and never creates a second batch.
+- **Header-only screen (EPOST-007B, owner 2026-12-28):** a compact table, ePost Field | Uploaded Column Header; no sample values or record contents. Suggestions come only from exact approved header names (listed in docs/COLUMN_MAPPING.md), never from column position or contents; contents may only hold back or refuse a choice. Columns without a header are ignored by default.
 - **Do not start EPOST-008** until the owner has verified mapping and import accuracy.
 
 ## Payment reconciliation (EPOST-007) — protected protocols

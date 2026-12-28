@@ -1,7 +1,7 @@
 /** Dashboard import: one file, read once, validated once, then used by all four services. */
 import { $, el } from "../../site/api.js";
 import { startSync } from "../../site/sync.js";
-import { columnProblem, kindOf, safeSuggestion, saveMapping, savedMapping, type ColumnProfile } from "../../site/column-map.js";
+import { columnProblem, isUnnamed, kindOf, safeSuggestion, saveMapping, savedMapping, type ColumnProfile } from "../../site/column-map.js";
 import { detectMapping } from "../engine";
 import { reviseOrder } from "../order-edit";
 import type { ImportMapping } from "../types";
@@ -86,9 +86,9 @@ async function mapColumns(file: File, sheet: number, print: string, target: Batc
   const saved = savedMapping("batch", reply.headers, reply.duplicates) as (Partial<ImportMapping> & { dispatchDate?: string }) | undefined;
   let dispatch = found.dispatchColumn;
   if (target?.approved && before) { mapping = held(before as Partial<ImportMapping>); dispatch = before.dispatchDate ?? ""; }
-  else if (saved) { mapping = held(saved, true); dispatch = saved.dispatchDate ?? ""; notes.unshift("Your saved choice for files with these columns is filled in. Check it."); }
+  else if (saved) { mapping = held(saved, true); dispatch = saved.dispatchDate ?? ""; notes.unshift("Your saved choice is filled in."); }
   else { const safe = safeSuggestion(found.mapping, SHOWN_FIELDS, reply.profiles); mapping = { ...detectMapping([]), ...safe.mapping }; notes.push(...safe.held); }
-  if (target) notes.unshift(`You are correcting the batch “${target.name}”. ${target.columns ? "Corrections you made are kept for fields whose column you do not change." : "Corrections made to its records are replaced."} Shipments, payments and complaints already recorded are not changed.`);
+  if (target) notes.unshift(`You are correcting the batch “${target.name}”. ${target.columns ? "" : "Corrections made to its records are replaced. "}Recorded shipments and payments are not changed.`);
   if (!reply.total) notes.unshift("This worksheet has no records. Choose another worksheet.");
   panel.hidden = $("#batchDetail").hidden = true; match.hidden = false; match.classList.remove("ws-quiet");
   match.replaceChildren(mappingForm({
@@ -152,7 +152,7 @@ async function editMapping(): Promise<void> {
 /** Which column each value came from, and what in the file is not used: nothing is left out silently. */
 function columnsUsed(): { columns: Record<string, string>; unused: string[] } {
   const columns = Object.fromEntries([...IMPORT_FIELDS.map(({ key }) => [key, mapping[key]]), ["dispatchDate", dispatchColumn]].filter(([, column]) => column)), used = new Set(Object.values(columns));
-  return { columns, unused: read!.headers.filter((h) => h && !used.has(h)) };
+  return { columns, unused: read!.headers.filter((h) => h && !used.has(h) && !isUnnamed(h)) };
 }
 const unusedNote = (unused: string[]) => (unused.length ? [el("p", { className: "ws-note", id: "unusedColumns", dir: "auto", textContent: `Not used from your file: ${unused.join(", ")}.${matchSender(unused) ? " The sender is printed from your saved sender profile." : ""}` })] : []);
 const matchSender = (unused: string[]) => { const found = detectMapping(unused); return Boolean(found.senderName || found.senderAddress); };

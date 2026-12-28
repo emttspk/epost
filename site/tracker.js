@@ -3,7 +3,7 @@
 import * as core from "./ship-core.js";
 import { $, api, el } from "./api.js";
 import { KEYS, startSync } from "./sync.js";
-import { mappingIssues, profileColumn } from "./column-map.js";
+import { mappingIssues, mappingTable, profileColumn } from "./column-map.js";
 
 const LOCAL_KEY = KEYS.shipments, PAGE = 50;
 const rows = $("#trackRows"), msg = $("#trackMsg"), note = $("#actionMsg");
@@ -201,11 +201,12 @@ $("#importFile")?.addEventListener("change", async (event) => {
   if (parsed.rows.length < 2) { box.textContent = "The file needs a header row and at least one data row."; return; }
   if (parsed.rows.length - 1 > core.MAX_SHIPMENTS) { box.textContent = `At most ${core.MAX_SHIPMENTS} rows per file.`; return; }
   const suggest = core.suggestMapping(parsed.rows[0]), grid = $("#mapGrid"); grid.replaceChildren();
+  const rows_ = [];
   for (const f of core.FIELDS) {
     const sel = el("select", { id: `map_${f}` }, el("option", { value: "-1", textContent: "— not in my file —" }), ...parsed.rows[0].map((h, i) => el("option", { value: String(i), textContent: String(h || `Column ${i + 1}`), selected: suggest[f] === i })));
-    const hint = el("small", { dir: "auto" }), show = () => { const i = Number(sel.value); hint.textContent = i < 0 ? "" : profileColumn(parsed.rows.slice(1).map((row) => row[i])).samples.join(" · "); };
-    sel.addEventListener("change", () => { show(); previewImport(); }); show(); grid.append(el("label", { textContent: FIELD_LABEL[f] }, sel, hint));
+    sel.name = f; sel.addEventListener("change", previewImport); rows_.push({ label: FIELD_LABEL[f].replace(" *", ""), required: FIELD_LABEL[f].endsWith("*"), select: sel });
   }
+  grid.append(mappingTable(rows_));
   for (const id of ["#onDuplicate", "#onReforward"]) $(id).onchange = previewImport;
   await previewImport();
 });

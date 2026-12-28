@@ -93,13 +93,23 @@ export function safeSuggestion(mapping, fields, profiles) {
   return { mapping: safe, held };
 }
 
+/** A column the file gave no header (named by the reader so that it can still be chosen by hand). Never suggested, listed last, not part of a file's structure. */
+export const isUnnamed = (header) => /^Column \d+ \(no name\)$/u.test(header);
+export const namedFirst = (headers) => [...headers.filter((h) => h && !isUnnamed(h)), ...headers.filter(isUnnamed)];
+/** The mapping as the customer reads it: two columns, the ePost field and the header of the uploaded file. No values from the file. */
+export function mappingTable(rows) {
+  const make = (tag, props = {}, ...kids) => { const node = Object.assign(document.createElement(tag), props); node.append(...kids); return node; };
+  return make("table", { className: "ws-map-table" }, make("thead", {}, make("tr", {}, make("th", { scope: "col", textContent: "ePost Field" }), make("th", { scope: "col", textContent: "Uploaded Column Header" }))),
+    make("tbody", {}, ...rows.map(({ label, required, select }) => { select.id ||= `map-${select.name}`; return make("tr", {}, make("th", { scope: "row" }, make("label", { htmlFor: select.id, textContent: required ? `${label} *` : label })), make("td", {}, select)); })));
+}
 const normal = (header) => String(header ?? "").trim().toLowerCase().replace(/[\s._-]+/gu, " ");
 /** Identifies files with the same columns, in any order. */
 export function structureKey(kind, headers) {
-  const text = headers.map(normal).filter(Boolean).sort().join("\n");
+  const named = headers.filter((h) => h && !isUnnamed(h));
+  const text = named.map(normal).filter(Boolean).sort().join("\n");
   let hash = 2166136261;
   for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-  return `columns:${kind}:${headers.filter(Boolean).length}:${(hash >>> 0).toString(16)}`;
+  return `columns:${kind}:${named.length}:${(hash >>> 0).toString(16)}`;
 }
 
 export const TEMPLATES_KEY = "epost-label-templates-v1";
