@@ -28,27 +28,37 @@ const FIELD: Record<string, string> = { "tracking text": "article number", "orde
 /** The engine's reason in the customer's words. */
 export function printReason(row: BatchRow, blocker: string | undefined): string | undefined {
   if (!blocker) return undefined;
-  if (blocker.startsWith("Sender ") && senderGap(row)) return senderGap(row);
-  const fields = /^Text does not fit: (.+)\. Correct/u.exec(blocker)?.[1].split(", ").map((name) => FIELD[name] ?? name);
-  if (!fields) return blocker;
-  const text = fields.join(" and "); return `${text[0].toUpperCase()}${text.slice(1)} too long for this label`;
+  return (blocker.startsWith("Sender ") && senderGap(row)) || blocker;
 }
-/** Checks every record in small slices, so the page never freezes. With `fit` (the customer's choice) a record that fails only because of its product is
- *  replaced in `rows` by a copy without it. Resolves with undefined when a newer check replaced this one. */
-export async function checkLabels(output: LabelOutput, rows: BatchRow[], current: () => boolean, step: (checked: number) => void = () => {}, fit = false): Promise<Array<string | undefined> | undefined> {
+/** The warning for a printable record with long text, in the customer's words. The sender's two fields read as one line, "sender address and telephone". */
+export function warningText(fields: readonly string[]): string | undefined {
+  return fields.length ? LONG + fields.map((name) => FIELD[name] ?? name).join(", ") : undefined;
+}
+const LONG = "Long text: ";
+/** "sender address and telephone (53), address (2)": how many records have each long field, most frequent first. */
+export function longFields(warnings: readonly (string | undefined)[]): string {
+  const counts = new Map<string, number>(); for (const why of warnings) for (const field of why?.slice(LONG.length).split(", ") ?? []) counts.set(field, (counts.get(field) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([field, n]) => `${field} (${n.toLocaleString("en-PK")})`).join(", ");
+}
+export type LabelCheck = { reasons: Array<string | undefined>; warnings: Array<string | undefined> };
+/** Checks every record in small slices, so the page never freezes. A record is blocked (`reasons`), printable with a warning (`warnings`) or neither.
+ *  Resolves with undefined when a newer check replaced this one. */
+export async function checkLabels(output: LabelOutput, rows: BatchRow[], current: () => boolean, step: (checked: number) => void = () => {}): Promise<LabelCheck | undefined> {
   await document.fonts.ready;
-  const reasons = new Array<string | undefined>(rows.length), test = (row: BatchRow) => rowProblem(row) ?? senderGap(row) ?? printReason(row, output.printBlocker(row));
+  const reasons = new Array<string | undefined>(rows.length), warnings = new Array<string | undefined>(rows.length);
   for (let i = 0; i < rows.length;) {
     const until = performance.now() + 24;
     while (i < rows.length && performance.now() < until) {
-      reasons[i] = test(rows[i]);
-      if (fit && reasons[i] && rows[i].product) { const bare = { ...rows[i], product: "", warnings: rows[i].warnings.filter((w) => !w.startsWith("Text does not fit")) }; if (!test(bare)) { rows[i] = bare; reasons[i] = undefined; } }
+      reasons[i] = rowProblem(rows[i]) ?? senderGap(rows[i]) ?? printReason(rows[i], output.printBlocker(rows[i]));
+      if (!reasons[i]) warnings[i] = warningText(output.layoutWarnings(rows[i]));
       i += 1;
     }
     step(i); await new Promise((resolve) => setTimeout(resolve)); if (!current()) return undefined;
   }
-  return reasons;
+  return { reasons, warnings };
 }
+/** The three counts shown on the dashboard and in Labels. A warning never takes a record out of the printable count. */
+export const printCounts = (reasons: readonly (string | undefined)[], warnings: readonly (string | undefined)[]) => { const blocked = reasons.filter(Boolean).length; return { printable: reasons.length - blocked, warned: warnings.filter(Boolean).length, blocked }; };
 /** "Product too long for this label: 27", most frequent first. */
 export function reasonList(reasons: readonly (string | undefined)[]): HTMLElement {
   const groups = new Map<string, number>(); for (const why of reasons) if (why) groups.set(why, (groups.get(why) ?? 0) + 1);

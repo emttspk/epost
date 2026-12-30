@@ -56,6 +56,7 @@ body.ws{margin:0;background:var(--ws-ivory);color:var(--ws-ink);font-family:Aria
 .ws-table th{text-align:left;font-size:13px;padding:10px 10px;border-bottom:1px solid var(--ws-line);white-space:nowrap}
 .ws-table td{padding:10px;border-bottom:1px solid #eceee8;vertical-align:middle}
 .ws-table td.num,.ws-table th.num{text-align:right;white-space:nowrap}
+.ws-table td[dir="auto"]{white-space:normal;overflow-wrap:anywhere;min-width:110px}
 .ws-pill{display:inline-flex;align-items:center;gap:5px;border-radius:7px;padding:3px 9px;font-size:13px;font-weight:650;white-space:nowrap}
 .ws-pill.delivered,.ws-pill.received{background:#dff0df;color:#0d4e38}.ws-pill.transit{background:#e2f0f9;color:#164a73}.ws-pill.returned{background:#f9e3e2;color:#8c2b25}.ws-pill.unverified,.ws-pill.pending{background:#fff1d2;color:#6b4a00}.ws-pill.none{background:#eceee8;color:#48534c}
 .ws-empty{border:1.5px dashed #b9c2b9;border-radius:12px;padding:18px;text-align:center;color:var(--ws-muted);font-size:14px;line-height:1.5}

@@ -36,6 +36,10 @@ import { correctMoPartyPositions, hasLegacyMoPartyPositions, MO_LAYOUT_SOURCES, 
 import { proposeMoLayoutRepair, type MoLayoutRepairPlan } from "./mo/layout-repair";
 import { isExpectedMoPrintTarget } from "./mo/print-target";
 
+// The Money Order artwork is drawn with the Urdu fonts of this page: load them up front, as the workspace module does (src/workspace/mo-output.ts),
+// instead of relying on a label check to have measured Urdu text first (EPOST-007C).
+void Promise.all(["400", "700"].map((weight) => document.fonts.load(`${weight} 12px "Noto Naskh Arabic"`, "ابپ")));
+
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const monitoringUrl =
   import.meta.env.VITE_MONITOR_URL?.replace(/\/$/, "") ?? "";

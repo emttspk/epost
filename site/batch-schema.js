@@ -14,6 +14,8 @@ export const BATCH_ID = /^[A-Za-z0-9-]{8,64}$/u;
 
 /** Keeps text exactly as given (leading zeros included); only control characters, surrounding space and over-long tails are removed. */
 const text = (value, max) => String(value ?? "").replace(/[\u0000-\u001f\u007f]+/gu, " ").trim().slice(0, max);
+/** Records holding a value longer than the account copy keeps, so the customer is told instead of losing text without notice. */
+export const shortened = (rows) => rows.filter((row) => BATCH_FIELDS.some((field) => String(row[field] ?? "").trim().length > MAX[field])).length;
 export const packRecord = (row) => BATCH_FIELDS.map((field) => text(row[field], MAX[field]));
 export function unpackRecord(values, rowNumber) {
   const row = { rowNumber };

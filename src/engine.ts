@@ -246,6 +246,10 @@ export function pagesForCount(count: number, startPosition = 1): number {
   return count === 0 ? 0 : Math.ceil((startPosition - 1 + count) / LABELS_PER_PAGE);
 }
 
+/**
+ * The one text fitter of every label output. `fits` says whether the text fits the approved layout (its box, at minFont or larger).
+ * The returned lines always hold the whole text (EPOST-007C): when it does not fit, it is wrapped and printed smaller, never cut or dropped.
+ */
 export function fitText(ctx: CanvasRenderingContext2D, value: string, width: number, height: number, options: { maxFont: number; minFont: number; lineHeight?: number; bold?: boolean; fontFamily?: string; noWrap?: boolean }): { fontSize: number; lines: string[]; fits: boolean } {
   // Label text is drawn without kerning in every output (the PDF base-14 fonts do not kern), so widths measured here match all three.
   ctx.fontKerning = "none";
@@ -257,7 +261,6 @@ export function fitText(ctx: CanvasRenderingContext2D, value: string, width: num
       if (ctx.measureText(value).width <= width && size * lineHeight <= height)
         return { fontSize: size, lines: [value], fits: true };
     }
-    return { fontSize: options.minFont, lines: [value], fits: false };
   }
   const wrap = (size: number) => {
     ctx.font = `${options.bold ? "700 " : ""}${size}px ${options.fontFamily ?? "Arial"}`;
@@ -284,12 +287,19 @@ export function fitText(ctx: CanvasRenderingContext2D, value: string, width: num
     if (current) lines.push(current);
     return lines;
   };
-  for (let size = options.maxFont; size >= options.minFont; size -= 0.25) {
-    const lines = wrap(size);
-    if (lines.length * lineHeight * size <= height) return { fontSize: size, lines, fits: true };
+  if (!options.noWrap) {
+    for (let size = options.maxFont; size >= options.minFont; size -= 0.25) {
+      const lines = wrap(size);
+      if (lines.length * lineHeight * size <= height) return { fontSize: size, lines, fits: true };
+    }
+    const lines = wrap(options.minFont);
+    if (lines.length * lineHeight * options.minFont <= height) return { fontSize: options.minFont, lines, fits: true };
   }
-  const lines = wrap(options.minFont);
-  return { fontSize: options.minFont, lines, fits: lines.length * lineHeight * options.minFont <= height };
+  // Longer than the approved layout holds: the largest size at which all of it is inside the box.
+  for (let size = options.maxFont; ; size = size > 1 ? size - 0.25 : size * 0.8) {
+    const lines = wrap(size);
+    if (size < 0.01 || (lines.length * lineHeight * size <= height && lines.every((line) => ctx.measureText(line).width <= width))) return { fontSize: size, lines, fits: false };
+  }
 }
 
 export function safeCsvCell(value: string): string {

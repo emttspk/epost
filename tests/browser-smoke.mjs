@@ -1023,7 +1023,7 @@ try {
   await page.locator('[data-view="review"]').first().click();
   await page.locator('[data-view="preview"]').first().click();
   await page.locator('[data-view="print"]').first().click();
-  assert.match(await page.locator("body").innerText(), /499 labels · 28 A4 · 65 × 44 mm labels pages/);
+  assert.match(await page.locator("body").innerText(), /500 labels · 28 A4 · 65 × 44 mm labels pages/);
   const batchPath = join(evidence, "synthetic-500-labels.pdf");
   await saveGeneratedPdf(page, batchPath);
   const batchPdfRendered = await loadPdf(batchPath, "pdf-500-first-page.png");
@@ -1033,7 +1033,7 @@ try {
   assert.match(batchPdfRendered.text, /Nowshera/);
   assert.match(batchPdfRendered.text, /Khyber Pakhtunkhwa/);
   assert.match(batchPdfRendered.text, /Gujranwala/);
-  assert.doesNotMatch(batchPdfRendered.text, /VPL0000000011/);
+  assert.match(batchPdfRendered.text, /VPL0000000011/); // EPOST-007C: the record with long text prints too
   assert.doesNotMatch(batchPdfRendered.text, /EDIT REQUIRED/);
   assert.ok(Math.abs(batchPdf.getPage(0).getSize().width - 595.2756) < 0.01);
   await page.locator("#paperPreset").selectOption("CUSTOM");
@@ -1066,7 +1066,7 @@ try {
   await page.locator('[data-view="review"]').first().click();
   await page.locator('[data-view="preview"]').first().click();
   await page.locator('[data-view="print"]').first().click();
-  assert.match(await page.locator("body").innerText(), /499 labels · 28 Custom · 190\.5 × 254 mm/);
+  assert.match(await page.locator("body").innerText(), /500 labels · 28 Custom · 190\.5 × 254 mm/);
   const customBatchPath = join(evidence, "synthetic-500-labels-custom.pdf");
   await saveGeneratedPdf(page, customBatchPath);
   const customBatchRendered = await loadPdf(customBatchPath, "pdf-custom-500-first-page.png");
@@ -1075,7 +1075,7 @@ try {
   assert.equal(customBatchRendered.hasRasterImage, true, "custom complex-script labels must use the Unicode-safe fallback");
   assert.match(customBatchRendered.text, /Nowshera/);
   assert.match(customBatchRendered.text, /Gujranwala/);
-  assert.doesNotMatch(customBatchRendered.text, /VPL0000000011/);
+  assert.match(customBatchRendered.text, /VPL0000000011/);
   assert.ok(customBatchPdf.getPages().every((pdfPage) => Math.abs(pdfPage.getSize().width - 190.5 * 72 / 25.4) < 0.01 && Math.abs(pdfPage.getSize().height - 254 * 72 / 25.4) < 0.01), "every custom PDF page must have the exact custom MediaBox");
   await page.locator("#paperPreset").selectOption("A4");
   await page.locator('[data-view="review"]').first().click();
@@ -1097,8 +1097,9 @@ try {
   await page.locator('[data-view="preview"]').first().click();
   await page.waitForFunction(() => document.querySelector(".sheet canvas[data-barcode]")?.dataset.verified === "true", { timeout: 90000 });
   assert.equal(await page.locator('.sheet .label[data-label-index="0"] .overflow-placeholder').count(), 0);
-  assert.equal(await page.locator('.sheet .label[data-label-index="0"]').evaluate((el) => el.classList.contains("layout-overflow")), true, "unfit address must be visibly blocked in preview");
-  assert.match(await page.getByRole("alert").innerText(), /Selected label cannot print: Text does not fit: address/u);
+  // EPOST-007C: text longer than its place is printed whole in smaller text and never blocks the label.
+  assert.equal(await page.locator('.sheet .label[data-label-index="0"]').evaluate((el) => el.classList.contains("layout-overflow")), false, "a long address must not block the label");
+  assert.equal((await page.locator('.sheet .label[data-label-index="0"] .address-text').innerText()).replace(/\s+/gu, ""), overlongAddress.replace(/\s+/gu, ""));
   assert.equal(await page.locator('.label[data-label-index="1"] .printed-reference').innerText(), "", "a missing Order ID is left blank, never invented");
   await page.screenshot({ path: join(evidence, "label-preview-overflow.png"), fullPage: true });
   const overflowLayout = await page.locator('.sheet .label[data-label-index="0"]').evaluate((label) => {
@@ -1109,12 +1110,13 @@ try {
   assert.deepEqual(overflowLayout, { addressBeforeNearby: true, nearbyInsideTo: true, contactAboveTo: true, productBeforeFooter: true });
   await page.locator('[data-view="print"]').first().click();
   assert.equal(await page.locator("#savePdf").isDisabled(), false, "one bad row must not block a valid batch");
-  assert.match(await page.locator("body").innerText(), /1 selected label will be excluded/);
+  assert.doesNotMatch(await page.locator("body").innerText(), /will be excluded/);
   const mixedPath = join(evidence, "synthetic-overflow-filtered.pdf");
   await saveGeneratedPdf(page, mixedPath);
   const mixedPdf = await loadPdf(mixedPath, "pdf-overflow-filtered.png");
   assert.equal(mixedPdf.pageCount, 1);
-  assert.doesNotMatch(mixedPdf.text, /VPL001/u);
+  assert.match(mixedPdf.text, /VPL001/u);
+  assert.match(mixedPdf.text.replace(/\s+/gu, ""), /Syntheticaddresssegment40/u);
   assert.match(mixedPdf.text, /VPL002/u);
   await page.locator('[data-view="review"]').first().click();
   await page.locator('[data-edit="0"]').click();

@@ -398,7 +398,8 @@ export function fitCommissionExpression(
   minFontPx = 9,
 ): CommissionExpressionFit {
   const extra = commission === undefined ? "" : `+${commission}`;
-  for (let size = maxFontPx; size >= minFontPx; size -= 0.25) {
+  // Below minFontPx the line is still returned whole, with fits false (EPOST-007C).
+  for (let size = maxFontPx; size > 0.5; size -= 0.25) {
     const commissionSize = size * 0.3;
     ctx.fontKerning = "none";
     ctx.font = `700 ${size}px Arial, sans-serif`;
@@ -406,7 +407,7 @@ export function fitCommissionExpression(
     ctx.font = `500 ${commissionSize}px Arial, sans-serif`;
     const commissionWidth = ctx.measureText(extra).width;
     if (amountWidth + commissionWidth + 1 <= widthPx && size * 1.05 <= heightPx) {
-      return { fontSize: size, commissionFontSize: commissionSize, fits: true };
+      return { fontSize: size, commissionFontSize: commissionSize, fits: size >= minFontPx };
     }
   }
   return { fontSize: minFontPx, commissionFontSize: minFontPx * 0.3, fits: false };

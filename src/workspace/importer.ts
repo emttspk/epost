@@ -1,5 +1,6 @@
 /** Dashboard import: one file, read once, validated once, then used by all four services. */
 import { $, el } from "../../site/api.js";
+import { shortened } from "../../site/batch-schema.js";
 import { startSync } from "../../site/sync.js";
 import { columnProblem, isUnnamed, kindOf, safeSuggestion, saveMapping, savedMapping, type ColumnProfile } from "../../site/column-map.js";
 import { detectMapping } from "../engine";
@@ -9,7 +10,7 @@ import type { LabelOutput } from "../label-output";
 import { Batches, isValuePayable, rowProblem, type BatchInfo, type BatchRow } from "./batch";
 import { batchLabel, count } from "./batch-bar";
 import type { ImportRequest } from "./import.worker";
-import { allowedLayouts, asPrinted, checkLabels, loadPrefs, markSender, paperOf, reasonList, senderGap } from "./label-check";
+import { allowedLayouts, asPrinted, checkLabels, loadPrefs, longFields, markSender, paperOf, printCounts, reasonList, senderGap } from "./label-check";
 import { SHOWN_FIELDS, mappingForm, type MappingChoice } from "./mapping-form";
 import { IMPORT_FIELDS, doubtfulColumns, matchColumns, misplacedProduct } from "./match";
 import { checkRecord } from "./rules";
@@ -175,11 +176,11 @@ function showColumns(batch: BatchInfo): void {
 
 // ---------- the current batch ----------
 async function show(started = performance.now()): Promise<void> {
-  const batch = info!; reasons = undefined; panel.hidden = $("#batchDetail").hidden = false;
+  const batch = info!; reasons = undefined; warnings = []; panel.hidden = $("#batchDetail").hidden = false;
   $("#batchName").textContent = batch.name; $("#batchCount").textContent = `${count(rows.length)} record${rows.length === 1 ? "" : "s"}`;
   counts();
   const edit = async (index: number) => editRecord(await opening, batch, rows, index, () => { counts(); table!.render(); void preview(); });
-  table = new RecordsTable($("#batchRecords"), { rows: () => rows, onEdit: edit, note: (_, i) => reasons?.[i], selection, onSelect: () => void preview(false), label: "Imported records" });
+  table = new RecordsTable($("#batchRecords"), { rows: () => rows, onEdit: edit, note: (_, i) => reasons?.[i], warning: (_, i) => warnings[i], selection, onSelect: () => void preview(false), label: "Imported records" });
   consent();
   await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
   time("first-table", started);
@@ -190,19 +191,20 @@ function counts(): void {
   const payable = rows.filter(isValuePayable), ready = payable.filter((row) => !rowProblem(row)).length, tracked = rows.filter((row) => row.tracking).length;
   $("#countValid").textContent = `${count(good)} valid`; const badPill = $("#countInvalid"); badPill.textContent = `${count(bad)} need correction`; badPill.hidden = !bad; badPill.onclick = () => table?.show("problems");
   const note = (service: string, text: string) => { const node = document.querySelector(`[data-service="${service}"] small`); if (node) node.textContent = text; };
-  const printable = reasons ? rows.length - reasons.filter(Boolean).length : undefined;
-  note("labels", !good ? "Records need correction" : printable === undefined ? "Checking the label fit…" : noSender ? `${noSender}` : `${count(printable)} of ${count(rows.length)} can be printed`);
+  const labels = reasons ? printCounts(reasons, warnings) : undefined;
+  note("labels", !good ? "Records need correction" : !labels ? "Checking the label fit…" : noSender ? `${noSender}` : `${count(labels.printable)} of ${count(rows.length)} can be printed · ${count(labels.warned)} with warnings · ${count(labels.blocked)} blocked`);
   const issues = $("#labelIssues"), held = (reasons ?? []).filter((why, i) => why && !rowProblem(rows[i])); issues.hidden = Boolean(noSender) || !held.length;
   if (!issues.hidden) issues.replaceChildren(el("b", { textContent: `Labels: ${count(held.length)} complete record${held.length === 1 ? "" : "s"} cannot be printed yet` }), reasonList(held), "Correct them here, or change the print settings in ", el("a", { href: "/workspace/labels/", textContent: "Labels", style: "text-decoration:underline" }), ". Tracking and Complaints can still use them.");
   const wrong = info?.product === "on" ? 0 : rows.filter((row, i) => misplacedProduct(row) && !reasons?.[i] && !rowProblem(row)).length;
   if (!noSender && reasons && wrong) { const text = el("p", { id: "wrongProducts", textContent: `${count(wrong)} label${wrong === 1 ? " prints" : "s print"} without a product: the Product cell holds an address or phone number.` }); if (issues.hidden) issues.replaceChildren(text); else issues.append(text); issues.hidden = false; }
+  if (!noSender && labels?.warned) { const text = el("div", { id: "longText" }, el("b", { textContent: `Labels: ${count(labels.warned)} record${labels.warned === 1 ? " has" : "s have"} long text` }), el("p", { textContent: `${longFields(warnings)}. Everything prints, in smaller text.` })); if (issues.hidden) issues.replaceChildren(text); else issues.append(text); issues.hidden = false; }
   note("money-orders", payable.length ? `${count(ready)} value-payable` : "No VPL/VPP in this batch");
   note("tracking", `${count(tracked)} articles`); note("complaints", "Pending deliveries only");
 }
-let output: LabelOutput | undefined, reasons: Array<string | undefined> | undefined, noSender: string | undefined, previews = 0;
+let output: LabelOutput | undefined, reasons: Array<string | undefined> | undefined, warnings: Array<string | undefined> = [], noSender: string | undefined, previews = 0;
 /** The first selected record as it prints. With `check` every record is then tested against the label (what Labels will really print). */
 async function preview(check = true): Promise<void> {
-  const run = ++previews, list = rows, batch = info!; if (check) reasons = undefined; // another file may be imported while this waits
+  const run = ++previews, list = rows, batch = info!; if (check) { reasons = undefined; warnings = []; } // another file may be imported while this waits
   const stale = () => run !== previews || list !== rows || batch !== info;
   const usable = (row: BatchRow, i: number) => !rowProblem(row) && !reasons?.[i], pickedRow = list.findIndex((row, i) => selection.has(row) && usable(row, i));
   const box = $("#labelPreview"), index = pickedRow >= 0 ? pickedRow : list.findIndex((row) => !rowProblem(row));
@@ -220,9 +222,9 @@ async function preview(check = true): Promise<void> {
 let checks = 0;
 async function checkAll(engine: LabelOutput, printed: BatchRow[], started: number): Promise<void> {
   const mine = ++checks, batch = info, list = rows; noSender = printed.length ? senderGap(printed[0]) : undefined;
-  const done = noSender ? printed.map(() => undefined) : await checkLabels(engine, printed, () => mine === checks && batch === info && list === rows, () => {}, batch?.product === "fit");
+  const done = noSender ? { reasons: printed.map(() => undefined), warnings: [] } : await checkLabels(engine, printed, () => mine === checks && batch === info && list === rows);
   if (!done || mine !== checks || batch !== info || list !== rows) return;
-  reasons = done; counts(); table?.render(); if (reasons.some(Boolean) && started === previews) void preview(false); time("label-check", 0);
+  ({ reasons, warnings } = done); counts(); table?.render(); if (reasons.some(Boolean) && started === previews) void preview(false); time("label-check", 0);
 }
 function consent(): void {
   const box = $<HTMLInputElement>("#saveBatch"), note = $("#saveNote"), batch = info!;
@@ -234,6 +236,7 @@ async function save(): Promise<void> {
   const box = $<HTMLInputElement>("#saveBatch"), note = $("#saveNote"); box.disabled = true;
   try { await (await opening).saveToAccount(info!, rows, (sent) => { note.textContent = `Saving… ${count(sent)} of ${count(rows.length)}`; }); } catch (error) { box.checked = false; box.disabled = false; note.textContent = (error as Error).message; return; }
   consent();
+  const cut = shortened(rows); if (cut) note.textContent += ` ${count(cut)} record${cut === 1 ? " has" : "s have"} a value too long for the account copy; the copy in this browser stays complete.`;
 }
 async function listBatches(): Promise<void> {
   const list = await (await opening).list(), wrap = pick.closest("label")!;

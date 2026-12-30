@@ -58,7 +58,7 @@ export class SenderPicker {
       el("div", { className: "ws-fields" }, field("title", "Profile name", profile.title, 60), ...PROFILE_FIELDS.map(({ key, label }) => field(key, REQUIRED.has(key) ? `${label} *` : label, profile[key]))), line, status,
       el("div", { className: "ws-actions" }, el("button", { className: "ws-btn primary", type: "submit", textContent: "Save profile" }), el("button", { className: "ws-btn", type: "button", textContent: "Cancel", onclick: () => dialog.close() }))) as HTMLFormElement;
     const dialog = el("dialog", { className: "ws-dialog" }, form) as HTMLDialogElement; dialog.setAttribute("aria-label", "Sender profile");
-    const draw = () => { const data = new FormData(form), now = { ...profile }; for (const { key } of PROFILE_FIELDS) now[key] = String(data.get(key) ?? "").trim(); const { text, fits } = fromLine(now); line.textContent = !text ? "" : fits ? `On the label: ${text}` : `On the label: ${text}. This is too long for the From line; use a shorter name or address.`; line.className = fits ? "ws-note" : "ws-ask"; };
+    const draw = () => { const data = new FormData(form), now = { ...profile }; for (const { key } of PROFILE_FIELDS) now[key] = String(data.get(key) ?? "").trim(); const { text, fits } = fromLine(now); line.textContent = !text ? "" : fits ? `On the label: ${text}` : `On the label: ${text}. This is long for the From line: it prints in full, in smaller text. A shorter name or address reads better.`; line.className = fits ? "ws-note" : "ws-ask"; };
     form.addEventListener("input", draw); draw();
     form.addEventListener("submit", (event) => {
       event.preventDefault();
