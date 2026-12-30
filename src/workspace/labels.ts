@@ -6,7 +6,7 @@ import { createLabelOutput, type LabelItem } from "../label-output";
 import { DEFAULT_CAPTIONS } from "../sender";
 import { rowProblem, type BatchRow } from "./batch";
 import { count, openBatchBar, type OpenBatch } from "./batch-bar";
-import { allowedLayouts, asPrinted, checkLabels, loadPrefs, markSender, paperOf, reasonList, savePrefs, senderGap } from "./label-check";
+import { allowedLayouts, asPrinted, checkLabels, loadPrefs, longFields, markSender, paperOf, printCounts, reasonList, savePrefs, senderGap } from "./label-check";
 import { misplacedProduct } from "./match";
 import { RecordsTable, editRecord } from "./records";
 import { SenderPicker, remember, remembered } from "./sender";
@@ -14,7 +14,7 @@ import { drawSheet, sheetScale } from "./sheet-preview";
 
 const PART = 5000; // labels per print job or PDF file
 const user = await startSync(["profiles", "templates", "lastMapping", "labelPrefs"]).catch(() => null);
-const work = $("#labelsWork"), status = $("#labelsStatus"), size = $<HTMLSelectElement>("#paperPreset"), start = $<HTMLSelectElement>("#startPosition"), safe = $<HTMLInputElement>("#safeArea"), accent = $<HTMLInputElement>("#colorAccent"), product = $<HTMLInputElement>("#showProduct"), scope = $<HTMLSelectElement>("#printScope"), part = $<HTMLSelectElement>("#printPart"), leftOut = $("#leftOut"), productNote = $("#productNote");
+const work = $("#labelsWork"), status = $("#labelsStatus"), size = $<HTMLSelectElement>("#paperPreset"), start = $<HTMLSelectElement>("#startPosition"), safe = $<HTMLInputElement>("#safeArea"), accent = $<HTMLInputElement>("#colorAccent"), product = $<HTMLInputElement>("#showProduct"), scope = $<HTMLSelectElement>("#printScope"), part = $<HTMLSelectElement>("#printPart"), leftOut = $("#leftOut"), warned = $("#warned"), productNote = $("#productNote");
 const captionInputs = [...document.querySelectorAll<HTMLInputElement>("[data-caption]")], printBtn = $<HTMLButtonElement>("#printLabels"), pdfBtn = $<HTMLButtonElement>("#labelsPdf"), sheetBox = $("#sheet");
 // Label sizes this customer may use: A4 for everybody, others only with the administrator's permission (the account copy is checked by the server too).
 const allowed = allowedLayouts(user), prefs = loadPrefs(allowed);
@@ -22,7 +22,7 @@ if (allowed.includes("CUSTOM")) { size.append(el("option", { value: "CUSTOM", te
 size.parentElement!.hidden = size.options.length < 2; // nothing to choose
 size.value = prefs.layout; safe.checked = prefs.safe; accent.checked = prefs.accent; product.checked = prefs.product;
 let open: OpenBatch | undefined, rows: BatchRow[] = [], picker: SenderPicker, table: RecordsTable, zoom = 1, page = 0, busy = false;
-let reasons: Array<string | undefined> | undefined, checkRun = 0; // undefined while the layout check runs
+let reasons: Array<string | undefined> | undefined, warnings: Array<string | undefined> = [], checkRun = 0; // undefined while the layout check runs
 const captions = { ...DEFAULT_CAPTIONS, ...remembered().captions };
 const say = (text: string, bad = false) => { status.textContent = text; status.className = `form-status ${bad ? "err" : "ok"}`; };
 const paper = () => paperOf(prefs);
@@ -35,9 +35,9 @@ const output = createLabelOutput({
 // ---------- layout check, then exactly the selected printable records ----------
 const problem = (row: BatchRow, index: number) => (reasons ? reasons[index] : rowProblem(row));
 async function check(): Promise<void> {
-  const run = ++checkRun; reasons = undefined; summary();
-  const done = await checkLabels(output, rows, () => run === checkRun, (n) => { $("#checkNote").textContent = n < rows.length ? `Checking the layout… ${count(n)} of ${count(rows.length)}` : ""; }, open!.info.product === "fit");
-  if (done && run === checkRun) { reasons = done; $("#checkNote").textContent = ""; summary(); table.render(); }
+  const run = ++checkRun; reasons = undefined; warnings = []; summary();
+  const done = await checkLabels(output, rows, () => run === checkRun, (n) => { $("#checkNote").textContent = n < rows.length ? `Checking the layout… ${count(n)} of ${count(rows.length)}` : ""; });
+  if (done && run === checkRun) { ({ reasons, warnings } = done); $("#checkNote").textContent = ""; summary(); table.render(); }
 }
 const wanted = (): number[] => rows.flatMap((_, i) => (scope.value === "all" || open!.selection.has(open!.rows[i]) ? [i] : []));
 const items = (list: number[]): LabelItem[] => list.map((index) => ({ row: rows[index], index }));
@@ -55,18 +55,24 @@ function summary(): void {
   leftOut.hidden = Boolean(draft) || !reasons || !blocked.length;
   if (!leftOut.hidden) {
     const show = el("button", { type: "button", className: "small-btn", textContent: "Show them", onclick: () => { table.show("problems"); $("#labelRecords").scrollIntoView({ block: "start" }); } });
-    leftOut.replaceChildren(el("b", { textContent: `${count(blocked.length)} of ${count(asked.length)} ${scope.value === "all" ? "records" : "selected records"} will not print` }), reasonList(blocked.map((i) => reasons![i])), ...without(blocked), ...(blocked.some((i) => reasons![i]?.startsWith("Sender ")) ? [el("button", { type: "button", className: "small-btn", id: "fixSender", textContent: "Edit sender", onclick: () => picker.open() })] : []), show);
+    leftOut.replaceChildren(el("b", { textContent: `${count(blocked.length)} of ${count(asked.length)} ${scope.value === "all" ? "records" : "selected records"} will not print` }), reasonList(blocked.map((i) => reasons![i])), ...(blocked.some((i) => reasons![i]?.startsWith("Sender ")) ? [el("button", { type: "button", className: "small-btn", id: "fixSender", textContent: "Edit sender", onclick: () => picker.open() })] : []), show);
   }
+  longText(asked);
   productLine();
   drawPage();
 }
-/** One click for records that fail because of their product: only those print without it. */
-function without(blocked: number[]): Node[] {
-  const long = blocked.filter((i) => /^Product\b.*too long/u.test(reasons![i] ?? "")).length; if (!long) return [];
-  return [el("button", { type: "button", className: "small-btn", id: "noProduct", textContent: `Print ${long === 1 ? "it" : "them"} without the product line`, onclick: () => setProduct("fit") })];
+/** Counts for the records asked for, and the warnings of those that print. Warnings never change what Print and PDF take. */
+function longText(asked: number[]): void {
+  const counts = printCounts(asked.map((i) => reasons?.[i]), asked.map((i) => warnings[i])), known = Boolean(reasons) && !draft && asked.length > 0;
+  $("#labelsSummary").textContent = known ? `Printable: ${count(counts.printable)} · with warnings: ${count(counts.warned)} · blocked: ${count(counts.blocked)}` : "";
+  warned.hidden = !known || !counts.warned; if (warned.hidden) return;
+  const button = (id: string, textContent: string, onclick: () => void) => el("button", { type: "button", className: "small-btn", id, textContent, onclick });
+  warned.replaceChildren(el("b", { textContent: `${count(counts.warned)} label${counts.warned === 1 ? " has" : "s have"} long text` }), el("p", { textContent: `${longFields(asked.map((i) => warnings[i]))}. Everything prints, in smaller text. Check in the preview that it can be read, or edit it.` }),
+    ...(asked.some((i) => warnings[i]?.includes("sender ")) ? [button("shortenSender", "Edit sender", () => picker.open())] : []),
+    button("showWarned", "Show them", () => { table.show("warnings"); $("#labelRecords").scrollIntoView({ block: "start" }); }));
 }
 /** The product choice belongs to this batch; the records keep their product. */
-function setProduct(choice: "fit" | "on" | undefined): void { open!.info.product = choice; void open!.store.keep(open!.info).catch(() => {}); refresh(); }
+function setProduct(choice: "on" | undefined): void { open!.info.product = choice; void open!.store.keep(open!.info).catch(() => {}); refresh(); }
 /** Says so whenever a product line is left off, with the way back. */
 function productLine(): void {
   const off = !prefs.product, bare = off ? [] : ready.filter((i) => !rows[i].product && open!.rows[i].product), wrong = bare.filter((i) => misplacedProduct(open!.rows[i])).length, n = bare.length;
@@ -89,7 +95,7 @@ function use(next: OpenBatch): void {
   open = next; work.hidden = false; start.value = "1"; scope.value = "selected"; $("#printedAsk").hidden = true;
   picker = new SenderPicker($("#senderBox"), refresh);
   rows = asPrinted(picker.apply(open.rows, true), prefs, open.info.product);
-  table = new RecordsTable($("#labelRecords"), { rows: () => rows, problem, selection: open.selection, onSelect: () => { scope.value = "selected"; page = 0; summary(); }, label: "Records in this batch",
+  table = new RecordsTable($("#labelRecords"), { rows: () => rows, problem, warning: (_, i) => warnings[i], selection: open.selection, onSelect: () => { scope.value = "selected"; page = 0; summary(); }, label: "Records in this batch",
     onEdit: (index) => editRecord(open!.store, open!.info, open!.rows, index, refresh, problem(rows[index], index)) });
   say(""); refresh();
 }

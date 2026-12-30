@@ -16,13 +16,15 @@ export type RecordsOptions = {
   include?: (row: BatchRow) => boolean;
   /** A remark on a usable record, for example that it does not fit on a label. */
   note?: (row: BatchRow, index: number) => string | undefined;
+  /** A formatting remark on a record that prints (long text). It never counts as needing correction. */
+  warning?: (row: BatchRow, index: number) => string | undefined;
   selection?: Selection;
   onSelect?: () => void;
   onEdit?: (index: number) => void;
   label: string;
   amount?: (row: BatchRow) => string;
 };
-export type Filter = "all" | "problems" | "selected";
+export type Filter = "all" | "problems" | "warnings" | "selected";
 export class RecordsTable {
   private page = 0; private size: number = PAGE_SIZES[0]; private query = ""; private filter: Filter; private found: number[] = [];
   private body = el("tbody") as HTMLTableSectionElement; private info = el("span", { role: "status" }) as HTMLElement; private empty = el("p", { className: "ws-empty", hidden: true }) as HTMLElement;
@@ -33,7 +35,7 @@ export class RecordsTable {
     this.filter = filter;
     const search = el("input", { type: "search", placeholder: "Article, name, phone, city, order", maxLength: 60 }) as HTMLInputElement; let timer = 0;
     search.addEventListener("input", () => { clearTimeout(timer); timer = window.setTimeout(() => { this.query = search.value.trim().toLowerCase(); this.page = 0; this.render(); }, 200); });
-    this.filterSelect = el("select", {}, el("option", { value: "all", textContent: "All records" }), el("option", { value: "problems", textContent: "Needs correction" }), ...(o.selection ? [el("option", { value: "selected", textContent: "Selected" })] : [])) as HTMLSelectElement;
+    this.filterSelect = el("select", {}, el("option", { value: "all", textContent: "All records" }), el("option", { value: "problems", textContent: "Needs correction" }), ...(o.warning ? [el("option", { value: "warnings", textContent: "Long text" })] : []), ...(o.selection ? [el("option", { value: "selected", textContent: "Selected" })] : [])) as HTMLSelectElement;
     this.filterSelect.value = filter;
     this.filterSelect.addEventListener("change", () => this.show(this.filterSelect.value as Filter));
     this.prev = el("button", { type: "button", className: "small-btn", textContent: "Previous", onclick: () => { this.page -= 1; this.render(); } }); this.next = el("button", { type: "button", className: "small-btn", textContent: "Next", onclick: () => { this.page += 1; this.render(); } });
@@ -70,18 +72,19 @@ export class RecordsTable {
       if (include && !include(row)) return;
       if (q && ![row.tracking, row.name, row.phone, row.mobile2, row.whatsapp, row.city, row.orderId].some((v) => v.toLowerCase().includes(q))) return;
       if (this.filter === "problems" && !problem(row, i) && !this.o.note?.(row, i)) return;
+      if (this.filter === "warnings" && (problem(row, i) || this.o.note?.(row, i) || !this.o.warning?.(row, i))) return;
       if (this.filter === "selected" && !selection?.has(row)) return;
       this.found.push(i);
     });
     const pages = Math.max(1, Math.ceil(this.found.length / this.size)); this.page = Math.min(Math.max(0, this.page), pages - 1);
     this.body.replaceChildren(...this.shown().map((i) => {
-      const row = all[i], why = problem(row, i), note = why ? undefined : this.o.note?.(row, i), cells: Node[] = [];
+      const row = all[i], why = problem(row, i), note = why ? undefined : this.o.note?.(row, i), long = why || note ? undefined : this.o.warning?.(row, i), cells: Node[] = [];
       if (selection) {
         const box = el("input", { type: "checkbox", checked: selection.has(row) }); box.setAttribute("aria-label", `Select record ${i + 1}`); box.dataset.pick = String(i);
         box.addEventListener("change", () => { selection.set([row], box.checked); this.tally(); this.o.onSelect?.(); }); cells.push(el("td", {}, box));
       }
       cells.push(el("td", { textContent: String(i + 1) }), el("td", {}, el("b", { textContent: row.tracking || "—" })), el("td", { textContent: row.name || "—", dir: "auto" }), el("td", { textContent: [row.city, row.province].filter(Boolean).join(", ") || "—", dir: "auto" }),
-        el("td", { textContent: this.o.amount ? this.o.amount(row) : row.cod || "—" }), el("td", {}, why ? el("span", { className: "ws-pill returned ws-wrap", textContent: why }) : note ? el("span", { className: "ws-pill pending ws-wrap", textContent: note }) : el("span", { className: "ws-pill delivered", textContent: "Valid" })));
+        el("td", { textContent: this.o.amount ? this.o.amount(row) : row.cod || "—" }), el("td", {}, why ? el("span", { className: "ws-pill returned ws-wrap", textContent: why }) : note ? el("span", { className: "ws-pill pending ws-wrap", textContent: note }) : long ? el("span", { className: "ws-pill pending ws-wrap", textContent: `Prints. ${long}` }) : el("span", { className: "ws-pill delivered", textContent: "Valid" })));
       if (this.o.onEdit) { const b = el("button", { type: "button", className: "small-btn", textContent: why ? "Correct" : "Edit" }); b.dataset.editRecord = String(i); b.setAttribute("aria-label", `${why ? "Correct" : "Edit"} record ${i + 1}`); b.addEventListener("click", () => this.o.onEdit!(i)); cells.push(el("td", {}, b)); }
       return el("tr", {}, ...cells);
     }));

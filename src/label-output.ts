@@ -73,7 +73,8 @@ function labelMarkup(row: Order, index: number, slot = 0) {
   </div></article>`;
 }
 
-function overflowingLayoutFields(row: Order): string[] {
+/** Fields that are too long for their approved place. The label still prints them whole, in smaller text. */
+function layoutWarnings(row: Order): string[] {
   const context = (fitContext ??= document.createElement("canvas").getContext("2d"));
   if (!context) return ["text measurement"];
   const preset = host.paper();
@@ -115,6 +116,7 @@ function overflowingLayoutFields(row: Order): string[] {
   return checks.filter(([, fits]) => !fits).map(([field]) => field);
 }
 
+/** A blocker is a real data fault of this one record. Text length is never one (EPOST-007C): see layoutWarnings. */
 function printBlocker(row: Order): string | undefined {
   if (!row.tracking.trim()) return "Tracking number is required for the Code 128 barcode.";
   const trackingDisplay = trackingLabelDisplay(row.tracking, row.cod);
@@ -125,8 +127,6 @@ function printBlocker(row: Order): string | undefined {
   if (!row.senderName.trim()) return "Sender name is required: map a sender column or complete your sender profile.";
   if (!row.senderAddress.trim()) return "Sender address is required: map a sender column or complete your sender profile.";
   if (!row.city || !row.province) return "Destination city and province are required.";
-  const overflows = overflowingLayoutFields(row);
-  if (overflows.length) return "Text does not fit: " + overflows.join(", ") + ". Correct or exclude this label.";
   const blockingWarning = row.warnings.find((warning) =>
     warning.startsWith("Tracking number is missing") ||
     warning.startsWith("Contact number is missing") ||
@@ -232,7 +232,6 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
       const geometry = resolveLabelGeometry(preset, Number(label.dataset.slot ?? 0));
       const fontScale = geometry.fontScale;
       label.classList.toggle("has-warning", Boolean(row?.warnings.length));
-      let overflow = false;
       const setBox = (selector: string, box: { x: number; y: number; width: number; height: number }) => {
         const element = label.querySelector<HTMLElement>(selector);
         if (!element) return;
@@ -270,7 +269,8 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
       destinationElement?.classList.toggle("short-province", destination.province.height < 3.1);
       destinationElement?.classList.toggle("expanded-destination", display.expandDestination);
       type FitSpec = { max: number; min: number; bold: boolean; wrap: boolean; lineHeight: number };
-      /** Fits text into the element's own resolved box (fractional px, never integer client sizes) using the shared TEXT_FIT table. */
+      /** Fits text into the element's own resolved box (fractional px, never integer client sizes) using the shared TEXT_FIT table. A zoomed sheet
+       *  is fitted at paper size and only the result is scaled, so the screen breaks lines exactly as the print window and the PDF do. */
       const fit = (selector: string, text: string, spec: FitSpec, availableWidth?: number, maxOverride?: number) => {
         const element = label.querySelector<HTMLElement>(selector);
         if (!element || !text) return;
@@ -281,18 +281,18 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
         const width = (availableWidth ?? rect.width) - padX;
         const height = rect.height - padY;
         const zoomScale = label.closest(".sheet") ? host.zoom : 1;
-        const result = fitTextPx(context, text, width, height, (maxOverride ?? spec.max) * zoomScale * fontScale, spec.min * zoomScale * fontScale, spec.bold, spec.lineHeight, spec.wrap);
+        if (!(width > 0 && height > 0)) return; // not laid out (hidden or replaced): keep the drawn text rather than shrink it to nothing
+        const paperFit = fitTextPx(context, text, width / zoomScale, height / zoomScale, (maxOverride ?? spec.max) * fontScale, spec.min * fontScale, spec.bold, spec.lineHeight, spec.wrap);
+        const result = { ...paperFit, fontSize: paperFit.fontSize * zoomScale };
         element.style.fontFamily = labelFontFamily(text);
         element.style.lineHeight = String(spec.lineHeight);
         element.dir = usesArabicScript(text) ? "rtl" : "ltr";
-        element.style.whiteSpace = spec.wrap ? "pre-line" : "nowrap";
+        element.style.whiteSpace = spec.wrap || result.lines.length > 1 ? "pre-line" : "nowrap";
         element.textContent = result.lines.join("\n");
         element.style.fontSize = String(result.fontSize) + "px";
-        const clipped = !result.fits || element.scrollWidth > element.clientWidth + 1;
-        element.classList.toggle("text-overflow", clipped);
-        if (clipped) element.setAttribute("data-text-overflow", "true");
-        else element.removeAttribute("data-text-overflow");
-        if (clipped) overflow = true;
+        // A mark for checks only: the text prints whole and in its normal colour.
+        if (result.fits) element.removeAttribute("data-text-overflow");
+        else element.setAttribute("data-text-overflow", "true");
         return result;
       };
       const zoomed = label.closest(".sheet") ? host.zoom : 1;
@@ -304,7 +304,7 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
         const amount = label.querySelector<HTMLElement>(".vpl-declared");
         const commission = label.querySelector<HTMLElement>(".vpl-commission");
         const amountLine = label.querySelector<HTMLElement>(".vpl-amount");
-        if (amount && amountLine && display.declaredAmount !== undefined) {
+        if (amount && amountLine && display.declaredAmount !== undefined && amountLine.getBoundingClientRect().width > 0) {
           amount.textContent = String(display.declaredAmount);
           if (commission) commission.textContent = `+${display.commission}`;
           const lineRect = amountLine.getBoundingClientRect();
@@ -312,15 +312,13 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
             context,
             amount.textContent,
             display.commission,
-            lineRect.width,
-            lineRect.height,
-            TEXT_FIT.amount.max * fontScale * zoomed,
-            TEXT_FIT.amount.min * fontScale * zoomed,
+            lineRect.width / zoomed,
+            lineRect.height / zoomed,
+            TEXT_FIT.amount.max * fontScale,
+            TEXT_FIT.amount.min * fontScale,
           );
-          amount.style.fontSize = `${result.fontSize}px`;
-          if (commission) commission.style.fontSize = `${result.commissionFontSize}px`;
-          amountLine.classList.toggle("text-overflow", !result.fits);
-          if (!result.fits) overflow = true;
+          amount.style.fontSize = `${result.fontSize * zoomed}px`;
+          if (commission) commission.style.fontSize = `${result.commissionFontSize * zoomed}px`;
         } else if (amount) fit(".vpl-declared", "FIX AMOUNT", { max: 12, min: 7, bold: true, wrap: false, lineHeight: 1 });
       }
       const cityMax = display.expandDestination ? TEXT_FIT.city.expandedMax : usesArabicScript(row?.city || "") ? TEXT_FIT.city.arabicMax : TEXT_FIT.city.max;
@@ -334,14 +332,14 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
         if (provinceFit) {
           context.fontKerning = "none";
           context.font = `700 ${provinceFit.fontSize}px ${labelFontFamily(row.province)}`;
-          const textMm = context.measureText(provinceFit.lines.join(" ")).width / mmToPx;
+          const textMm = Math.max(...provinceFit.lines.map((line) => context.measureText(line).width)) / mmToPx;
           const pillWidth = Math.min(provinceBox.width, textMm + 2 * padXmm);
           provinceElement.style.setProperty("--box-width", `${pillWidth}mm`);
           provinceElement.style.setProperty("--box-x", `${provinceBox.x - containerBox.x + (provinceBox.width - pillWidth) / 2}mm`);
         }
       }
       fit(".receiver-name", row?.name || "", TEXT_FIT.receiver);
-      fit(".address-text", label.querySelector<HTMLElement>(".address-text")?.textContent ?? "", TEXT_FIT.address);
+      fit(".address-text", row?.address || "", TEXT_FIT.address);
       fit(".nearby-label", row?.landmark ? host.captions.nearby : "", TEXT_FIT.nearby);
       fit(".landmark", row?.landmark || "", TEXT_FIT.landmark);
       fit(".contact-number", normalizePakistaniPhone(row?.phone ?? "") ?? "", TEXT_FIT.contact);
@@ -350,9 +348,6 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
       fit(".footer-from", "From:", TEXT_FIT.footerFrom);
       fit(".footer-sender", row?.senderName || "", TEXT_FIT.footerSender);
       fit(".footer-address", row?.senderAddress || "", TEXT_FIT.footerAddress);
-      label.classList.toggle("layout-overflow", overflow);
-      if (overflow && row && !row.warnings.some((warning) => warning.startsWith("Text does not fit")))
-        row.warnings.push("Text does not fit at minimum readable size; edit the record before printing.");
     });
 }
 
@@ -465,7 +460,7 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
       const trackingDisplay = trackingLabelDisplay(row.tracking, row.cod);
       const safeTransform = labelContentTransform(preset, geometry.slot);
       const mapContentBox = (box: (typeof boxes)[keyof typeof boxes]) => transformLabelContentBox(box, safeTransform);
-      type TextOptions = { valign?: "top" | "center" | "bottom"; padLeft?: number; padRight?: number; fixedFontPx?: number; maxFont?: number };
+      type TextOptions = { valign?: "top" | "center" | "bottom"; padLeft?: number; padRight?: number; fixedFontPx?: number; maxFont?: number; fitted?: { fontSize: number; lines: string[] } };
       type TextSpec = { max: number; min: number; bold: boolean; wrap: boolean; lineHeight: number };
       const mmPerPx = 25.4 / 96;
       // Un-kerned advance sum: the PDF text operator never kerns, while pdf-lib widthOfTextAtSize applies AFM kerning pairs.
@@ -481,19 +476,15 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
         spec: TextSpec,
         color = rgb(0, 0, 0),
         align: "left" | "center" | "right" = "left",
-        fieldName = "label text",
+        _fieldName = "label text",
         options: TextOptions = {},
       ) => {
         const padLeft = (options.padLeft ?? 0) * safeTransform.scaleX, padRight = (options.padRight ?? 0) * safeTransform.scaleX;
         const safeBox = { x: resolved.x + padLeft, y: resolved.y, width: resolved.width - padLeft - padRight, height: resolved.height };
         const isBold = spec.bold, lineHeight = spec.lineHeight;
-        const fit = options.fixedFontPx !== undefined
-          ? { fontSize: options.fixedFontPx * fontScale, lines: [text], fits: true }
-          : fitTextMm(measure, text, safeBox.width, safeBox.height, (options.maxFont ?? spec.max) * fontScale, spec.min * fontScale, isBold, lineHeight, spec.wrap);
-        if (!fit.fits) {
-          if (!row.warnings.some((warning) => warning.startsWith("Text does not fit"))) row.warnings.push(`Text does not fit: ${fieldName}. Edit this record before printing.`);
-          return;
-        }
+        const fit = options.fitted ?? (options.fixedFontPx !== undefined
+          ? { fontSize: options.fixedFontPx * fontScale, lines: [text] }
+          : fitTextMm(measure, text, safeBox.width, safeBox.height, (options.maxFont ?? spec.max) * fontScale, spec.min * fontScale, isBold, lineHeight, spec.wrap));
         const lineMm = fit.fontSize * mmPerPx * lineHeight;
         const blockMm = fit.lines.length * lineMm;
         const offsetMm = options.valign === "top" ? 0 : options.valign === "bottom" ? safeBox.height - blockMm : (safeBox.height - blockMm) / 2;
@@ -570,10 +561,6 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
           TEXT_FIT.amount.max * fontScale,
           TEXT_FIT.amount.min * fontScale,
         );
-        if (!fit.fits) {
-          if (!row.warnings.some((warning) => warning.startsWith("Text does not fit"))) row.warnings.push("Text does not fit: declared amount and commission. Edit this record before printing.");
-          return;
-        }
         const amountSize = fit.fontSize * 0.75;
         const feeSize = fit.commissionFontSize * 0.75;
         const amountText = String(declared);
@@ -621,18 +608,17 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
         const resolved = mapContentBox(destination.province);
         const padX = PROVINCE_PILL_PADDING_X_MM * scaleX * safeTransform.scaleX, padY = PROVINCE_PILL_PADDING_Y_MM * scaleY * safeTransform.scaleY;
         const provinceFit = fitTextMm(measure, row.province, resolved.width - 2 * padX, resolved.height - 2 * padY, provinceSpec.max * fontScale, provinceSpec.min * fontScale, true, provinceLineHeight, false);
-        if (!provinceFit.fits) {
-          if (!row.warnings.some((warning) => warning.startsWith("Text does not fit"))) row.warnings.push("Text does not fit: province. Edit this record before printing.");
-        } else {
+        {
           // Complex-script (Urdu) province: the base-14 Helvetica cannot encode it (pdf-lib throws) and the text is drawn as an image, so measure it exactly like the DOM does.
           const provinceText = provinceFit.lines.join(" ");
-          if (usesComplexScript(provinceText)) { measure.fontKerning = "none"; measure.font = `700 ${provinceFit.fontSize}px ${labelFontFamily(provinceText)}`; }
-          const textMm = usesComplexScript(provinceText) ? measure.measureText(provinceText).width / pxPerMm : plainWidth(bold, provinceText, provinceFit.fontSize * 0.75) / mm;
+          const asImage = usesComplexScript(provinceText);
+          if (asImage) { measure.fontKerning = "none"; measure.font = `700 ${provinceFit.fontSize}px ${labelFontFamily(provinceText)}`; }
+          const textMm = Math.max(...provinceFit.lines.map((line) => asImage ? measure.measureText(line).width / pxPerMm : plainWidth(bold, line, provinceFit.fontSize * 0.75) / mm));
           const pillWidth = Math.min(resolved.width, textMm + 2 * padX);
           const pill = { x: resolved.x + (resolved.width - pillWidth) / 2, y: resolved.y, width: pillWidth, height: resolved.height };
           pdfPage.drawSvgPath(roundedPath(pill.width * mm, pill.height * mm, PROVINCE_PILL_RADIUS_MM * scaleX * safeTransform.scaleX * mm), { x: (xMm + pill.x) * mm, y: pageH - (yMm + pill.y) * mm, color: rgb(0, 0, 0) });
           // Draw at the size already fitted above (the DOM does not re-fit inside the hugging pill).
-          await drawResolvedText(row.province, { x: pill.x, y: pill.y + padY, width: pill.width, height: pill.height - 2 * padY }, provinceSpec, rgb(1, 1, 1), "center", "province", { valign: "center", fixedFontPx: provinceFit.fontSize / fontScale });
+          await drawResolvedText(row.province, { x: pill.x, y: pill.y + padY, width: pill.width, height: pill.height - 2 * padY }, provinceSpec, rgb(1, 1, 1), "center", "province", { valign: "center", fitted: provinceFit });
         }
       }
       outline(boxes.to, 1, 0.3);
@@ -731,6 +717,6 @@ async function verifyBarcode(canvas: HTMLCanvasElement, expected: string) {
   if (decoded !== expected) throw new Error("BARCODE_VALUE_MISMATCH");
 }
 
-  return { labelMarkup, printBlocker, renderBarcode, sizeBarcode, measureLabels, flagLabel, openPrintPopup, makePdf, verifyBarcode };
+  return { labelMarkup, printBlocker, layoutWarnings, renderBarcode, sizeBarcode, measureLabels, flagLabel, openPrintPopup, makePdf, verifyBarcode };
 }
 export type LabelOutput = ReturnType<typeof createLabelOutput>;

@@ -1,7 +1,7 @@
 // EPOST-006D customer experience (unit): record selection, honest label reasons, doubtful column matches, layout permission, degraded pages.
 import { describe, expect, it } from "vitest";
 import { IMPORT_FIELDS, doubtfulColumns, matchColumns, misplacedProduct } from "../src/workspace/match";
-import { allowedLayouts, asPrinted, loadPrefs, markSender, paperOf, printReason, senderGap, type LabelPrefs } from "../src/workspace/label-check";
+import { allowedLayouts, asPrinted, loadPrefs, markSender, paperOf, printReason, senderGap, warningText, type LabelPrefs } from "../src/workspace/label-check";
 import { Selection, recordId } from "../src/workspace/selection";
 import { buildRows, rowProblem, type BatchRow } from "../src/workspace/batch";
 import { emptyProfile, holdsContact, labelSenderAddress } from "../src/sender";
@@ -88,7 +88,8 @@ describe("label checks and preferences", () => {
   const A4: LabelPrefs = { layout: "A4", safe: true, accent: false, product: true };
   it("explains the engine's reason in plain words", () => {
     expect(printReason(rows[0], undefined)).toBeUndefined();
-    expect(printReason(rows[0], "Text does not fit: product, landmark. Correct or exclude this label.")).toBe("Product and near by too long for this label");
+    expect(warningText(["product", "landmark"])).toBe("Long text: product, near by");
+    expect(warningText([])).toBeUndefined();
     expect(printReason({ ...rows[0], senderName: "" }, "Sender name is required: map a sender column or complete your sender profile.")).toBe("Choose a sender");
     expect(printReason(rows[0], "Delivery address is required.")).toBe("Delivery address is required.");
   });
