@@ -127,7 +127,7 @@ export function mobForm(input: MobInput, now: Date): MoFormData {
   const figures = rupees(gross), words = `${urduWords(gross)} روپے صرف`;
   const { remitter, payee } = input, remitterAt = remitter.address.trim(), remitterLine = withPhone(remitterAt, remitter.phone.trim());
   const values = filled({
-    amountRs: figures, amountWords: words,
+    amountBox: figures, amountRs: figures, amountWords: words,
     payee1: payee.name.trim(), payee2: withPhone(payee.address.trim(), payee.phone.trim()), payee3: payeeCnic, payeePc: postcode(payee.postcode),
     remitter1: remitter.name.trim(), remitter2: remitterLine, remitter3: remitterCnic, remitterPc: postcode(remitter.postcode),
     declDate: karachiDate(now),

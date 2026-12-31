@@ -169,8 +169,11 @@ try {
   assert.ok(scripts("dist/workspace/labels/index.html").some((s) => /\/assets\/workspace-labels-/.test(s)));
   assert.equal(existsSync("dist/app/index.html"), false, "the development harness is not deployed");
   const assets = readdirSync("dist/assets"); assert.equal(assets.filter((f) => /^label-output-.*\.js$/u.test(f)).length, 1); assert.ok(!assets.some((f) => /^(boot|main)-/u.test(f)));
-  assert.ok(!assets.some((f) => f.endsWith(".js") && /moLayoutEditor|formHtml|POSTAL MONEY ORDER/iu.test(readFileSync(`dist/assets/${f}`, "utf8"))), "a build ships no official money order artwork");
-  ok("W10 one printing engine in the build; the earlier label application and the official artwork are not deployed");
+  // The retired engine never ships. The approved form artwork (owner, 2027-01-01) sits only in the lazy Money Order chunk.
+  const holds = (pattern) => assets.filter((f) => f.endsWith(".js") && pattern.test(readFileSync(`dist/assets/${f}`, "utf8")));
+  assert.deepEqual(holds(/moLayoutEditor|formHtml/u), []);
+  assert.ok(holds(/POSTAL MONEY ORDER/iu).every((f) => /^mo-output-/u.test(f)), "form artwork only in the Money Order chunk");
+  ok("W10 one printing engine in the build; the earlier label application is not deployed; form artwork loads only with Money Orders");
 
   console.log(`WORKSPACE UI: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } catch (error) { console.error(error); console.error(w.log().slice(-800)); process.exitCode = 1; }

@@ -89,12 +89,12 @@ describe("unified workspace shell", () => {
     expect((HTML["/workspace/tracking/"] as string).match(/type="file"/gu)).toHaveLength(1); // only the optional status file; no second shipment import
     expect(HTML["/workspace/tracking/"]).toContain('id="statusFile"'); expect(HTML["/workspace/tracking/"]).not.toContain('id="importFile"');
   });
-  it("offers Money Orders in the registered workspace and ships no official artwork (EPOST-MO-004)", () => {
+  it("offers Money Orders in the registered workspace and keeps the official artwork out of the repository (EPOST-MO-004)", () => {
     const mo = HTML["/workspace/money-orders/"] as string, source = readFileSync("src/workspace/money-orders.ts", "utf8");
     if (process.env.VITE_ENABLE_MONEY_ORDERS !== "false") expect(mo).not.toContain('id="moGated"');
     expect(source).toContain('import.meta.env.VITE_ENABLE_MONEY_ORDERS !== "false"'); expect(source).toMatch(/if \(GATE_OPEN && !show\)/u);
     expect(source).not.toMatch(/^import [^;]*mo-output/mu); // the form and its print code load only when the module opens
-    expect(readFileSync("vite.config.ts", "utf8")).toContain('process.env.EPOST_MO_ARTWORK === "include"'); // artwork only on an explicit private request
+    expect(readFileSync("vite.config.ts", "utf8")).toContain('"../Money_Order_Forms_Source/html"'); // artwork is read from outside the repository, never committed
     expect(readFileSync("src/workspace/mo-output.ts", "utf8")).toContain("Physical printing is not yet verified.");
   });
   it("routes registration and sign-in into the workspace (no detour through the label page)", () => {

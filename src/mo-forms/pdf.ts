@@ -1,18 +1,19 @@
 /**
- * Direct Money Order PDF (EPOST-MO-004): the values only, at the approved positions, for printing onto official stock. Latin text is vector
+ * Direct Money Order PDF (EPOST-MO-004): the values at the approved positions, over the vector form pages when the build has them (otherwise for
+ * printing onto official stock). Latin text is vector
  * Helvetica (same widths as the Arial of the preview). Urdu needs shaping and direction, so the browser draws each such line once and it is
- * embedded as a small image, reused wherever it repeats. No form artwork is involved.
+ * embedded as a small image, reused wherever it repeats. Each form page is embedded once and reused.
  */
-import type { PDFImage } from "pdf-lib";
+import type { PDFEmbeddedPage, PDFImage } from "pdf-lib";
 import type { MoFormData } from "./data";
 import { MO_FORM_FIELDS, MO_STRIKES, type Field } from "./fields";
-import { fitValue, hasValues, MO_FORM_GEOMETRY, MO_OFFSET_MM, MO_SCALE, type Placed } from "./render";
+import { fitValue, hasValues, MO_ARTWORK, MO_FORM_GEOMETRY, MO_OFFSET_MM, MO_SCALE, type Placed } from "./render";
 
 const PT_MM = 25.4 / 72, PX_MM = 96 / 25.4, MM_PT = 72 / 25.4, DPI_MM = 300 / 25.4, PAD_MM = 1.2;
 /** What the standard PDF fonts can encode (direction isolates are dropped for Latin text). */
 const PLAIN = /^[\x20-\x7e\xa0-\xff€‘’“”–—•…]*$/u;
 
-export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[], onProgress?: (done: number, total: number) => void): Promise<Blob> {
+export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[], onProgress?: (done: number, total: number) => void, forms?: Readonly<Record<MoFormData["form"], string>>): Promise<Blob> {
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const pdf = await PDFDocument.create(), regular = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   await Promise.all(["400", "700"].map((weight) => document.fonts.load(`${weight} 12px "MoValueUrdu"`, "ابپ")));
@@ -20,18 +21,26 @@ export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[],
   const font = (weight: boolean, pt: number) => `${weight ? 700 : 400} ${pt * PT_MM * PX_MM}px Arial, MoValueUrdu`;
   const pageHeight = MO_FORM_GEOMETRY.sheetHeightMm * MM_PT;
 
+  const backgrounds = new Map<string, PDFEmbeddedPage[]>();
+  const background = async (form: MoFormData["form"]) => {
+    let pages = backgrounds.get(form);
+    if (!pages) backgrounds.set(form, pages = await pdf.embedPdf(forms![form], [0, 1]));
+    return pages;
+  };
+
   for (let s = 0; s < sheets.length; s += 1) {
     if (s % 20 === 0) { onProgress?.(s, sheets.length); await new Promise((done) => setTimeout(done)); }
     const halves = sheets[s];
     for (const side of ["front", "back"] as const) {
-      // A side with nothing to print gets no page, so it cannot use up an official form.
-      if (!halves.some((data) => data && hasValues(data, side))) continue;
+      // Overprinting: a side with nothing to print gets no page, so it cannot use up an official form.
+      if (!halves.some((data) => data && (forms || hasValues(data, side)))) continue;
       const page = pdf.addPage([halves.length * MO_FORM_GEOMETRY.halfWidthMm * MM_PT, pageHeight]);
       for (let h = 0; h < halves.length; h += 1) {
         const data = halves[h];
         if (!data) continue;
         if (data.blocked.length) throw new Error("MO_FORM_BLOCKED");
         const originMm = h * MO_FORM_GEOMETRY.halfWidthMm + MO_OFFSET_MM;
+        if (forms) page.drawPage((await background(data.form))[side === "front" ? 0 : 1], { x: originMm * MM_PT, y: pageHeight - MO_ARTWORK.heightMm * MO_SCALE * MM_PT, width: MO_ARTWORK.widthMm * MO_SCALE * MM_PT, height: MO_ARTWORK.heightMm * MO_SCALE * MM_PT });
         const draw = async (at: Placed, isBold: boolean): Promise<void> => {
           const sizeMm = at.pt * PT_MM, baselineMm = at.height / 2 + sizeMm * (0.905 - 0.212) / 2;
           const plain = at.text.replace(/[⁦-⁩]/gu, "");

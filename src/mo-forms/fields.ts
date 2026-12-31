@@ -42,12 +42,20 @@ const article = (p: Readonly<{ art: Slot; box: number; words: number; fig: Slot[
 
 /** Owner: amounts (figures and words) and the article (tracking) number print bold. */
 const BOLD = new Set(["amountBox", "figuresRs", "figuresPs", "intRs", "intPs", "intKind", "wordsEn", "wordsUr", "amountRs", "amountWords", "couponAmt", "backRs", "backWords", "articleNo", "intItem", "intTo", "intToPhone"]);
-const emphasised = (fields: readonly Field[]): readonly Field[] => fields.map((field) => (BOLD.has(field.id) ? { ...field, bold: true } : field));
+/** Owner, 2027-01-01: amounts are centred on their lines, a little larger, and placed so that no figure or letter sits on a rule (mm up; the Urdu words sit between two rules). */
+const AMOUNT_LIFT: Readonly<Record<string, number>> = { figuresRs: 0.8, figuresPs: 0.8, intRs: 0.8, intPs: 0.8, intKind: 0.8, wordsEn: 0.6, wordsUr: -0.2, amountRs: 0.9, amountWords: -0.2, couponAmt: 0.9, backRs: 0.5, backWords: -0.2 };
+const onAmountLine = (field: Field): Field => {
+  const lift = AMOUNT_LIFT[field.id];
+  return lift === undefined ? field : { ...field, align: "center", pt: field.pt + (lift < 0 ? 0.5 : 1.5), slots: field.slots.map(([x, y, w, h]): Slot => [x, Math.round((y - lift) * 10) / 10, w, h]) };
+};
+const emphasised = (fields: readonly Field[]): readonly Field[] => fields.map((field) => onAmountLine(BOLD.has(field.id) ? { ...field, bold: true } : field));
 
 const FIELDS: Readonly<Record<FormKey, readonly Field[]>> = {
-  vp: article({ art: [86.6, 46.1, 55.6, 4.8], box: 46.1, words: 53, fig: [[54.2, 78, 50.5, 4.8], [5.6, 78, 43, 4.8]], urdu: 82.9, s1: 93.3, r1: 120.8, date: 144.2, int: 159.5, kind: 177.6, item: 183.3, to: 191.1 }),
+  vp: article({ art: [86.6, 46.1, 55.6, 4.8], box: 46.1, words: 53, fig: [[50.5, 78, 43, 4.8], [5.6, 78, 43, 4.8]], urdu: 82.9, s1: 93.3, r1: 120.8, date: 144.2, int: 159.5, kind: 177.6, item: 183.3, to: 191.1 }),
   cod: article({ art: [89, 44.7, 53.1, 4.8], box: 44.7, words: 51.6, fig: [[5.6, 80, 99.2, 4.8]], urdu: 85, s1: 95.3, r1: 122.8, date: 146.3, int: 160.2, kind: 178.3, item: 184.1, to: 191.8 }),
   mob: [
+    // Owner, 2027-01-01: the amount also prints large and bold in the widened «Amount in figures» box.
+    F("amountBox", 22, "center", [103.6, 29.1, 30.1, 10]),
     F("amountRs", 11, "left", [7.7, 58.2, 92.7, 4.8]),
     F("amountWords", 9, "right", [7.7, 64.4, 93.3, 4.8]),
     F("payee1", 9, "left", [6.4, 73.1, 99.7, 4.8]),
