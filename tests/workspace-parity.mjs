@@ -67,24 +67,31 @@ async function labelParity() {
   }
   assert.deepEqual([...old.errors, ...page.errors], []);
 }
-async function moneyParity() {
-  const page = await open(PORT, "/workspace/"); await page.locator("#batchFile").setInputFiles(file(orders)); await confirmImport(page); await page.locator("#importStatus", { hasText: "6 records imported" }).waitFor().catch(async (e) => { throw new Error(`import: ${await page.locator("#importStatus").innerText()} ${page.errors.join("; ")}`, { cause: e }); });
-  const make = async (cnic) => { await page.goto(`http://127.0.0.1:${PORT}/workspace/money-orders/`); await page.locator("#moOutput #moPdf:not([disabled])").waitFor({ timeout: 30000 });
-    // The stored reference has another sender on every record and shorter fictional article numbers than an import accepts, so only this test sets them per record.
-    await page.evaluate(async () => { const { SenderPicker } = await import("/src/workspace/sender.ts"), real = SenderPicker.prototype.apply; SenderPicker.prototype.apply = function (rows) { return real.call(this, rows).map((row, i) => ({ ...row, senderName: `Seed ${i + 1}`, senderAddress: `Synthetic Sender Road ${i + 1}`, tracking: `VPL${String(i + 1).padStart(6, "0")}` })); }; });
-    await page.locator('[data-select="clearSelection"]').click(); await page.locator('[data-select="selectAll"]').click(); await page.locator("#moOutput #moPdf:not([disabled])").waitFor({ timeout: 30000 }); assert.equal(await page.locator("#moEligible").innerText(), "6"); if (cnic) { await page.locator("#moCnic").fill(cnic); await page.locator("#moCnic").blur(); } return save(page, "#moPdf"); };
-  const full = await make(), d = await difference(readFileSync(join(project, "tests/fixtures/mo-reference/full-layout.pdf")), full, 1.5); writeFileSync(join(evidence, "money-orders.pdf"), full);
-  assert.ok(d.worst < 0.0005, `Money Orders: ${d.worst}`); ok(`M-full Money Orders with the built-in approved layout: ${d.pages} pages match the approved reference (worst differing share ${d.worst})`);
-  assert.equal(await page.locator("#moSheet-front").count(), 1); assert.match(await page.locator("#moSheetInfo").innerText(), /Sheet 1 of 3/u); await page.screenshot({ path: join(evidence, "money-orders-module.png"), fullPage: true });
-  const source = readFileSync(join(project, "tests/mo-reference-parity.mjs"), "utf8"), tuples = new Function(`return ${/const tuples = (\[[\s\S]*?\n\]);/u.exec(source)[1]}`)(); // the reference script's own calibrated layout
-  const layout = { version: 2, partyPositionVersion: 2, fields: tuples.filter(([s]) => !["senderName", "senderAddress", "senderCnic"].includes(s)).map(([s, xMm, yMm, widthMm, heightMm, fontSizePt, bold, alignment, wrap], i) => ({ id: `parity_${i + 1}`, source: s, face: "front", xMm, yMm, widthMm, heightMm, fontSizePt, bold, alignment, wrap })) };
-  await page.evaluate((l) => localStorage.setItem("epost-money-orders-layout-v1", JSON.stringify(l)), layout);
-  const c = await difference(readFileSync(join(project, "tests/fixtures/mo-reference/with-cnic.pdf")), await make("35202-1234567-1"), 1.5); assert.ok(c.worst < 0.0005, `with CNIC: ${c.worst}`);
-  assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes("1234567"), "the CNIC is not stored"); assert.deepEqual(page.errors, []);
-  ok(`M-cnic a calibrated layout with a CNIC: ${c.pages} pages match the approved reference (worst differing share ${c.worst}); the CNIC is not stored`);
+// EPOST-MO-003: the old Money Order template is retired from the app, so its pixel comparison lives on only in tests/mo-reference-parity.mjs.
+// The approved forms are checked here: values on screen, two-per-A4 print pages, and a CNIC that is used but never stored.
+async function moneyForms() {
+  const page = await open(PORT, "/workspace/"); await page.locator("#batchFile").setInputFiles(file(orders)); await confirmImport(page); await page.locator("#importStatus", { hasText: "6 records imported" }).waitFor();
+  await page.goto(`http://127.0.0.1:${PORT}/workspace/money-orders/`); await page.locator("#moOutput").waitFor();
+  if (await page.locator("#moNoArtwork").count()) { ok("M-forms skipped: the official artwork is not on this machine"); return; }
+  await page.evaluate(async () => { const { SenderPicker } = await import("/src/workspace/sender.ts"), real = SenderPicker.prototype.apply; SenderPicker.prototype.apply = function (rows) { return real.call(this, rows).map((row) => ({ ...row, senderName: "Sample Seller", senderAddress: "Sample Road, Lahore" })); }; });
+  await page.locator('[data-select="clearSelection"]').click(); await page.locator('[data-select="selectAll"]').click();
+  await page.locator("#moForms tbody tr").first().waitFor(); const rows = await page.locator("#moForms tbody tr").count(); assert.ok(rows > 0);
+  await page.locator("#moSellerCnic").fill("3520212345671"); await page.locator("#moSellerCnic").dispatchEvent("change");
+  await page.locator("#moForms tbody tr button", { hasText: "Preview" }).first().click();
+  const front = page.frameLocator(".ws-mo-detail iframe").first(); await front.locator(".mo-line").first().waitFor();
+  assert.match(await front.locator("body").innerText(), /35202-1234567-1/u);
+  const ready = await page.locator("#moForms .ws-pill.received").count();
+  await page.context().addInitScript(() => { window.print = () => { window.__printed = true; }; });
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.locator("#moPrint").click()]);
+  await popup.locator(".mo-page").first().waitFor(); assert.equal(await popup.locator(".mo-page").count(), 2 * Math.ceil(ready / 2));
+  assert.equal(await popup.locator(".mo-form").count(), 2 * ready);
+  await popup.setViewportSize({ width: 1123, height: 794 }); await popup.screenshot({ path: join(evidence, "money-orders-print.png"), fullPage: false });
+  assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).includes("1234567"), "the CNIC is not stored");
+  await page.screenshot({ path: join(evidence, "money-orders-module.png"), fullPage: true }); assert.deepEqual(page.errors, []);
+  ok(`M-forms ${rows} records, ${ready} ready: preview carries the CNIC, two forms per A4 sheet front and back, nothing stored`);
 }
 try {
   await Promise.all([up(PORT, "/workspace/"), up(REF, "/app/")]); browser = await chromium.launch({ headless: true, executablePath: chromeExecutable() });
-  for (const r of await Promise.allSettled([labelParity(), moneyParity()])) if (r.status === "rejected") { console.error("FAIL", r.reason); process.exitCode = 1; }
+  for (const r of await Promise.allSettled([labelParity(), moneyForms()])) if (r.status === "rejected") { console.error("FAIL", r.reason); process.exitCode = 1; }
   console.log(`WORKSPACE PARITY: ${n} checks passed${REF === PORT ? "" : ` (reference engine from ${reference})`}`);
 } finally { await browser?.close(); for (const s of servers) s.kill(); }

@@ -15,6 +15,8 @@ export type Order = {
   tracking: string;
   cod: string;
   product: string;
+  /** Whole grams as text; "" = unknown (src/weight.ts). */
+  weight: string;
   city: string;
   province: string;
   landmark: string;
@@ -47,6 +49,7 @@ export const FIELDS: Array<{ key: keyof ImportMapping; label: string; aliases: s
   { key: "tracking", label: "Tracking Number", aliases: ["Tracking Number", "Tracking", "Consignment Number"], required: true },
   { key: "cod", label: "Amount to collect (VPL, VPP, COD)", aliases: ["COD", "VPL COD", "COD Amount", "Declared Amount", "VPP COD"], required: false },
   { key: "product", label: "Product", aliases: ["Product", "Products", "Item", "Product/Quantity", "Product / Qty"], required: false },
+  { key: "weight", label: "Weight (g)", aliases: ["Weight (g)", "Weight (grams)", "Weight grams", "Weight in grams", "Weight (kg)", "Weight kg", "Weight in kg"], required: false },
   { key: "city", label: "City", aliases: ["City", "Destination City"], required: true },
   { key: "province", label: "Province", aliases: ["Province", "State"], required: true },
   { key: "landmark", label: "Near by", aliases: ["Nearby Landmark", "Near by", "Landmark", "Nearby Famous Place"], required: false },
@@ -55,5 +58,5 @@ export const FIELDS: Array<{ key: keyof ImportMapping; label: string; aliases: s
 ];
 
 export const EMPTY_ORDER = (): Order => ({
-  rowNumber: 0, serial: "", orderId: "", orderDate: "", name: "", email: "", phone: "", mobile2: "", whatsapp: "", address: "", sourceAddress: "", facebookName: "", tracking: "", cod: "", product: "", city: "", province: "", landmark: "", senderName: "", senderAddress: "", warnings: [],
+  rowNumber: 0, serial: "", orderId: "", orderDate: "", name: "", email: "", phone: "", mobile2: "", whatsapp: "", address: "", sourceAddress: "", facebookName: "", tracking: "", cod: "", product: "", weight: "", city: "", province: "", landmark: "", senderName: "", senderAddress: "", warnings: [],
 });

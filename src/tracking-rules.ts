@@ -18,8 +18,11 @@ export type TrackingLabelDisplay = {
   normalizedTracking: string;
   showAmountBox: boolean;
   expandDestination: boolean;
+  /** The gross collection amount: what the receiver pays. Limits and checks apply to this figure. */
   declaredAmount?: number;
-  /** VPL and VPP only; a COD label shows the full amount alone (moneyOrderCommission). */
+  /** The large figure on the label: net remittance for VPL/VPP (gross less commission), the full amount for COD. */
+  printedAmount?: number;
+  /** VPL and VPP only, printed after the net as "+commission"; a COD label shows the full amount alone. */
   commission?: number;
   error?: string;
 };
@@ -119,13 +122,10 @@ export function trackingLabelDisplay(tracking: string, amount: string): Tracking
       error: amountError(calculation.error, prefix),
     };
   }
-  const commission = moneyOrderCommission(tracking, amount);
-  return {
-    prefix,
-    normalizedTracking,
-    showAmountBox: true,
-    expandDestination: false,
-    declaredAmount: calculation.declaredAmount,
-    ...(commission ? { commission } : {}),
-  };
+  // EPOST-MO-004 (owner 2026-12-31): a VPL/VPP label prints "net+commission"; the two add up to the collection amount. The commission is the total of all
+  // the shipment's money order forms. COD deducts nothing and prints the amount alone.
+  const commission = prefix === "COD" ? 0 : calculation.commission, net = calculation.declaredAmount - commission;
+  const display = { prefix, normalizedTracking, showAmountBox: true, expandDestination: false, declaredAmount: calculation.declaredAmount };
+  if (net <= 0) return { ...display, error: `Declared ${prefix} amount must be larger than the money order commission; edit the amount before printing.` };
+  return commission ? { ...display, printedAmount: net, commission } : { ...display, printedAmount: net };
 }

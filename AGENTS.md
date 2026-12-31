@@ -7,7 +7,7 @@ Authoritative instructions for every person or AI agent working in this reposito
 | Item | Value |
 |---|---|
 | Brand | ePost.pk (independent software; not affiliated with Pakistan Post) |
-| Products | Labels, Money Orders, Tracking, Complaints — always in this order (EPOST-006A). Public information site + one private unified customer workspace (`/workspace/`). Labels (early access), Money Orders (coming soon, UI-gated), Tracking and Complaints (early access: customer-entered records / drafts + official-channel handoff) |
+| Products | Labels, Money Orders, Tracking, Complaints — always in this order (EPOST-006A). Public information site + one private unified customer workspace (`/workspace/`). Labels (early access), Money Orders (early access, values printed on official stock), Tracking and Complaints (early access: customer-entered records / drafts + official-channel handoff) |
 | Workspace | `D:\ePost\` — application `D:\ePost\epost-app\` |
 | GitHub owner / repository | `emttspk` — `https://github.com/emttspk/epost.git` (visibility: see *Repository visibility*) |
 | Cloudflare account | `dd397cd2f671b5ece7e36218146efc98` |
@@ -60,7 +60,7 @@ Owner authorization for EPOST-003 (2026-12-25): manage the ePost.pk repository, 
 - Preserve the approved sizes, offsets, 18-up imposition, calibration and money-order front/back alignment (`test-evidence/approved-label-layout.png` and the audits in `tests/`). Change geometry only with owner approval.
 - No CNIC in label fields or sender profiles; the money-order CNIC stays session-only.
 - Uploaded files are untrusted data: never execute macros or formulas.
-- Money-order form output is not cleared for public release.
+- Money-order output is released for the registered workspace (EPOST-MO-004), values only; physical validation is pending.
 
 ## Testing and output
 
@@ -78,7 +78,24 @@ Owner decision 2026-12-26: the existing Money Order print format of the original
 - Intentional differences only: public wording is "Money Orders" (never `MO-51` in customer-visible text, PDF metadata or layout names; guarded); no hardcoded sender, footer or business identity (every value comes from the customer's upload or profile); Order ID/Product optional; repeated-header and sheet-selection handling.
 - Any change under `src/mo/` or `MO 51/` is a printing-protocol change: owner review, rerun the parity test and the 8 MO browser scripts, re-baseline the manifest.
 - Calibration: `src/mo-calibration.ts` / `scripts/make-mo-calibration.mjs` (A4 landscape two-form sheet, duplex check, 100 mm scale check, hand-filled record). It records nothing.
-- Public activation stays OFF (`VITE_ENABLE_MONEY_ORDERS` unset) until the owner supplies physical print evidence for the form stock and printer and confirms the form-use requirements with the issuing postal authority. Never state that Money Orders were physically printed, accepted or legally approved without that evidence.
+- Superseded by EPOST-MO-004 for the released forms: public activation stayed OFF (`VITE_ENABLE_MONEY_ORDERS` unset) until the owner supplies physical print evidence for the form stock and printer and confirms the form-use requirements with the issuing postal authority. Never state that Money Orders were physically printed, accepted or legally approved without that evidence.
+
+## Money Orders: approved forms (EPOST-MO-003, released by EPOST-MO-004)
+
+Owner decisions 2026-12-31. The three forms are final and Money Orders are released in the registered workspace (`VITE_ENABLE_MONEY_ORDERS=false` closes them). Owner physical print validation is PENDING; never state that Money Orders or labels were physically verified or approved by any postal authority without evidence.
+
+- **Templates:** VPL and VPP use M.O.-51 (Revised), COD uses U.M.O.-1 (a), an independent money transfer uses M.O.B. These are the only templates in the app. The earlier engine (`src/mo/`, `MO 51/`, `app/`) is a development-only reference; no page of a build imports it. History is never rewritten.
+- **Parties:** VPL, VPP, COD: remitter = buyer, payee = seller. M.O.B: the actual sender and receiver, with no shipment, article number or buyer/seller wording.
+- **Amounts:** VPL/VPP net = gross less `calculateCommission`; the Money Order shows and prints the net, including «قیمت طلب» (owner instruction). COD deducts nothing. One shipment stays one record and one receivable; commission is never deducted twice.
+- **Label amount (protected):** VPL/VPP print `net+commission` (owner: "925+75 on label, MO will show/print 925"), summing to the collection amount; COD prints the full amount alone. Limits and checks apply to the collection amount. A collection amount not larger than its commission blocks that label.
+- **Weight block (protected):** `200g` in its own box on the row of the VPL/VPP/COD caption, between the barcode column and the amount box (`weight` in `src/layout.ts`); not on the product line; never invented; never on a Money Order. Label size is unchanged.
+- **Limits:** ordinary and VP money order Rs. 20,000 per form; urgent money order under UMS-COD Rs. 100,000; COD article Rs. 100,000.
+- **Several forms:** above Rs. 20,000 VPL/VPP prints several forms (`src/mo-forms/split.ts`), commission per form, total = sum. Basis: established local practice reported by the owner, which is operational evidence, not a regulatory authorization; no official rule was found, and the screen says so. A form not larger than its commission is manual review. COD and M.O.B above their limit are blocked. Never split to get round a limit or a due-diligence rule.
+- **COD class:** below 2,000 g letter, 2,000 to 30,000 g parcel (owner's working rule). VPL is a letter, VPP a parcel. A missing COD weight waits for correction.
+- **Left for postal staff:** relationship, source of income and purpose (DG Circular 09/2024) are never filled or fabricated.
+- **Artwork:** reproduction rights are unconfirmed. No build ships it and it is never committed. Released builds print the values only, onto official stock; the development server, or an explicit private `EPOST_MO_ARTWORK=include` build, reads it from outside the repository. Never deploy an artwork build to production.
+- **Physical output:** A4, two per sheet, 148.5 × 210 mm halves, scale 0.954545, 3.6 mm offset; or one form per page. A side with nothing to print gets no page. The first-sheet calibration warning stays until the owner records physical evidence.
+- **PDF:** direct download (`src/mo-forms/pdf.ts`): vector Latin text, Urdu shaped by the browser and embedded as reused images. CNICs are used for one rendering and never stored, logged or used in samples.
 
 ## Progress reporting
 
@@ -95,7 +112,7 @@ The approved master design (`design/master/`, 46 verified assets; reference imag
 - Demonstration data is always labelled as demonstration data. Unfinished services are marked Early access or Coming soon.
 - Free early access only: no subscription, no payment collection, no billing code active (`EPOST_BILLING_ENABLED` stays false). Usage/subscription architecture may be prepared but not activated.
 - Signed-out visitors get no cookies, analytics or third-party requests. Signing in sets one strictly necessary HttpOnly session cookie (see docs/ACCOUNT_ARCHITECTURE.md). Forms post only to same-origin Worker endpoints; customer records and credentials never enter Git.
-- Money Orders stay hidden in public builds (`VITE_ENABLE_MONEY_ORDERS` unset) until the form-use/rights review, privacy gate and physical print validation pass.
+- Money Orders are released in the registered workspace (EPOST-MO-004): values only, no official artwork, physical validation pending; public pages claim no postal approval.
 - Printing services may be described as working only after the applicable privacy, form-use, isolation and print-validation gates pass. Physical printing is never reported as verified without physical evidence (owner-supplied photos/scans of real prints on the named printers).
 
 ## Label mappings
@@ -108,7 +125,7 @@ Before any push or deploy: `npm run typecheck`, `npm test` (unit incl. protocol 
 
 ## Launch policy
 
-Public website launched in free early-access mode under the EPOST-003 authorization. Payments, subscriptions and Money Orders are not live (accounts: see the EPOST-004/005 section); each needs a separate owner decision. `rules.md` is a short pointer to this file.
+Public website launched in free early-access mode under the EPOST-003 authorization. Payments and subscriptions are not live (Money Orders: see EPOST-MO-004) (accounts: see the EPOST-004/005 section); each needs a separate owner decision. `rules.md` is a short pointer to this file.
 
 ## Customer accounts and services (EPOST-004/005)
 
@@ -120,7 +137,7 @@ Owner authorization (2026-12-25): build free customer registration, verification
 - Registration is controlled by the Worker secret `REGISTRATION_MODE` (`closed` default, `allowlist`, `open`; `REGISTRATION_ALLOWLIST` lists addresses for `allowlist`). A mail API key alone NEVER opens registration. Open it only after staging email-delivery and security tests pass and a controlled production registration + password recovery succeed (EPOST-005A). Never invent or fake a verification path in production; `MAIL_MODE=outbox` / `outbox+send` are command-line test modes only (never in `wrangler.jsonc`).
 - Email: Resend, sending domain `mail.epost.pk` (dedicated subdomain; DNS records added only through `scripts/epost-resend-setup.ps1` after a DNS backup; existing Firebase/mail/unrelated DNS untouched). The Worker holds only a sending-only key (`RESEND_API_KEY`) and `MAIL_FROM`; the temporary Full-access setup key lives only in Windows Credential Manager (`resend-admin`) and is revoked after setup (`-RevokeSetupKey`). Mail templates: confirmation, welcome (once, after confirmation), password reset, existing-account notice; no tracking or marketing.
 - Staging is private (`STAGING_KEY` secret; header `x-epost-staging-key` or one-time `?stagekey=`). The workers.dev address must not be advertised.
-- Printing readiness: Labels are early access/pilot (test one sheet; no physical print evidence yet). Money Orders stay unavailable publicly until the form-use/rights review, privacy gate and physical print validation pass; the money-order CNIC stays session-only. Calibration sheets are generated by the workspace; a physical result is recorded only from owner evidence.
+- Printing readiness: Labels are early access/pilot (test one sheet; no physical print evidence yet). Money Orders are available to registered customers (EPOST-MO-004) with physical validation pending; the money-order CNIC stays session-only. Calibration sheets are generated by the workspace; a physical result is recorded only from owner evidence.
 - Regression additions: `tests/account-core.test.ts` (unit), `tests/account-api.mjs` (30 checks, local Worker; A27 allow-list, A28 expired links, A29 welcome mail, A30 duplicate account), `tests/account-ui.mjs` (24 checks), `tests/account-journey.mjs` (homepage → register → verify → sender profile → labels → dashboard, desktop + mobile), `tests/email-delivery.mjs` (real delivery on private staging), plus the existing unit tests, 15 browser/PDF scripts and `tests/site-smoke.mjs`.
 - GitHub: default branch `main` and branch protection via `scripts/epost-github-protect.ps1` (needs the fine-grained token's Administration permission; never force-push).
 
@@ -143,7 +160,7 @@ Owner decisions 2026-12-26. Change only with the owner; `tests/workspace.test.ts
 - **Private routes:** everything under `/workspace/` needs a session (the Worker withholds the HTML; signed-out visitors go to `/login/?next=…`). Old bookmarks: `/dashboard/` → `/workspace/`, `/account/` → `/workspace/settings/`, `/app/` → `/workspace/labels/`. Post-login destinations come only from the fixed list in `site/api.js`.
 - **Workspace design:** dark green sidebar with the ePost logo, golden yellow active item, ivory canvas, shared account menu and responsive off-canvas sidebar (`site/workspace.css`, `site/workspace.js`, `workspaceShell` in `scripts/build-pages.mjs`), following the dashboard of the approved master design. Sidebar order: Dashboard, Labels, Money Orders, Tracking, Complaints, Shipments, Payments, Settings. Real customer data only; new accounts show zero counts and empty states.
 - **Labels:** a native workspace module since EPOST-006C (see below). The proven printing engine is unchanged (`src/label-output.ts`). `/app/` is a development-only page for the print regression suite and is never part of a build.
-- **Money Orders:** share the shell; stay gated (`VITE_ENABLE_MONEY_ORDERS` unset) until their validation gates pass; the reference-parity rules above are unchanged.
+- **Money Orders:** share the shell; released by EPOST-MO-004 (see the approved forms section); the reference-parity rules above apply to the retired engine only.
 - **Shipment summary e-mails OFF (permanent):** no scheduled or on-demand summaries, no summary buttons or settings. `/api/summary*` answers 410, there is no scheduled handler or cron trigger, `emailSummary` is always stored as false. Registration verification, welcome and password-recovery e-mails stay. Dashboard aging notifications stay active. This is an owner-approved scope decision, not an unfinished feature.
 - **Regression additions:** `tests/workspace.test.ts` (unit: order, sidebar, shell, private routes, legacy redirects, summary off), `tests/workspace-ui.mjs` (18 browser checks, desktop + mobile, with screenshots in the test workspace).
 
@@ -168,7 +185,7 @@ Owner instruction 2026-12-27. Details, schema and data flow: [docs/SHARED_BATCH_
 - **Draft is not dispatch:** importing or printing never creates a shipment. Only the customer's confirmation in Tracking does.
 - **Complaints: pending only.** `complaintBlock` (`site/ship-core.js`) is the single eligibility rule, applied in the browser and by the server on creation and approval. One active complaint per dispatch.
 - **No legacy application** in any build: no `/app/` page, import wizard or embedded engine page. No gated Money Order form in the bundle.
-- **One printing engine:** modules call `src/label-output.ts` and `src/mo/`; they never re-implement output.
+- **One printing engine:** labels come from `src/label-output.ts`, Money Orders from `src/mo-forms/` (EPOST-MO-003); modules never re-implement output.
 - **Credentials never in an address:** besides the POST-only forms, the Worker replaces any page address that carries a password parameter with the clean one (`CREDENTIAL_PARAMS` in `worker/index.ts`). A new password field needs a name from that list. The Worker writes no logs.
 
 ## Customer experience and quota protection (EPOST-006D) — protected protocols
@@ -180,7 +197,7 @@ Owner instruction 2026-12-27. Change only with the owner; `tests/experience.test
 - **Label sizes:** customers get A4 only. The 190.5 × 254 mm sheet needs the administrator's permission per customer (`users.layouts`, enforced by the server for the permission and the stored preference). Its geometry stays in the engine unchanged.
 - **Selection:** one selection per batch (`src/workspace/selection.ts`), by record number, shared by all modules, changed only by the customer. No check, filter, layout or module may remove records from it. Labels print exactly the selected records that pass the check; every other selected record is counted with its reason.
 - **Labels screen stays short (owner, 2026-12-27):** sender, count, warnings, Print and PDF; everything else under More options; no control without a choice. A product that does not fit is printed, not left off (EPOST-007C replaced the earlier one-click removal). A product that is really an address or phone number is left off for that record only (`misplacedProduct`), with the count stated; valid products of the same file always print (EPOST-006E: never drop a whole column). Choosing the same file again offers its columns.
-- **Article and contact numbers (owner, 2026-12-27):** an article number is RGL, UMS, VPL, VPP, PAR or COD and exactly 8 digits. A record has Mobile 1, Mobile 2 and WhatsApp number; at least one is required, each one given is 03XX-XXXXXXX (11 digits), and the first one given is printed. One source: `src/workspace/rules.ts` and `ARTICLE_FORMAT` in `site/ship-core.js`. **COD (permanent owner rule, EPOST-006F): zero Money Order commission; the full amount is printed, recorded and followed, nothing added or deducted; no settlement deduction is assumed without evidence. One source: `moneyOrderCommission` in `src/tracking-rules.ts`.** Money Orders stay VPL and VPP only. A label prints one contact number (Mobile 1, else Mobile 2, else WhatsApp); the others stay in the record. No further number or layout change without approval.
+- **Article and contact numbers (owner, 2026-12-27):** an article number is RGL, UMS, VPL, VPP, PAR or COD and exactly 8 digits. A record has Mobile 1, Mobile 2 and WhatsApp number; at least one is required, each one given is 03XX-XXXXXXX (11 digits), and the first one given is printed. One source: `src/workspace/rules.ts` and `ARTICLE_FORMAT` in `site/ship-core.js`. **COD (permanent owner rule, EPOST-006F): zero Money Order commission; the full amount is printed, recorded and followed, nothing added or deducted; no settlement deduction is assumed without evidence. One source: `moneyOrderCommission` in `src/tracking-rules.ts`.** COD uses the urgent money order form with no deduction (EPOST-MO-003). A label prints one contact number (Mobile 1, else Mobile 2, else WhatsApp); the others stay in the record. No further number or layout change without approval.
 - **Column matches:** an optional column whose content looks like addresses or phone numbers is not used until the customer chooses it.
 - **Administrator transfer:** the first address in `ADMIN_EMAILS` is the owner. Their first use of the console removes every other administrator at once.
 - **Shared daily limit:** run `scripts/epost-quota.ps1` before any staging or production test. Intensive tests run locally only. Never loop a staging suite. The Worker stops large imports at `DAILY_BULK_ROWS` so that sign-in keeps working. Workers Paid needs the owner's approval.
@@ -201,6 +218,7 @@ Owner instruction 2026-12-28. Rules: [docs/COLUMN_MAPPING.md](docs/COLUMN_MAPPIN
 Owner instruction 2026-12-28. Rules, storage and the published tariff: [docs/PAYMENT_RECONCILIATION.md](docs/PAYMENT_RECONCILIATION.md). Change only with the owner; `tests/payments.test.ts`, `tests/payment-store.test.ts` and `tests/payments.mjs` guard it.
 
 - **COD limit:** Rs. 100,000 for each COD parcel, never per batch. One source: `MAX_COD_AMOUNT` in `site/ship-core.js`. An amount that cannot be recorded stops the dispatch with its reason; a shipment is never saved without its amount.
+- **Net remittance (owner, 2026-12-31, EPOST-MO-003):** a new VPL/VPP dispatch stores gross (`amount`) and `commission` separately and expects gross less commission; COD expects the full amount. Records from before this rule keep their gross expectation until the customer chooses "Expect the net amount" (reversible, in the history). Nothing is rewritten silently and nothing is deducted twice.
 - **VPL and VPP commission (owner, 2026-12-28):** the published Money Order table, Rs. 75 up to and including Rs. 10,000 and Rs. 100 above that up to Rs. 20,000; larger amounts per Rs. 20,000. One source: `calculateCommission`. COD has none.
 - **Records only:** no money is moved and no postal deduction is assumed. One position rule: `moneyOf`.
 - **Append-only history:** entries are never changed or deleted; a mistake is reversed by a new entry.

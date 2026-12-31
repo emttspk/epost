@@ -7,13 +7,14 @@ What an approved label shows, where each value comes from and what happens when 
 | Article number and barcode | file: Tracking Number | does not print, reason shown |
 | Postal service box (VPL, VPP, COD) | prefix of the article number | unknown prefix does not print |
 | Payable amount | file: COD | VPL, VPP and COD do not print without a valid amount; RGL, UMS and PAR show none |
-| Commission | calculated, VPL and VPP only | COD has none: the full amount is printed alone (permanent owner rule, EPOST-006F) |
+| Commission, after the amount (`9925+75`) | calculated from the amount (owner, 2026-12-31, EPOST-MO-004) | VPL/VPP: the large figure is the net (collection less commission), then `+commission`; the two add up to what the receiver pays; the commission is the total of all the shipment's money order forms. COD prints the full amount alone |
 | City, province | file | does not print, reason shown |
 | Order ID with caption | file | optional: value and caption stay away |
 | Contact number (one place) | file: Mobile 1, else Mobile 2, else WhatsApp | at least one is required; the others stay with the record and are never printed (owner, EPOST-006F) |
 | Receiver name, address | file | does not print, reason shown |
 | Near by with caption | file | optional |
 | Product with caption | file | optional; see below |
+| Weight, own block (`200g`) | file or record: Weight (g) | optional: nothing prints; a weight without a clear unit is not used; on the row of the VPL/VPP/COD caption, between the barcode column and the amount box |
 | From: sender name | saved sender profile only | nothing prints; "Add sender" / "Edit sender" on the spot |
 | From: sender address, city, telephone | saved sender profile only | nothing prints; the telephone may also be part of the address |
 

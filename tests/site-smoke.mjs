@@ -87,10 +87,10 @@ try {
   await page.goto(base + "/");
   assert.equal((await page.locator("h1").innerText()).replace(/\s+/g, " "), "Labels, Money Orders, Tracking & Complaints");
   const home = await page.locator("body").innerText();
-  for (const phrase of ["Track shipments", "Lodge complaints", "Print shipping labels", "Prepare Money Orders", "PKR", "Demonstration data", "Early access", "Coming soon", "Start free", "Sign in", "How it works", "Privacy policy", "Terms of use"]) assert.ok(home.includes(phrase) || home.toLowerCase().includes(phrase.toLowerCase()), `home missing "${phrase}"`);
+  for (const phrase of ["Track shipments", "Lodge complaints", "Print shipping labels", "Prepare Money Orders", "PKR", "Demonstration data", "Early access", "Start free", "Sign in", "How it works", "Privacy policy", "Terms of use"]) assert.ok(home.includes(phrase) || home.toLowerCase().includes(phrase.toLowerCase()), `home missing "${phrase}"`);
   const status = async (name) => (await page.locator(".service", { hasText: name }).first().innerText()).toLowerCase();
   assert.match(await status("Tracking"), /early access/); assert.match(await status("Complaints"), /early access/);
-  assert.match(await status("Labels"), /early access/); assert.match(await status("Money Orders"), /coming soon/);
+  assert.match(await status("Labels"), /early access/); assert.match(await status("Money Orders"), /early access/);
   assert.equal(await page.locator("a.service#money-orders").getAttribute("href"), "/money-orders/");
   assert.ok(await page.locator('a[href="/tracking/"]').first().isVisible());
   // EPOST-006A permanent order: Labels, Money Orders, Tracking, Complaints (cards and footer)

@@ -71,7 +71,7 @@ describe("owner rules for article and contact numbers", () => {
     const rows = build(cases.map(([article, cod]) => good({ "Tracking Number": article, COD: cod })));
     cases.forEach(([article, cod, amount, commission], i) => {
       const display = trackingLabelDisplay(rows[i].tracking, rows[i].cod);
-      expect(rowProblem(rows[i]), article).toBeUndefined(); expect(rows[i].cod, article).toBe(cod); expect(display.declaredAmount, article).toBe(amount); expect(display.commission ?? 0, article).toBe(commission); expect(moneyOrderCommission(article, cod), article).toBe(commission); expect(collectsAmount(rows[i]), article).toBe(amount !== undefined);
+      expect(rowProblem(rows[i]), article).toBeUndefined(); expect(rows[i].cod, article).toBe(cod); expect(display.declaredAmount, article).toBe(amount); expect(display.commission, article).toBe(commission || undefined); expect(display.printedAmount, article).toBe(amount === undefined ? undefined : amount - commission); expect(moneyOrderCommission(article, cod), article).toBe(commission); expect(collectsAmount(rows[i]), article).toBe(amount !== undefined);
     });
     const { candidates } = projectMoRecords(rows, { selectedSourceIndexes: new Set(rows.keys()), requiredFields: [] }); expect(candidates.map((c) => c.prefix)).toEqual(["VPL", "VPL", "VPP", "VPP", "VPP"]); // no Money Order for COD
   });

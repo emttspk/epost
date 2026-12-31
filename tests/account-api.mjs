@@ -5,7 +5,7 @@ import { Client, startWorker } from "./lib/local-worker.mjs";
 
 // TARGET_URL (+ STAGING_KEY): run against a deployed PRIVATE staging Worker that was started in test mode instead of a local one.
 const REMOTE = process.env.TARGET_URL?.replace(/\/$/, "");
-const PORT = 8791, GATE_PORT = 8792;
+const PORT = Number(process.env.ACCOUNT_API_PORT ?? 8791), GATE_PORT = PORT + 1; // another local project may hold the default ports
 const stageHeaders = process.env.STAGING_KEY ? { "x-epost-staging-key": process.env.STAGING_KEY } : {};
 const w = REMOTE ? { base: REMOTE, stop() {}, log: () => "" } : await startWorker({ port: PORT, vars: { MAIL_MODE: "outbox", ADMIN_EMAILS: "admin@example.com", PUBLIC_ORIGIN: `http://127.0.0.1:${PORT}` } });
 // "gate": a staging-style Worker that HAS a mail key but no REGISTRATION_MODE (an API key alone must not open registration).

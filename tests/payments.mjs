@@ -31,7 +31,14 @@ try {
   assert.equal((await a.req(`/api/shipments/${cod}`, { method: "PATCH", body: { amount: "100001" } })).status, 422); assert.deepEqual(await totals(), [200000, 0, 0, 0]);
   ok("P01 COD limit Rs. 100,000 for each parcel: entry, file and correction; two parcels of 100,000 are fine; the full amounts stay open");
 
-  const v = await add("VPL00000001", "1000"), key = crypto.randomUUID();
+  // EPOST-MO-003: a VPL/VPP dispatch expects the collection amount less the commission; COD is not reduced
+  const net = await add("VPL00000031", "10000"); assert.deepEqual(await money(net), { state: "open", why: "", expected: 9925, received: 0, open: 9925 });
+  const kept = (await a.req(`/api/payments/${net}`)).data.record; assert.deepEqual([kept.amount, kept.commission], [10000, 75]);
+  assert.equal((await post(a, `payments/${net}`, { type: "net" })).status, 200); assert.equal((await a.req(`/api/payments/${net}`)).data.events.length, 0, "never deducted twice");
+  assert.equal((await a.req(`/api/shipments/${net}`, { method: "DELETE" })).status, 200);
+  ok("P10 net remittance: gross, commission and net are stored separately and the commission is deducted once");
+
+  const v = await add("RGL00000001", "1000"), key = crypto.randomUUID();
   await Promise.all([1, 2, 3].map(() => post(a, `payments/${v}`, { type: "receive", amount: "400", day: day(2), ref: "R-1", key }))); assert.deepEqual(await money(v), { state: "part", why: "", expected: 1000, received: 400, open: 600 });
   assert.equal((await post(a, `payments/${v}`, { type: "receive", amount: "601" })).data.code, "over");
   for (const bad of [{ amount: "0" }, { amount: "-5" }, { amount: "x" }, { amount: "5", day: day(-3) }, { amount: "5", day: "31/02/2026" }]) assert.equal((await post(a, `payments/${v}`, { type: "receive", ...bad })).status, 422, JSON.stringify(bad));
@@ -39,7 +46,7 @@ try {
   assert.deepEqual(await totals(), [200000, 400, 0, 0]);
   ok("P02 three identical requests record one receipt; part payment stays open; more than open, zero, invalid and future entries are refused; a difference is accepted only with a reason");
 
-  const ret = await add("VPP00000001", "500"), both = await add("VPP00000002", "700"); await a.req(`/api/shipments/${ret}`, { method: "PATCH", body: { status: "returned" } });
+  const ret = await add("UMS00000001", "500"), both = await add("UMS00000002", "700"); await a.req(`/api/shipments/${ret}`, { method: "PATCH", body: { status: "returned" } });
   assert.deepEqual(await totals(), [200700, 400, 500, 0]);
   await post(a, `payments/${both}`, { type: "receive", amount: "700" }); await a.req(`/api/shipments/${both}`, { method: "PATCH", body: { status: "returned" } });
   assert.equal((await money(both)).state, "conflict"); await a.req("/api/dashboard"); assert.equal((await money(both)).state, "conflict"); assert.deepEqual(await totals(), [200000, 400, 500, 700]);
@@ -47,9 +54,9 @@ try {
   assert.equal((await money(both)).state, "returned"); assert.deepEqual((await a.req(`/api/payments/${both}`)).data.events.map((x) => x.kind), ["received", "undo"]); assert.deepEqual(await totals(), [200000, 400, 1200, 0]);
   ok("P03 a return closes the open amount once; paid and returned waits for the customer; a reversal is a new entry and the history keeps both");
 
-  const first = await add("VPL00000005", "300"); await a.req(`/api/shipments/${first}`, { method: "PATCH", body: { status: "returned" } });
-  const second = await add("VPL00000005", "300", { booked: day(4), reforward: true }), c1 = await add("COD00000009", "2500");
-  const rows = [{ article: "COD00000009", amount: "2500", day: day(1), ref: "X 1" }, { article: "COD 00000009", amount: "2500", day: day(1), ref: "x1" }, { article: "VPL00000005", amount: "300" }, { article: "VPL00000005", amount: "300", booked: day(4) }, { article: "VPL99999999", amount: "5" }, { article: "VPL00000001", amount: "9000" }, { article: "VPP00000001", amount: "500" }, { article: "VPP00000002", amount: "zero" }];
+  const first = await add("RGL00000005", "300"); await a.req(`/api/shipments/${first}`, { method: "PATCH", body: { status: "returned" } });
+  const second = await add("RGL00000005", "300", { booked: day(4), reforward: true }), c1 = await add("COD00000009", "2500");
+  const rows = [{ article: "COD00000009", amount: "2500", day: day(1), ref: "X 1" }, { article: "COD 00000009", amount: "2500", day: day(1), ref: "x1" }, { article: "RGL00000005", amount: "300" }, { article: "RGL00000005", amount: "300", booked: day(4) }, { article: "RGL99999999", amount: "5" }, { article: "RGL00000001", amount: "9000" }, { article: "UMS00000001", amount: "500" }, { article: "UMS00000002", amount: "zero" }];
   const dry = (await post(a, "payments/import", { rows, dryRun: true })).data.result; assert.equal((await money(c1)).received, 0, "a preview writes nothing");
   const real = (await post(a, "payments/import", { rows })).data.result; assert.deepEqual(real, dry); assert.deepEqual([real.recorded, real.amount, real.repeated.length, real.conflicts, real.ambiguous.length, real.unmatched.length, real.over.length, real.invalid], [3, 3300, 1, 1, 1, 1, 1, 1]);
   const before = await totals(), again = (await post(a, "payments/import", { rows })).data.result; assert.equal(again.recorded, 0); assert.equal(again.repeated.length, 4); assert.deepEqual(await totals(), before);
@@ -64,7 +71,7 @@ try {
   assert.equal((await a.req(`/api/shipments/${c1}`, { method: "PATCH", body: { payment: "pending" } })).data.record.payment, "pending"); assert.equal((await a.req(`/api/shipments/${c1}`, { method: "PATCH", body: { payment: "received" } })).data.record.payment, "received"); assert.equal((await money(c1)).received, 2500);
   ok("P05 another customer and signed-out visitors reach nothing; history is exported and cannot be removed; the simple switch in Tracking uses the same history");
 
-  const mine = (await post(b, "shipments", { article: "VPL00000077", booked: day(3), amount: "100" })).data.record.id; await post(b, `payments/${mine}`, { type: "receive", amount: "100" });
+  const mine = (await post(b, "shipments", { article: "RGL00000077", booked: day(3), amount: "100" })).data.record.id; await post(b, `payments/${mine}`, { type: "receive", amount: "100" });
   assert.equal((await post(b, "me/delete", { password: PW })).status, 200); assert.equal((await b.req(`/api/payments/${mine}`)).status, 401); assert.equal((await post(client(), "auth/login", { email: `other-${RUN}@example.com`, password: PW })).status, 401); assert.equal((await a.req(`/api/payments/${v}`)).status, 200);
   ok("P09 deleting an account also deletes its protected payment history; other accounts are untouched");
 
@@ -73,17 +80,17 @@ try {
     const audit = async (what) => { await page.evaluate(readFileSync("node_modules/axe-core/axe.min.js", "utf8")); assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.filter((x) => x.impact !== "minor").map((x) => `${x.id}: ${x.nodes.map((y) => y.target.join(" ")).slice(0, 3).join(" | ")}`)), [], what); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, `${what} overflow`); await page.screenshot({ path: `${evidence}/${label}-${what}.png` }); };
     await ctx.addCookies([...a.cookies].map(([name, value]) => ({ name, value, url: w.base.replace(/^http:/u, "https:"), secure: true })));
     await page.goto("/workspace/payments/"); if (!page.url().includes("/workspace/payments")) { await page.locator('[name="email"]').fill(mail); await page.locator('[name="password"]').fill(PW); await page.locator("button[type=submit]").click(); await page.waitForURL("**/workspace/payments/"); }
-    const art = label === "desktop" ? "VPL00000021" : "VPL00000022", id = await add(art, "1500"); await page.reload(); await page.locator("#payRows tr", { hasText: art }).locator("button").click();
+    const art = label === "desktop" ? "RGL00000021" : "RGL00000022", id = await add(art, "1500"); await page.reload(); await page.locator("#payRows tr", { hasText: art }).locator("button").click();
     await page.locator("#paySummary", { hasText: "open Rs. 1,500" }).waitFor(); assert.equal(await page.locator('#payForm [name="amount"]').inputValue(), "1500");
     await page.locator('#payForm [name="amount"]').fill("1450"); await page.locator('#payForm [name="ref"]').fill("MO-1"); await page.locator("#payForm button").click(); await page.locator("#paySummary", { hasText: "open Rs. 50" }).waitFor(); await audit("payment-dialog");
     await page.locator('#payAccept [name="note"]').fill("Agreed discount"); await page.locator("#payAccept button").click(); await page.locator("#payHistory li", { hasText: "Accepted as settled" }).waitFor(); assert.equal((await money(id)).state, "received");
     await page.locator("#payHistory button").first().click(); await page.locator("#paySummary", { hasText: "open Rs. 1,500" }).waitFor(); assert.equal(await page.locator("#payHistory li").count(), 3); await page.locator("#payClose").click();
-    await page.locator('#payFilters [name="money"]').selectOption("conflict"); await page.locator("#payRows tr", { hasText: "VPP00000001" }).waitFor(); assert.equal(await page.locator("#payRows tr").count(), 1); assert.match(await page.locator("#kDecide strong").innerText(), /500/u); await audit("payments");
-    await page.goto("/workspace/"); await page.locator("#rDecide a", { hasText: "1 payment(s) need your decision" }).click(); await page.locator("#payRows tr", { hasText: "VPP00000001" }).waitFor(); assert.equal(await page.locator("#payRows tr").count(), 1);
+    await page.locator('#payFilters [name="money"]').selectOption("conflict"); await page.locator("#payRows tr", { hasText: "UMS00000001" }).waitFor(); assert.equal(await page.locator("#payRows tr").count(), 1); assert.match(await page.locator("#kDecide strong").innerText(), /500/u); await audit("payments");
+    await page.goto("/workspace/"); await page.locator("#rDecide a", { hasText: "1 payment(s) need your decision" }).click(); await page.locator("#payRows tr", { hasText: "UMS00000001" }).waitFor(); assert.equal(await page.locator("#payRows tr").count(), 1);
     ok(`P06 ${label}: record, accept, reverse and history in one dialog; decisions listed and linked from the dashboard; accessible, no overflow`);
 
     await page.goto("/workspace/tracking/#statusBox"); const upload = (text) => page.locator("#statusFile").setInputFiles({ name: "paid.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
-    await upload("Article,Amount\nVPL00000021,1500\n"); await page.locator("#statusPreview", { hasText: "a column named Amount received" }).waitFor(); assert.equal(await page.locator("#statusGo").isVisible(), false);
+    await upload("Article,Amount\nRGL00000021,1500\n"); await page.locator("#statusPreview", { hasText: "a column named Amount received" }).waitFor(); assert.equal(await page.locator("#statusGo").isVisible(), false);
     const file = `Article,Status,Amount received,Payment date,Reference\n${art},Delivered,1500,${day(0)},MO-2\n`; await upload(file); await page.locator("#statusMapConfirm").click(); await page.locator("#statusPreview", { hasText: "1 to record, Rs. 1,500" }).waitFor(); await page.locator("#statusGo").click();
     await page.locator("#statusPreview", { hasText: "Recorded 1 payment(s), Rs. 1,500" }).waitFor(); assert.equal((await money(id)).state, "received"); assert.equal((await a.req(`/api/shipments?q=${art}`)).data.rows[0].status, "delivered");
     await page.locator("#statusFile").setInputFiles([]); await upload(file); await page.locator("#statusMapConfirm").click(); await page.locator("#statusPreview", { hasText: `Already recorded: 1 (${art})` }).waitFor(); assert.equal(await page.locator("#statusGo").isVisible(), false);

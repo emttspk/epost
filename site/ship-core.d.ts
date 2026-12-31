@@ -1,10 +1,11 @@
 // Loose declarations for the plain-JavaScript shared core (site/ship-core.js) so the Worker can import it under `strict`.
-export type ShipRecord = { id?: string; article: string; dispatchNo?: number; booked: string; recipient: string; destination: string; service: string; amount: number | null; payment: string; notes: string; status: string; statusSource?: string; statusAt?: string | null; batch?: string; received?: number | null; accepted?: boolean };
+export type ShipRecord = { id?: string; article: string; dispatchNo?: number; booked: string; recipient: string; destination: string; service: string; amount: number | null; payment: string; notes: string; status: string; statusSource?: string; statusAt?: string | null; batch?: string; received?: number | null; accepted?: boolean; commission?: number | null };
 export type Money = { state: "none" | "open" | "part" | "received" | "returned" | "conflict"; why: "" | "returned" | "cancelled" | "over"; expected: number; received: number; open: number };
 export type Receipt = { amount: number; day: string; ref: string; note: string };
 export const MAX_COD_AMOUNT: number; export const COD_LIMIT: string; export function isCod(r: { article: string; service: string | null }): boolean;
 export const MONEY_LABEL: Record<string, string>; export const MONEY_WHY: Record<string, string>; export const EVENT_LABEL: Record<string, string>; export const RECEIPT_HEADER: string[];
-export function moneyOf(r: Pick<ShipRecord, "amount" | "payment" | "status" | "received" | "accepted">): Money; export function paymentMark(r: Pick<ShipRecord, "amount" | "payment" | "status" | "received" | "accepted">): string;
+export function moneyOf(r: Pick<ShipRecord, "amount" | "payment" | "status" | "received" | "accepted" | "commission">): Money; export function paymentMark(r: Pick<ShipRecord, "amount" | "payment" | "status" | "received" | "accepted" | "commission">): string;
+export function netOf(r: Pick<ShipRecord, "amount" | "commission">): number; export function commissionFor(article: string, amount: number | null | undefined): number | null;
 export function parseAmount(v: unknown): { ok: boolean; value: number | null };
 export function normalizeReceipt(raw: unknown, today?: string): { ok: true; receipt: Receipt } | { ok: false; errors: string[] }; export function receiptKey(r: { day: string; amount: number; ref: string }): string;
 export function receiptParts<T extends { article: string }>(receipts: T[], size?: number): T[][];

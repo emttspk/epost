@@ -118,10 +118,10 @@ async function run(label, viewport) {
   await submit.click(); await status("2 records imported"); ok(`${label}-M07 the worksheet is chosen on the column screen`);
 
   // payments file: confirmed too; a plain amount column is never offered as received; address text cannot be an amount
-  await api("shipments/import", "POST", { rows: [{ article: "VPL00000091", booked: day(5), amount: "1500" }] });
+  await api("shipments/import", "POST", { rows: [{ article: "RGL00000091", booked: day(5), amount: "1500" }] });
   await page.goto("/workspace/tracking/#statusBox");
-  await page.locator("#statusFile").setInputFiles({ name: "paid.csv", mimeType: "text/csv", buffer: csv([["Article Number", "Amount", "Received Rs", "Full address"], ["VPL00000091", "1500", "1500", "House 1 Street 1 Model Town"]]) });
-  await page.locator("#statusMap").waitFor(); assert.doesNotMatch(await page.locator("#statusMap").textContent(), /VPL00000091|1500|Model Town/u); assert.equal((await api("shipments?q=VPL00000091")).rows[0].received ?? 0, 0);
+  await page.locator("#statusFile").setInputFiles({ name: "paid.csv", mimeType: "text/csv", buffer: csv([["Article Number", "Amount", "Received Rs", "Full address"], ["RGL00000091", "1500", "1500", "House 1 Street 1 Model Town"]]) });
+  await page.locator("#statusMap").waitFor(); assert.doesNotMatch(await page.locator("#statusMap").textContent(), /RGL00000091|1500|Model Town/u); assert.equal((await api("shipments?q=RGL00000091")).rows[0].received ?? 0, 0);
   const received = page.locator('#statusMap [name="amountReceived"]'); assert.deepEqual(await received.locator("option").allInnerTexts(), ["Not in my file", "Article Number", "Received Rs", "Full address"]);
   assert.equal(await received.inputValue(), ""); await received.selectOption("Full address"); assert.equal(await page.locator("#statusMapConfirm").isDisabled(), true);
   await received.selectOption("Received Rs"); await audit("4-payments-columns"); await page.locator("#statusMapConfirm").click(); await page.locator("#statusPreview", { hasText: "1 to record, Rs. 1,500" }).waitFor();

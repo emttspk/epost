@@ -98,13 +98,21 @@ describe("tracking label display model", () => {
     expect(display.commission).toBeUndefined();
   });
 
-  it.each(["VPL123", "VPP123"])("shows the corresponding fee for %s", (tracking) => {
+  it.each(["VPL123", "VPP123"])("prints net plus the total commission for %s (EPOST-MO-004)", (tracking) => {
     const display = trackingLabelDisplay(tracking, "25,000");
     expect(display.prefix).toBe(tracking.slice(0, 3));
     expect(display.showAmountBox).toBe(true);
     expect(display.expandDestination).toBe(false);
     expect(display.declaredAmount).toBe(25_000);
-    expect(display.commission).toBe(175);
+    expect([display.printedAmount, display.commission]).toEqual([24_825, 175]); // two forms: 100 + 75
+  });
+
+  it("calculates the label commission from the amount; it is never a fixed figure", () => {
+    const shown = (amount: string, tracking = "VPL00000001") => { const d = trackingLabelDisplay(tracking, amount); return [d.printedAmount, d.commission]; };
+    expect(shown("1000")).toEqual([925, 75]); expect(shown("10000")).toEqual([9925, 75]); expect(shown("10001")).toEqual([9901, 100]); expect(shown("20000")).toEqual([19900, 100]);
+    expect(shown("45500")).toEqual([45225, 275]); expect(shown("100000")).toEqual([99500, 500]);
+    expect(shown("10000", "COD00000001")).toEqual([10000, undefined]);
+    expect(trackingLabelDisplay("VPL00000001", "75").error).toMatch(/larger than the money order commission/u);
   });
 
   it("fails closed for unknown prefixes and exposes editable amount errors", () => {

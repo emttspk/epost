@@ -29,7 +29,7 @@ const local = {
     const all = localLoad(), group = all.filter((x) => core.articleKey(x.article) === core.articleKey(p.record.article));
     if (group.some((g) => g.booked === p.record.booked)) return { ok: false, error: "This article is already recorded with the same dispatch date.", code: "duplicate" };
     if (group.length && !reforward) return { ok: false, error: "This article is already recorded with another dispatch date.", code: "reforward" };
-    all.push({ ...p.record, id: crypto.randomUUID(), dispatchNo: group.length + 1, statusSource: "manual", statusAt: p.record.status === "unverified" ? null : new Date().toISOString() }); localSave(all); return { ok: true };
+    all.push({ ...p.record, commission: core.commissionFor(p.record.article, p.record.amount), id: crypto.randomUUID(), dispatchNo: group.length + 1, statusSource: "manual", statusAt: p.record.status === "unverified" ? null : new Date().toISOString() }); localSave(all); return { ok: true };
   },
   async importRows(rowsIn, opts) {
     const all = localLoad(), valid = [], errors = [];

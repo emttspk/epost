@@ -558,8 +558,8 @@ try {
   assert.ok(Math.abs(geometry.firstColumn[1] - geometry.firstColumn[0] - 44 - 1) < 0.02);
   assert.ok(await page.getByText("Near by:").count() > 0);
   assert.ok(await page.getByText("TO:").count() > 0);
-  assert.equal(await page.locator(".sheet .vpl-box").first().getAttribute("aria-label"), "VPL 1250+75");
-  assert.equal((await page.locator(".sheet .vpl-amount").first().innerText()).replace(/\s+/gu, ""), "1250+75");
+  assert.equal(await page.locator(".sheet .vpl-box").first().getAttribute("aria-label"), "VPL 1175+75");
+  assert.equal((await page.locator(".sheet .vpl-amount").first().innerText()).replace(/\s+/gu, ""), "1175+75");
   assert.equal(await page.locator(".sheet .vpl-amount").first().evaluate((el) => el.classList.contains("text-overflow")), false);
   assert.ok(await page.locator(".sheet .vpl-amount").first().evaluate((el) => el.scrollWidth <= el.clientWidth), "VPL amount must not clip inside its capsule");
   assert.equal(await page.locator(".sheet .footer-from").first().innerText(), "From:");
@@ -648,7 +648,7 @@ try {
   assert.doesNotMatch(samplePdf.text, /FS-\d|Garden|Sahiwal/);
   assert.doesNotMatch(samplePdf.text, /GS-TEST-001/);
   assert.match(samplePdf.text, /VPL/);
-  assert.match(samplePdf.text, /1250/u);
+  assert.match(samplePdf.text, /1175/u);
   assert.match(samplePdf.text, /\+75/u);
   assert.match(samplePdf.text, /VPL000001/);
   assert.match(samplePdf.text, /Near by:/);
@@ -678,8 +678,8 @@ try {
   await prefixPage.waitForFunction(() => [...document.querySelectorAll(".sheet canvas[data-barcode]")].length === 4 && [...document.querySelectorAll(".sheet canvas[data-barcode]")].every((canvas) => canvas.dataset.verified === "true"), { timeout: 30000 }).catch(async (error) => { throw new Error(`${error.message}\nPrefix preview: ${await prefixPage.locator("body").innerText()}\nBarcodes: ${JSON.stringify(await prefixPage.locator(".sheet canvas[data-barcode]").evaluateAll((nodes) => nodes.map((node) => ({ source: node.dataset.source, verified: node.dataset.verified }))))}`); });
   assert.equal(await prefixPage.locator('.sheet .label[data-tracking-prefix="RGL"] .vpl-box').count(), 0);
   assert.equal(await prefixPage.locator('.sheet .label[data-tracking-prefix="UMS"] .vpl-box').count(), 0);
-  assert.equal((await prefixPage.locator('.sheet .label[data-tracking-prefix="VPL"] .vpl-box .vpl-amount').innerText()).replace(/\s+/gu, ""), "25000+175");
-  assert.equal((await prefixPage.locator('.sheet .label[data-tracking-prefix="VPP"] .vpl-box .vpl-amount').innerText()).replace(/\s+/gu, ""), "65000+375");
+  assert.equal((await prefixPage.locator('.sheet .label[data-tracking-prefix="VPL"] .vpl-box .vpl-amount').innerText()).replace(/\s+/gu, ""), "24825+175");
+  assert.equal((await prefixPage.locator('.sheet .label[data-tracking-prefix="VPP"] .vpl-box .vpl-amount').innerText()).replace(/\s+/gu, ""), "64625+375");
   assert.equal(await prefixPage.locator('.sheet .label[data-tracking-prefix="RGL"] .barcode-canvas').getAttribute("data-source"), "rgl001", "prefix normalization must not modify the barcode value");
   assert.equal(await prefixPage.locator('.sheet .label[data-tracking-prefix="VPL"] .vpl-commission').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize) / Number.parseFloat(getComputedStyle(el.parentElement.querySelector(".vpl-declared")).fontSize)), 0.3);
   const commissionLine = await prefixPage.locator('.sheet .label[data-tracking-prefix="VPL"] .vpl-amount').evaluate((el) => {
@@ -706,17 +706,17 @@ try {
   const prefixVisibleAmountBoxes = await prefixPrint.locator(".print-sheet .vpl-box").count();
   assert.equal(prefixVisibleAmountBoxes, 2);
   assert.equal(await prefixPrint.locator('.print-sheet [data-tracking-prefix="RGL"] .destination').count(), 1);
-  assert.equal((await prefixPrint.locator('.print-sheet [data-tracking-prefix="VPL"] .vpl-amount').innerText()).replace(/\s+/gu, ""), "25000+175");
-  assert.equal((await prefixPrint.locator('.print-sheet [data-tracking-prefix="VPP"] .vpl-amount').innerText()).replace(/\s+/gu, ""), "65000+375");
+  assert.equal((await prefixPrint.locator('.print-sheet [data-tracking-prefix="VPL"] .vpl-amount').innerText()).replace(/\s+/gu, ""), "24825+175");
+  assert.equal((await prefixPrint.locator('.print-sheet [data-tracking-prefix="VPP"] .vpl-amount').innerText()).replace(/\s+/gu, ""), "64625+375");
   await prefixPrint.screenshot({ path: join(evidence, "prefixes-image-print.png"), fullPage: true });
   await prefixPrint.close();
   const prefixPdfPath = join(evidence, "synthetic-prefixes.pdf");
   await saveGeneratedPdf(prefixPage, prefixPdfPath);
   const prefixPdf = await loadPdf(prefixPdfPath, "prefixes-pdf-page.png");
   assert.equal(prefixPdf.pageCount, 1);
-  assert.match(prefixPdf.text, /25000/u);
+  assert.match(prefixPdf.text, /24825/u);
   assert.match(prefixPdf.text, /\+175/u);
-  assert.match(prefixPdf.text, /65000/u);
+  assert.match(prefixPdf.text, /64625/u);
   assert.match(prefixPdf.text, /\+375/u);
   assert.doesNotMatch(prefixPdf.text, /50000|40000|\+0/u, "RGL/UMS declared amounts and commissions must not print");
 
@@ -2091,7 +2091,7 @@ try {
   if (labelResult) {
   const { geometry, printGeometry, decoded500, customDecoded500, prefixVisibleAmountBoxes, prefixPdf, samplePdf, batchPdf, customBatchPdf, overflowLayout } = labelResult;
   if (group === "all") {
-  console.log(JSON.stringify({ geometry, printGeometry, decodedBarcodeCounts: [3, 18, decoded500, customDecoded500], prefixExamples: { types: ["RGL", "UMS", "VPL", "VPP"], hiddenAmountBoxes: 2, visibleAmountBoxes: prefixVisibleAmountBoxes, rglUmsAmountsAbsentFromPdf: !/50000|40000|\+0/u.test(prefixPdf.text), imagePrintValues: ["25000+175", "65000+375"], pdfValuesMatch: /25000/u.test(prefixPdf.text) && /\+175/u.test(prefixPdf.text) && /65000/u.test(prefixPdf.text) && /\+375/u.test(prefixPdf.text) }, samplePdfPages: samplePdf.pageCount, batch500PdfPages: batchPdf.getPageCount(), customBatch500PdfPages: customBatchPdf.getPageCount(), overflowLayout, moProofs: ["mo51-proof-n2-front-cnic-synthetic.png", "mo51-proof-n2-back.png", "mo51-proof-n3-front-sheet1.png", "mo51-proof-n3-back-sheet1.png", "mo51-proof-n3-front-sheet2-odd-blank.png", "mo51-proof-n3-back-sheet2-odd-blank.png", "mo51-proof-n5-front-sheet1.png", "mo51-proof-n5-back-sheet1.png", "mo51-proof-n5-front-sheet3-odd-blank.png", "mo51-proof-n5-back-sheet3-odd-blank.png", "mo51-proof-n100-front-sheet1.png", "mo51-proof-n100-back-sheet1.png", "mo51-proof-n100-front-sheet50.png", "mo51-proof-n100-back-sheet50.png"], moPdfProofs: ["mo51-pdf-n2-page1-front.png", "mo51-pdf-n2-page2-back.png", "mo51-pdf-n3-page3-front-odd-blank.png", "mo51-pdf-n3-page4-back-odd-blank.png", "mo51-pdf-n5-page5-front-odd-blank.png", "mo51-pdf-n5-page6-back-odd-blank.png", "mo51-pdf-n100-page1-front-sheet1.png", "mo51-pdf-n100-page2-back-sheet1.png", "mo51-pdf-n100-page99-front-sheet50.png", "mo51-pdf-n100-page100-back-sheet50.png"], browserErrors: errors, evidence: ["test-evidence/approved-label-layout.png", "label-output-synthetic.png", "prefix-layout-samples.png", "prefixes-image-print.png", "test-evidence/label-preview-500-v2.png", "test-evidence/label-preview-custom-500.png", "test-evidence/label-preview-overflow.png", "test-evidence/label-preview-mobile.png", "test-evidence/browser-print-sheet.png", "test-evidence/pdf-sample-page.png", "test-evidence/pdf-500-first-page.png", "test-evidence/pdf-custom-500-first-page.png", "test-evidence/pdf-overflow-filtered.png"] }, null, 2));
+  console.log(JSON.stringify({ geometry, printGeometry, decodedBarcodeCounts: [3, 18, decoded500, customDecoded500], prefixExamples: { types: ["RGL", "UMS", "VPL", "VPP"], hiddenAmountBoxes: 2, visibleAmountBoxes: prefixVisibleAmountBoxes, rglUmsAmountsAbsentFromPdf: !/50000|40000|\+0/u.test(prefixPdf.text), imagePrintValues: ["24825+175", "64625+375"], pdfValuesMatch: /25000/u.test(prefixPdf.text) && /\+175/u.test(prefixPdf.text) && /65000/u.test(prefixPdf.text) && /\+375/u.test(prefixPdf.text) }, samplePdfPages: samplePdf.pageCount, batch500PdfPages: batchPdf.getPageCount(), customBatch500PdfPages: customBatchPdf.getPageCount(), overflowLayout, moProofs: ["mo51-proof-n2-front-cnic-synthetic.png", "mo51-proof-n2-back.png", "mo51-proof-n3-front-sheet1.png", "mo51-proof-n3-back-sheet1.png", "mo51-proof-n3-front-sheet2-odd-blank.png", "mo51-proof-n3-back-sheet2-odd-blank.png", "mo51-proof-n5-front-sheet1.png", "mo51-proof-n5-back-sheet1.png", "mo51-proof-n5-front-sheet3-odd-blank.png", "mo51-proof-n5-back-sheet3-odd-blank.png", "mo51-proof-n100-front-sheet1.png", "mo51-proof-n100-back-sheet1.png", "mo51-proof-n100-front-sheet50.png", "mo51-proof-n100-back-sheet50.png"], moPdfProofs: ["mo51-pdf-n2-page1-front.png", "mo51-pdf-n2-page2-back.png", "mo51-pdf-n3-page3-front-odd-blank.png", "mo51-pdf-n3-page4-back-odd-blank.png", "mo51-pdf-n5-page5-front-odd-blank.png", "mo51-pdf-n5-page6-back-odd-blank.png", "mo51-pdf-n100-page1-front-sheet1.png", "mo51-pdf-n100-page2-back-sheet1.png", "mo51-pdf-n100-page99-front-sheet50.png", "mo51-pdf-n100-page100-back-sheet50.png"], browserErrors: errors, evidence: ["test-evidence/approved-label-layout.png", "label-output-synthetic.png", "prefix-layout-samples.png", "prefixes-image-print.png", "test-evidence/label-preview-500-v2.png", "test-evidence/label-preview-custom-500.png", "test-evidence/label-preview-overflow.png", "test-evidence/label-preview-mobile.png", "test-evidence/browser-print-sheet.png", "test-evidence/pdf-sample-page.png", "test-evidence/pdf-500-first-page.png", "test-evidence/pdf-custom-500-first-page.png", "test-evidence/pdf-overflow-filtered.png"] }, null, 2));
   } else {
     console.log(JSON.stringify({ group: "label", geometry, printGeometry, decodedBarcodeCounts: [3, 18, decoded500, customDecoded500], samplePdfPages: samplePdf.pageCount, batch500PdfPages: batchPdf.getPageCount(), customBatch500PdfPages: customBatchPdf.getPageCount(), overflowLayout, browserErrors: errors }));
   }

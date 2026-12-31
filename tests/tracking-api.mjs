@@ -39,7 +39,7 @@ try {
   ok("T03 duplicates are refused; the same article on a new date needs confirmation and becomes a separate dispatch record (dispatch 2)");
 
   // T04 bulk import
-  const rows = [{ article: "0099887766", booked: day(10), recipient: "A", destination: "Karachi", amount: "1000" }, { article: "0099887766", booked: day(10) }, { article: "VPL-77", booked: day(40), amount: "500", status: "transit" }, { article: "00012345678", booked: day(2) }, { article: "", booked: day(1) }, { article: "BAD<>", booked: day(1) }];
+  const rows = [{ article: "0099887766", booked: day(10), recipient: "A", destination: "Karachi", amount: "1000" }, { article: "0099887766", booked: day(10) }, { article: "RGL-77", booked: day(40), amount: "500", status: "transit" }, { article: "00012345678", booked: day(2) }, { article: "", booked: day(1) }, { article: "BAD<>", booked: day(1) }];
   let imp = await alice.req("/api/shipments/import", { method: "POST", body: { rows, dryRun: true } });
   assert.equal(imp.status, 200); assert.deepEqual([imp.data.result.added, imp.data.result.duplicates, imp.data.result.reforwards, imp.data.result.invalid], [2, 1, 1, 2]);
   assert.equal((await alice.req("/api/shipments")).data.total, 2, "dry run writes nothing");
@@ -55,7 +55,7 @@ try {
   assert.equal((await alice.req("/api/shipments?q=0099887766")).data.total, 1);
   assert.equal((await alice.req("/api/shipments?q=karachi")).data.total, 1);
   assert.equal((await alice.req("/api/shipments?status=transit")).data.total, 1);
-  assert.equal((await alice.req("/api/shipments?band=4")).data.rows[0].article, "VPL-77");
+  assert.equal((await alice.req("/api/shipments?band=4")).data.rows[0].article, "RGL-77");
   assert.equal((await alice.req("/api/shipments?reforwarded=1")).data.total, 2);
   assert.equal((await alice.req(`/api/shipments?from=${day(12)}&to=${day(9)}`)).data.total, 1);
   assert.equal((await alice.req("/api/shipments?size=2&page=2")).data.rows.length, 2);
@@ -148,7 +148,7 @@ try {
   const admin = await login("admin@example.com", "Site Admin");
   const ov = await admin.req("/api/admin/overview"); assert.equal(ov.status, 200); assert.equal(ov.data.billing, false); assert.ok(ov.data.usage.shipments >= 8); assert.ok(ov.data.usage.customers >= 4); assert.ok(ov.data.usage.complaintsPrepared >= 2);
   const users = (await admin.req(`/api/admin/users?q=alice-${RUN}`)).data.users; assert.equal(users.length, 1); assert.ok(users[0].usage.shipments >= 6); assert.ok(users[0].usage.complaints >= 2);
-  const raw = JSON.stringify([ov.data, users]); assert.doesNotMatch(raw, /0099887766|VPL-77|Test Receiver|CMP-778|Not delivered|fictional|Karachi/);
+  const raw = JSON.stringify([ov.data, users]); assert.doesNotMatch(raw, /0099887766|RGL-77|Test Receiver|CMP-778|Not delivered|fictional|Karachi/);
   for (const [path, method] of [["/api/admin/overview", "GET"], ["/api/admin/audit", "GET"], ["/api/admin/users", "GET"], ["/api/admin/stats", "GET"]]) assert.equal((await bob.req(path, { method })).status, 404, `customer ${path}`);
   assert.equal((await NewClient().req("/api/admin/overview")).status, 401);
   const uid = users[0].id;

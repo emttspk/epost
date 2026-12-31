@@ -2,6 +2,8 @@
 // Rules: article numbers are text and are never altered beyond trimming (leading zeros survive); nothing here invents an article number,
 // a delivery status or a complaint reference; statuses come only from the customer or from an authorised source and always carry a source.
 
+import { moneyOrderCommission } from "../src/tracking-rules";
+
 export const DAY = 86400000;
 export const STATUSES = ["unverified", "transit", "delivered", "returned", "cancelled"];
 export const STATUS_LABEL = { unverified: "Pending verification", transit: "In transit", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
@@ -154,12 +156,20 @@ const cents = (n) => Math.round(n * 100) / 100;
 export const MONEY_LABEL = { none: "No amount", open: "Open", part: "Part received", received: "Received", returned: "Closed by return", conflict: "Needs your decision" };
 export const MONEY_WHY = { returned: "Paid, but the shipment is recorded as returned", cancelled: "Paid, but the shipment is recorded as cancelled", over: "More received than expected" };
 /**
+ * Net remittance (EPOST-MO-003, owner 2026-12-31): for VPL and VPP the amount the seller expects is the collection amount (`amount`, gross) less the
+ * Money Order commission (`commission`), stored on the dispatch when it is recorded so that gross, commission and net stay separate. A record
+ * without a stored commission was recorded before this rule: it still expects the gross amount until the customer reviews it. COD has no deduction.
+ */
+export const netOf = (record) => Math.max(0, cents((record.amount ?? 0) - (record.commission ?? 0)));
+/** The commission to store for a dispatch, or null when none applies (not VPL/VPP, or no whole-rupee amount within the published table). */
+export const commissionFor = (article, amount) => (amount === null || amount === undefined ? null : moneyOrderCommission(article, amount) || null);
+/**
  * The payment position of one dispatch (EPOST-007), the single rule for browser, server and exports. `received` is the sum of the recorded receipts;
  * null = recorded before the payment history existed, then the earlier payment mark counts. A receipt or a return closes the open amount once.
  * A conflict stays until the customer decides (`accepted`); it is never resolved automatically.
  */
 export function moneyOf(record) {
-  const amount = record.amount ?? 0, received = record.received ?? (record.payment === "received" ? amount : 0), expected = record.payment === "none" && received <= 0 ? 0 : amount, closed = record.status === "returned" || record.status === "cancelled";
+  const net = netOf(record), received = record.received ?? (record.payment === "received" ? net : 0), expected = record.payment === "none" && received <= 0 ? 0 : net, closed = record.status === "returned" || record.status === "cancelled";
   const why = record.accepted || received <= 0 ? "" : closed ? record.status : received > expected ? "over" : "";
   const state = why ? "conflict" : received > 0 ? (record.accepted || received >= expected ? "received" : "part") : expected <= 0 || record.status === "cancelled" ? "none" : closed ? "returned" : "open";
   return { state, why, expected, received, open: state === "open" || state === "part" ? cents(expected - received) : 0 };
@@ -404,11 +414,11 @@ export function receiptParts(receipts, size = IMPORT_BATCH) {
 // ---------- CSV export ----------
 const safeCell = (v) => { const s = String(v ?? ""); return `"${(/^[=+\-@\t\r]/u.test(s) && !/^-?\d+(\.\d+)?$/u.test(s) ? "'" : "") + s.replaceAll('"', '""')}"`; };
 export function toCsv(header, rows) { return "\ufeff" + [header, ...rows].map((r) => r.map(safeCell).join(",")).join("\r\n"); }
-export const SHIPMENT_HEADER = ["Article number", "Dispatch no.", "Dispatch date", "Recipient", "Destination", "Service", "Amount receivable (PKR)", "Payment", "Status", "Status source", "Status recorded at", "Age (days)", "Alert level", "Notes", "Official tracking link", "Payment position", "Received (PKR)", "Open (PKR)"];
+export const SHIPMENT_HEADER = ["Article number", "Dispatch no.", "Dispatch date", "Recipient", "Destination", "Service", "Amount receivable (PKR)", "Payment", "Status", "Status source", "Status recorded at", "Age (days)", "Alert level", "Notes", "Official tracking link", "Payment position", "Received (PKR)", "Open (PKR)", "Money Order commission (PKR)", "Expected net receipt (PKR)"];
 export const RECEIPT_HEADER = ["Recorded at", "Article number", "Dispatch no.", "Dispatch date", "Entry", "Amount (PKR)", "Payment date", "Reference", "Note", "Source"];
-export const EVENT_LABEL = { received: "Payment received", undo: "Entry reversed", accept: "Accepted as settled", amount: "Expected amount changed" };
+export const EVENT_LABEL = { received: "Payment received", undo: "Entry reversed", accept: "Accepted as settled", amount: "Expected amount changed", commission: "Commission deducted (net remittance)" };
 export function shipmentRows(records, today = todayPK(), bands = DEFAULT_BANDS) {
-  return records.map((r) => { const a = aging(r, today, bands), m = moneyOf(r); return [r.article, r.dispatchNo ?? 1, r.booked, r.recipient, r.destination, SERVICE_LABEL[r.service] ?? "", r.amount ?? "", r.payment, STATUS_LABEL[r.status], r.status === "unverified" ? "" : sourceLabel(r.statusSource), r.statusAt ?? "", a.age, a.name, r.notes, officialTrackUrl(r.article), MONEY_LABEL[m.state], m.received || "", m.open || ""]; });
+  return records.map((r) => { const a = aging(r, today, bands), m = moneyOf(r); return [r.article, r.dispatchNo ?? 1, r.booked, r.recipient, r.destination, SERVICE_LABEL[r.service] ?? "", r.amount ?? "", r.payment, STATUS_LABEL[r.status], r.status === "unverified" ? "" : sourceLabel(r.statusSource), r.statusAt ?? "", a.age, a.name, r.notes, officialTrackUrl(r.article), MONEY_LABEL[m.state], m.received || "", m.open || "", r.commission ?? "", r.amount === null ? "" : netOf(r)]; });
 }
 
 // ---------- complaints (preparation only: ePost.pk never submits and never creates a reference) ----------
