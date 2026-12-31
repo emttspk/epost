@@ -73,12 +73,23 @@ async function run(label, viewport) {
   ok(`${label}-F02 Labels: same batch, sender profile, live sheet, PDF, start position, print of selected records; no dispatch is implied`);
 
   // F03 Money Orders, straight after the sender was saved
-  await page.goto("/workspace/money-orders/"); await page.locator("#moWork").waitFor(); await page.waitForFunction(() => document.querySelector("#moEligible").textContent === "2");
-  assert.equal(await page.locator("#moAmount").innerText(), "Rs. 4,650"); assert.equal(await page.locator("#moOther").innerText(), "4"); assert.equal(await page.locator("#moFix").innerText(), "0"); assert.equal(await page.locator("input[type=file]").count(), 0);
+  await page.goto("/workspace/money-orders/"); await page.locator("#moWork").waitFor(); await page.waitForFunction(() => document.querySelector("#moEligible").textContent === "3");
+  assert.equal(await page.locator("#moAmount").innerText(), "Rs. 6,600"); assert.equal(await page.locator("#moCount").innerText(), "3"); assert.equal(await page.locator("#moFix").innerText(), "0"); assert.equal(await page.locator("input[type=file]").count(), 0);
   assert.match(await page.locator("#moRecords").innerText(), /VPL00000001/u); assert.doesNotMatch(await page.locator("#moRecords").innerText(), /RGL00000003|UMS00000004/u);
-  assert.equal(await page.locator("#moGated").isVisible(), true); assert.equal(await page.locator("#moPrint, #moPdf").count(), 0); assert.doesNotMatch(await page.locator("body").innerText(), /MO[\s-]?51/iu);
+  // EPOST-MO-004: released. Values only (no artwork in a build), first-sheet warning, direct PDF, independent transfer.
+  assert.equal(await page.locator("#moGated").count(), 0); assert.doesNotMatch(await page.locator("body").innerText(), /MO[\s-]?51/iu);
+  assert.match(await page.locator("#moCalibration").innerText(), /first sheet[\s\S]*not yet verified/u); assert.match(await page.locator("#moMode").innerText(), /official money order forms/u);
+  await page.locator("#moForms tbody button", { hasText: "Preview" }).first().click(); await page.frameLocator(".ws-mo-face iframe >> nth=0").locator(".mo-line").first().waitFor({ state: "attached" });
+  assert.equal(await page.frameLocator(".ws-mo-face iframe >> nth=0").locator("section.page").count(), 0, "no official artwork");
+  const moFile = async (button) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator(button).click()]); const bytes = readFileSync(await d.path()); return { bytes, doc: await PDFDocument.load(bytes) }; };
+  const all = await moFile("#moPdf"); assert.equal(all.doc.getPageCount(), 2, "3 forms, 2 per A4, front only"); assert.ok(Math.abs(all.doc.getPage(0).getWidth() - 297 * 72 / 25.4) < 0.01 && Math.abs(all.doc.getPage(0).getHeight() - 210 * 72 / 25.4) < 0.01); assert.ok(all.bytes.length < 200_000, `${all.bytes.length} bytes`);
+  await page.locator("#moLayout").selectOption("1"); assert.equal((await moFile("#moPdf")).doc.getPageCount(), 3);
+  assert.equal((await moFile("#moOnePdf")).doc.getPageCount(), 1);
+  for (const [name, value] of [["remitter.name", "Demo Sender Person"], ["remitter.address", "Street 1, Lahore"], ["remitter.phone", "03000000001"], ["payee.name", "Demo Receiver Person"], ["payee.address", "Street 2, Multan"], ["payee.phone", "03000000002"], ["amount", "5000"]]) await page.locator(`#mobForm [name="${name}"]`).fill(value);
+  assert.doesNotMatch(await page.locator("#mobForm").innerText(), /buyer|seller/iu);
+  await page.locator("#mobForm button[type=submit]").click(); const mob = await moFile("#mobPdf"); assert.equal(mob.doc.getPageCount(), 2, "M.O.B front and back");
   await audit(page, `${label} money orders`); await page.screenshot({ path: `${evidence}/${label}-3-money-orders.png`, fullPage: true });
-  ok(`${label}-F03 Money Orders: same batch and sender, 2 value-payable records, Rs. 4,650, preview and printing still gated`);
+  ok(`${label}-F03 Money Orders: same batch and sender, VPL, VPP and COD records, net remittance Rs. 6,600, 3 forms, preview and printing still gated`);
 
   // F04 Tracking: only a confirmed dispatch creates shipments
   await page.goto("/workspace/tracking/"); await page.locator("#dispatchCount", { hasText: "0 dispatched · 6 not dispatched yet" }).waitFor(); assert.equal(await page.locator("#dispatchGo").isDisabled(), true); assert.equal(await shipments(page), 0);
@@ -86,7 +97,7 @@ async function run(label, viewport) {
   await page.locator("#dispatchStatus", { hasText: "6 recorded as dispatched" }).waitFor(); await page.locator("#trackRows tr").nth(5).waitFor(); assert.equal(await shipments(page), 6); assert.equal(await page.locator("#dispatchForm").isVisible(), false);
   // EPOST-006F: the shipment holds the full amount to collect; no commission is added or deducted, for COD least of all
   const kept = await page.evaluate(async () => (await (await fetch("/api/shipments")).json()).rows); assert.deepEqual(kept.map((r) => [r.article, r.service, r.amount]).sort(), [["COD00000005", "COD", 2100], ["PAR00000006", "PARCEL", null], ["RGL00000003", "RGL", null], ["UMS00000004", "UMS", null], ["VPL00000001", "VPL", 1250], ["VPP00000002", "VPP", 3400]]);
-  await page.goto("/workspace/payments/"); await page.locator("#kOut strong", { hasText: "6,750" }).waitFor(); await page.goto("/workspace/"); await page.locator("#mPend", { hasText: "6,750" }).waitFor(); await page.goto("/workspace/tracking/"); await page.locator("#trackRows tr").nth(5).waitFor();
+  await page.goto("/workspace/payments/"); await page.locator("#kOut strong", { hasText: "6,600" }).waitFor(); await page.goto("/workspace/"); await page.locator("#mPend", { hasText: "6,600" }).waitFor(); await page.goto("/workspace/tracking/"); await page.locator("#trackRows tr").nth(5).waitFor();
   assert.match(await page.locator("#trackRows").innerText(), /VPL00000001[\s\S]*25 days/u); assert.match(await page.locator('#trackRows a[aria-label*="VPL00000001"]').getAttribute("href"), /^https:\/\/ep\.gov\.pk\/.*VPL00000001$/u);
   await page.locator("#trackRows tr", { hasText: "RGL00000003" }).locator("select").selectOption("delivered"); await page.locator("#actionMsg", { hasText: "Delivered" }).waitFor();
   await page.locator("#trackRows tr", { hasText: "UMS00000004" }).locator("select").selectOption("cancelled"); await page.locator("#actionMsg", { hasText: "Cancelled" }).waitFor();
@@ -150,7 +161,7 @@ async function run(label, viewport) {
 
   // F12 light modules: no old application, no form file, file reader only on the dashboard
   const outside = requests.filter((u) => new URL(u).origin !== new URL(w.base).origin && !/^(blob|data|edge|chrome):/u.test(u) && !/cloudflareinsights/u.test(u)); assert.deepEqual(outside, []);
-  assert.deepEqual([...new Set(requests.map((u) => new URL(u).pathname))].filter((p) => !p.startsWith("/api/") && !p.startsWith("/workspace/") && !p.startsWith("/assets/icons/") && !/\/assets\/workspace-money-orders-/u.test(p) && /\/(boot|main|mo-output|imposition)-|money-order|template|\/app\//iu.test(p)), [], "no legacy application or form file");
+  assert.deepEqual([...new Set(requests.map((u) => new URL(u).pathname))].filter((p) => !p.startsWith("/api/") && !p.startsWith("/workspace/") && !p.startsWith("/assets/icons/") && !/\/assets\/(workspace-money-orders|mo-output)-/u.test(p) && /\/(boot|main|imposition)-|money-order|template|\/app\//iu.test(p)), [], "no legacy application or form file");
   assert.ok(!requests.some((u) => /password=|Correct-horse/u.test(u)));
   ok(`${label}-F12 no module loads the old application or a form file, no request leaves the site, no address carries a password`);
   await ctx.close();

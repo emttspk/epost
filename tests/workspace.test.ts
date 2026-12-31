@@ -89,13 +89,13 @@ describe("unified workspace shell", () => {
     expect((HTML["/workspace/tracking/"] as string).match(/type="file"/gu)).toHaveLength(1); // only the optional status file; no second shipment import
     expect(HTML["/workspace/tracking/"]).toContain('id="statusFile"'); expect(HTML["/workspace/tracking/"]).not.toContain('id="importFile"');
   });
-  it("keeps Money Orders gated in the workspace unless the build enables them", () => {
-    if (process.env.VITE_ENABLE_MONEY_ORDERS === "true") return;
-    const mo = HTML["/workspace/money-orders/"] as string;
-    expect(mo).toContain('id="moGated"'); expect(mo).toMatch(/coming soon/iu); expect(mo).toMatch(/id="moOutput"[^>]*hidden/u);
-    const source = readFileSync("src/workspace/money-orders.ts", "utf8");
-    expect(source).toContain('import.meta.env.DEV || import.meta.env.VITE_ENABLE_MONEY_ORDERS === "true"'); expect(source).toMatch(/if \(GATE_OPEN && !show\)/u);
-    expect(source).not.toMatch(/^import [^;]*mo-output/mu); // the form and its print code load only behind the gate
+  it("offers Money Orders in the registered workspace and ships no official artwork (EPOST-MO-004)", () => {
+    const mo = HTML["/workspace/money-orders/"] as string, source = readFileSync("src/workspace/money-orders.ts", "utf8");
+    if (process.env.VITE_ENABLE_MONEY_ORDERS !== "false") expect(mo).not.toContain('id="moGated"');
+    expect(source).toContain('import.meta.env.VITE_ENABLE_MONEY_ORDERS !== "false"'); expect(source).toMatch(/if \(GATE_OPEN && !show\)/u);
+    expect(source).not.toMatch(/^import [^;]*mo-output/mu); // the form and its print code load only when the module opens
+    expect(readFileSync("vite.config.ts", "utf8")).toContain('process.env.EPOST_MO_ARTWORK === "include"'); // artwork only on an explicit private request
+    expect(readFileSync("src/workspace/mo-output.ts", "utf8")).toContain("Physical printing is not yet verified.");
   });
   it("routes registration and sign-in into the workspace (no detour through the label page)", () => {
     expect(HTML["/"]).toMatch(/hero-actions hero-account">\s*<a class="button hero-primary" href="\/register\/"/u);

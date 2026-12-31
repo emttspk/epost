@@ -9,6 +9,7 @@ ePost.pk keeps the customer's own record of expected and received amounts. It mo
 - **COD limit:** Rs. 100,000 for each COD parcel, never per batch (`MAX_COD_AMOUNT`, `site/ship-core.js`). Labels, dispatch confirmation, entry, file import and corrections refuse a higher amount. An older record above the limit stays readable and its other fields can be edited.
 - **No shipment without its amount:** a COD, VPL or VPP article with a missing, zero or unusable amount cannot be dispatched. A repeated shipment file without an amount never erases the expected one.
 - **COD commission:** none, full amount (EPOST-006F, `moneyOrderCommission`).
+- **Net remittance (EPOST-MO-003, owner 2026-12-31):** `shipments.amount` is the gross collection, `shipments.commission` the VPL/VPP commission, and the expected receipt is their difference (`netOf`). NULL commission = recorded before the rule: the gross is still expected until the customer reviews it in Payments (`POST /api/payments/:shipment` `net`, reversible with `undo`). The column was added in place; no row is rewritten.
 - **Position of a dispatch:** one function, `moneyOf`: Open, Part received, Received, Closed by return, Needs your decision, No amount. A receipt or a return closes the open amount once. A cancelled dispatch has nothing to follow.
 - **Conflicts:** paid and returned, paid and cancelled, or more received than expected. Never resolved automatically. The customer corrects the status, reverses the entry, or accepts it with a reason. A later change of the status or amount asks again.
 - **History:** `payment_events` is append-only (database triggers refuse changes and deletions). A mistake is reversed by a new entry. A shipment with a history cannot be removed, only cancelled. Deleting the account deletes everything.
@@ -39,7 +40,7 @@ Reference only. ePost.pk does not calculate postage or Urgent Money Order fees.
 | COD charges | paid by the sender at booking; the recipient pays only the declared value | `2023-10-04-UMS-COD-RATE.pdf`, point 4 |
 | Ordinary Money Order commission | up to and including Rs. 10,000: Rs. 75; above that up to Rs. 20,000: Rs. 100 | `2023-09-17-ordinery-money-order-rate.pdf` |
 
-**VPL and VPP commission on labels (owner approval 2026-12-28):** follows the published table, so exactly Rs. 10,000 costs Rs. 75 (before: Rs. 100). Only 10,000, 30,000, 50,000, 70,000 and 90,000 changed, each by Rs. 25. The table ends at Rs. 20,000; for larger amounts ePost.pk adds Rs. 100 for each full Rs. 20,000 and applies the table to the rest. One source: `calculateCommission` in `src/tracking-rules.ts`.
+**VPL and VPP commission (owner approval 2026-12-28; printed on labels as net+commission since EPOST-MO-004):** follows the published table, so exactly Rs. 10,000 costs Rs. 75 (before: Rs. 100). Only 10,000, 30,000, 50,000, 70,000 and 90,000 changed, each by Rs. 25. The table ends at Rs. 20,000; for larger amounts ePost.pk adds Rs. 100 for each full Rs. 20,000 and applies the table to the rest. One source: `calculateCommission` in `src/tracking-rules.ts`.
 
 ## Outstanding safeguards (recorded in EPOST-007A, not built)
 

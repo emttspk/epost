@@ -1,6 +1,7 @@
 import type { PDFDocument, PDFPage } from "pdf-lib";
 import { FIELDS, type ImportMapping, type Order } from "./types";
 import { normalizeTrackingReference, trackingLabelDisplay } from "./tracking-rules";
+import { normalizeWeight } from "./weight";
 import { applySender, type SenderBinding, type SenderProfile } from "./sender";
 
 export const TEMPLATE_VERSION = "epost-paper-presets-v5";
@@ -195,9 +196,10 @@ export function normalizeRows(headers: string[], rows: unknown[][], mapping: Imp
     const order: Order = {
       rowNumber: index + 2, serial: value("serial"), orderId: value("orderId"), orderDate: sourceIsCsv ? value("orderDate") : monthStamp(cells[headerIndex.get(mapping.orderDate) ?? -1], date1904), name: value("name"), email: value("email"), phone: value("phone"), mobile2: value("mobile2"), whatsapp: value("whatsapp"),
       address: normalizeAddressText(value("address")), sourceAddress: value("address"), facebookName: value("facebookName"), tracking: value("tracking"), cod: value("cod"),
-      product: value("product"), city: value("city"), province: value("province"), landmark: value("landmark"),
+      product: value("product"), weight: normalizeWeight(value("weight"), mapping.weight), city: value("city"), province: value("province"), landmark: value("landmark"),
       senderName: value("senderName"), senderAddress: value("senderAddress"), warnings: [],
     };
+    if (value("weight") && !order.weight) order.warnings.push("Weight was not used: give it in grams or kg, with the unit in the value or the column name.");
     if (!sourceIsCsv && order.phone && typeof cells[headerIndex.get(mapping.phone) ?? -1] === "number") order.warnings.push("Phone cell was numeric; verify leading zeros against the original source.");
     const importedPhone = order.phone;
     const deduped = safeContactRemoval(order.address, importedPhone);

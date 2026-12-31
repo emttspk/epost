@@ -34,6 +34,7 @@ export const TEXT_FIT = {
   tracking: { max: 13, min: 6.5, bold: true, wrap: false, lineHeight: 1.16 },
   reference: { max: 11, min: 8, bold: false, wrap: false, lineHeight: 1 },
   product: { max: 10, min: 6.5, bold: true, wrap: false, lineHeight: 1 },
+  weight: { max: 8, min: 6, bold: true, wrap: false, lineHeight: 1 },
   vplPrefix: { max: 6.5, min: 5.5, bold: true, wrap: false, lineHeight: 0.95 },
   city: { max: 15, expandedMax: 20, arabicMax: 10.5, min: 7, bold: true, wrap: true, lineHeight: 0.95 },
   province: { max: 9.5, min: 6, bold: true, wrap: false },
@@ -104,6 +105,8 @@ export const LABEL_LAYOUT = {
   barcode: { x: 1.0, y: 4.2, width: 32.8, height: 10.0 },
   trackingDivider: { x: 34.0, y: 0.5, width: 0.25, height: 14.0 },
   vpl: { x: 44.4, y: 0.5, width: 19.4, height: 7.0 },
+  // On the row of the VPL/VPP/COD caption, between the barcode column and the amount box (owner, EPOST-MO-004).
+  weight: { x: 35.0, y: 0.8, width: 8.8, height: 2.4 },
   destination: { x: 34.7, y: 7.7, width: 29, height: 6.8 },
   city: { x: 35.1, y: 7.9, width: 28.2, height: 4.0 },
   province: { x: 35.1, y: 12.1, width: 28.2, height: 2.4 },
@@ -157,6 +160,8 @@ export const SAFE_FRAME_LAYOUT: Record<FrameBoxName, BoxMm> & { designWidthMm: n
   barcode: { x: 0.0, y: 3.0, width: 29.9, height: 8.25 },
   trackingDivider: { x: 30.2, y: 0.1, width: 0.25, height: 11.1 },
   vpl: { x: 30.8, y: 0.1, width: 22.2, height: 5.4 },
+  // No free space beside the amount box in this compact layout: the tracking text gives up the room, only on a label that has a weight.
+  weight: { x: 22.4, y: 0.15, width: 7.5, height: 2.3 },
   destination: { x: 30.8, y: 5.6, width: 22.2, height: 5.65 },
   city: { x: 31.1, y: 5.75, width: 21.6, height: 3.3 },
   province: { x: 31.1, y: 9.2, width: 21.6, height: 2.0 },
@@ -333,6 +338,12 @@ export function transformLabelContentPoint(point: { x: number; y: number }, tran
   };
 }
 
+/** The tracking number's field: narrower only where the weight block has to share its row (safe-frame layout). */
+export function trackingTextBox(preset: PaperPreset, hasWeight: boolean): BoxMm {
+  const { trackingText, weight } = labelBoxes(preset);
+  return hasWeight && preset.safeFrame ? { ...trackingText, width: weight.x - 0.2 - trackingText.x } : trackingText;
+}
+
 export function recipientBoxes(ctx: CanvasRenderingContext2D, name: string, preset: PaperPreset = PAPER_PRESETS.A4) {
   const boxes = labelBoxes(preset);
   const p = layoutParams(preset);
@@ -357,16 +368,19 @@ export function destinationBoxes(
   province: string,
   preset: PaperPreset = PAPER_PRESETS.A4,
   expanded = false,
+  hasWeight = false,
 ) {
   const boxes = labelBoxes(preset);
   const p = layoutParams(preset);
   const scaleX = p.unitX, scaleY = p.unitY;
   const fs = preset.safeFrame ? SAFE_FRAME_FONT_SCALE : 1;
+  // An expanded destination starts below the weight block where the two would share the space.
+  const shift = expanded && hasWeight && boxes.weight.x > boxes.trackingDivider.x ? boxes.weight.y + boxes.weight.height + 0.2 * scaleY - boxes.vpl.y : 0;
   const container: BoxMm = expanded
-    ? { ...boxes.destination, y: boxes.vpl.y, height: p.expandedHeight }
+    ? { ...boxes.destination, y: boxes.vpl.y + shift, height: p.expandedHeight - shift }
     : boxes.destination;
   const cityBase: BoxMm = expanded
-    ? { x: container.x + 0.4 * scaleX, y: container.y + 0.4 * scaleY, width: container.width - 0.8 * scaleX, height: p.expandedCityHeight }
+    ? { x: container.x + 0.4 * scaleX, y: container.y + 0.4 * scaleY, width: container.width - 0.8 * scaleX, height: shift ? Math.min(p.expandedCityHeight, p.expandedHeight - shift - 3.2 * scaleY) : p.expandedCityHeight }
     : boxes.city;
   const provinceBase: BoxMm = expanded
     ? { x: container.x + 0.4 * scaleX, y: 0, width: container.width - 0.8 * scaleX, height: 0 }
@@ -376,7 +390,7 @@ export function destinationBoxes(
   const initialProvinceHeight = expanded ? p.zoneBottom - initialProvinceY : provinceBase.height;
   const provinceFits = fitTextMm(ctx, province, provinceBase.width, initialProvinceHeight, 11 * fs, 6 * fs, true, 1).fits;
   const longProvince = province.trim().length > 15 || !provinceFits;
-  const cityHeight = longProvince ? cityBase.height - 0.4 * scaleY : !cityFits ? (expanded ? p.cityFallbackExpanded : p.cityFallback) : cityBase.height;
+  const cityHeight = longProvince ? cityBase.height - 0.4 * scaleY : !cityFits ? (shift ? cityBase.height : expanded ? p.cityFallbackExpanded : p.cityFallback) : cityBase.height;
   const provinceY = cityBase.y + cityHeight + 0.2 * scaleY;
   return {
     container,

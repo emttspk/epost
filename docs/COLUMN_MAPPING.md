@@ -30,6 +30,7 @@ A column is suggested only when its header is one of these, and only one column 
 | Mobile 1 (`phone`) | `Mobile 1`, `Cell #`, `Cell`, `Phone`, `Contact Number`, `Mobile` | `mobile1`, `cell1`, `phone1`, `mobilenumber1`, `contactnumber1`, `cellno`, `cellnumber`, `mobileno`, `mobilenumber`, `phoneno`, `phonenumber`, `contactno`, `receiverphone`, `recipientphone` |
 | Mobile 2 (`mobile2`) | `Mobile 2`, `Cell 2`, `Phone 2`, `Contact Number 2` | `cellno2`, `mobileno2`, `mobilenumber2`, `phoneno2`, `phonenumber2`, `contact2`, `contactno2`, `alternatenumber`, `alternatemobile`, `alternatecontact` |
 | WhatsApp number (`whatsapp`) | `WhatsApp Number`, `WhatsApp`, `WhatsApp No`, `WhatsApp #` | `whatsappmobile`, `whatsappcontact` |
+| Weight (g) (`weight`) | `Weight (g)`, `Weight (grams)`, `Weight grams`, `Weight in grams`, `Weight (kg)`, `Weight kg`, `Weight in kg` | `weightkg`, `weightkgs`, `weightinkg`, `weightg`, `weightgm`, `weightgrams`, `weightingrams` |
 | Address (`address`) | `Address`, `Delivery Address`, `Full Delivery Address` | `fulladdress`, `receiveraddress`, `recipientaddress`, `consigneeaddress`, `shippingaddress` |
 | Facebook Name (`facebookName`) | `Facebook Name` |  |
 | Tracking Number (`tracking`) | `Tracking Number`, `Tracking`, `Consignment Number` | `trackingno`, `trackingid`, `articlenumber`, `articleno`, `articleid`, `article`, `consignmentno`, `barcodenumber`, `barcodeno` |
@@ -39,3 +40,5 @@ A column is suggested only when its header is one of these, and only one column 
 | Province (`province`) | `Province`, `State` |  |
 | Near by (`landmark`) | `Nearby Landmark`, `Near by`, `Landmark`, `Nearby Famous Place` |  |
 | Dispatch date | | `dispatchdate`, `datedispatched`, `dispatchedon`, `bookingdate`, `datebooked`, `bookedon`, `shipdate` |
+
+Weight is stored in grams. The unit must be in the column name or in the value; a plain Weight column chosen by hand is not converted and the record says so.

@@ -15,6 +15,7 @@ export const MORE: Partial<Record<keyof ImportMapping, readonly string[]>> = {
   address: ["fulladdress", "receiveraddress", "recipientaddress", "consigneeaddress", "shippingaddress"],
   city: ["deliverycity", "destination", "receivercity", "recipientcity"],
   product: ["productname", "productdescription", "productdetails", "itemname", "itemdescription", "items", "productquantity", "productqty", "productsquantity", "productandquantity", "productandqty", "itemquantity", "itemqty"],
+  weight: ["weightkg", "weightkgs", "weightinkg", "weightg", "weightgm", "weightgrams", "weightingrams"],
   cod: ["codamountpkr", "codamountrs", "amountreceivable", "valuepayableamount"],
 };
 export const DISPATCH = ["dispatchdate", "datedispatched", "dispatchedon", "bookingdate", "datebooked", "bookedon", "shipdate"];

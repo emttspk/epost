@@ -8,7 +8,7 @@ const now = () => Math.floor(Date.now() / 1000);
 export const MAX_COMPLAINTS = 2000;
 export type Rec = ShipRecord & { id: string; dispatchNo: number; createdAt: number; updatedAt: number };
 type Row = Record<string, SqlStorageValue>;
-const toRec = (r: Row): Rec => ({ id: String(r.id), article: String(r.article), dispatchNo: Number(r.dno), booked: String(r.booked), recipient: String(r.recipient), destination: String(r.destination), service: String(r.service), amount: r.amount === null ? null : Number(r.amount), payment: String(r.payment), notes: String(r.notes), status: String(r.status), statusSource: String(r.ssource), statusAt: r.sat === null ? null : String(r.sat), batch: String(r.batch ?? ""), received: r.received === null || r.received === undefined ? null : Number(r.received), accepted: Number(r.accepted ?? 0) === 1, createdAt: Number(r.created), updatedAt: Number(r.updated) });
+const toRec = (r: Row): Rec => ({ id: String(r.id), article: String(r.article), dispatchNo: Number(r.dno), booked: String(r.booked), recipient: String(r.recipient), destination: String(r.destination), service: String(r.service), amount: r.amount === null ? null : Number(r.amount), payment: String(r.payment), notes: String(r.notes), status: String(r.status), statusSource: String(r.ssource), statusAt: r.sat === null ? null : String(r.sat), batch: String(r.batch ?? ""), received: r.received === null || r.received === undefined ? null : Number(r.received), accepted: Number(r.accepted ?? 0) === 1, commission: r.commission === null || r.commission === undefined ? null : Number(r.commission), createdAt: Number(r.created), updatedAt: Number(r.updated) });
 const newId = () => crypto.randomUUID();
 export type PaymentEvent = { id: number; at: number; kind: string; amount: number; day: string; ref: string; note: string; source: string; undoes: number | null; undone: boolean };
 export type Fail = { ok: false; error: string; code?: string; duplicate?: Rec; reforward?: Rec[] };
@@ -27,6 +27,8 @@ export class ShipStore {
     // EPOST-007: payment history. Append-only: entries are never changed or deleted, a mistake is reversed by a new entry. `received` and `accepted` are
     // the current position on the shipment row (received NULL = no history yet, the earlier payment mark counts). ekey makes a repeated request harmless.
     if (!sql.exec("SELECT name FROM pragma_table_info('shipments') WHERE name='received'").toArray().length) { sql.exec("ALTER TABLE shipments ADD COLUMN received REAL"); sql.exec("ALTER TABLE shipments ADD COLUMN accepted INTEGER NOT NULL DEFAULT 0"); }
+    // EPOST-MO-003: the commission deducted from a VPL/VPP collection (net = amount - commission). NULL = recorded before the net rule, or no deduction.
+    if (!sql.exec("SELECT name FROM pragma_table_info('shipments') WHERE name='commission'").toArray().length) sql.exec("ALTER TABLE shipments ADD COLUMN commission REAL");
     sql.exec(`CREATE TABLE IF NOT EXISTS payment_events(id INTEGER PRIMARY KEY, ship TEXT NOT NULL, ekey TEXT, at INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, day TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', undoes INTEGER, UNIQUE(ship,ekey));
       CREATE TRIGGER IF NOT EXISTS payment_events_fixed BEFORE UPDATE ON payment_events BEGIN SELECT RAISE(ABORT,'payment history is append-only'); END;
       CREATE TRIGGER IF NOT EXISTS payment_events_kept BEFORE DELETE ON payment_events BEGIN SELECT RAISE(ABORT,'payment history is append-only'); END;`);
@@ -39,6 +41,8 @@ export class ShipStore {
     const t = now(), status = rec.status, src = status === "unverified" ? "manual" : core.statusSource(rec.statusSource), at = status === "unverified" ? null : (rec.statusAt ?? null);
     this.sql.exec("INSERT INTO shipments(id,article,akey,dno,booked,recipient,destination,service,amount,payment,notes,status,ssource,sat,origin,batch,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       id, rec.article, core.articleKey(rec.article), rec.dispatchNo ?? 1, rec.booked, rec.recipient, rec.destination, rec.service, rec.amount, rec.payment, rec.notes, status, src, at, origin, rec.batch ?? "", t, t);
+    // A new dispatch takes the net rule. The earlier notebook's records are older than the rule and wait for the customer's review.
+    if (origin !== "legacy") this.sql.exec("UPDATE shipments SET commission=? WHERE id=?", core.commissionFor(rec.article, rec.amount), id);
     return this.byId(id)!;
   }
 
@@ -53,7 +57,7 @@ export class ShipStore {
     const amount = raw.amount ? Number(raw.amount) : null, status = core.STATUSES.includes(raw.status) ? raw.status : "unverified", payment = core.PAYMENTS.includes(raw.payment) ? raw.payment : "none";
     const existing = this.byId(raw.id);
     if (existing && existing.received !== null) return; // it has a payment history: the earlier notebook no longer changes it
-    if (existing) { this.sql.exec("UPDATE shipments SET article=?, akey=?, booked=?, amount=?, status=?, payment=?, updated=? WHERE id=?", raw.article, core.articleKey(raw.article), raw.booked, amount, status, payment, now(), raw.id); return; }
+    if (existing) { this.sql.exec("UPDATE shipments SET article=?, akey=?, booked=?, amount=?, commission=?, status=?, payment=?, updated=? WHERE id=?", raw.article, core.articleKey(raw.article), raw.booked, amount, existing.commission == null ? null : core.commissionFor(raw.article, amount), status, payment, now(), raw.id); return; }
     const key = core.articleKey(raw.article), dno = Number(this.sql.exec("SELECT COALESCE(MAX(dno),0)+1 n FROM shipments WHERE akey=?", key).one().n);
     this.insert({ article: raw.article, booked: raw.booked, recipient: "", destination: "", service: core.suggestService(raw.article), amount: Number.isFinite(amount) ? amount : null, payment, notes: "", status, statusSource: "manual", statusAt: null, dispatchNo: dno }, "legacy", raw.id);
   }
@@ -159,13 +163,13 @@ export class ShipStore {
 
   // ---- payments (EPOST-007) ----
   /** Money was recorded (an amount correction alone does not count). */
-  private hasHistory(id: string): boolean { return this.sql.exec("SELECT 1 FROM payment_events WHERE ship=? AND kind<>'amount' LIMIT 1", id).toArray().length > 0; }
+  private hasHistory(id: string): boolean { return this.sql.exec("SELECT 1 FROM payment_events WHERE ship=? AND kind NOT IN ('amount','commission') LIMIT 1", id).toArray().length > 0; }
   private event(ship: string, e: { kind: string; key?: string | null; amount?: number; day?: string; ref?: string; note?: string; source?: string; undoes?: number }): void {
     this.sql.exec("INSERT INTO payment_events(ship,ekey,at,kind,amount,day,ref,note,source,undoes) VALUES(?,?,?,?,?,?,?,?,?,?)", ship, e.key ?? null, now(), e.kind, e.amount ?? 0, e.day ?? "", e.ref ?? "", e.note ?? "", e.source ?? "manual", e.undoes ?? null);
   }
   private known(ship: string, key: string): boolean { return this.sql.exec("SELECT 1 FROM payment_events WHERE ship=? AND ekey=?", ship, key).toArray().length > 0; }
   /** Before the first entry: a payment that was marked earlier becomes the first line of the history. */
-  private opening(cur: Rec): void { if (cur.received === null && cur.payment === "received" && (cur.amount ?? 0) > 0 && !this.known(cur.id, "earlier")) this.event(cur.id, { kind: "received", key: "earlier", amount: cur.amount!, note: "Marked as received earlier", source: "earlier" }); }
+  private opening(cur: Rec): void { if (cur.received === null && cur.payment === "received" && core.netOf(cur) > 0 && !this.known(cur.id, "earlier")) this.event(cur.id, { kind: "received", key: "earlier", amount: core.netOf(cur), note: "Marked as received earlier", source: "earlier" }); }
   /** Writes the position that follows from the history onto the shipment. */
   private settle(id: string, accepted = false): Rec {
     const received = Number(this.sql.exec("SELECT COALESCE(SUM(CASE kind WHEN 'received' THEN amount WHEN 'undo' THEN -amount ELSE 0 END),0) n FROM payment_events WHERE ship=?", id).one().n);
@@ -175,13 +179,14 @@ export class ShipStore {
   }
   private setAmount(id: string, amount: number | null): void {
     const cur = this.byId(id)!; if (cur.amount === amount) return;
-    if (cur.amount === null && !this.hasHistory(id)) { this.sql.exec("UPDATE shipments SET amount=?, payment=? WHERE id=?", amount, amount ? (cur.payment === "received" ? "received" : "pending") : "none", id); return; }
+    if (cur.amount === null && !this.hasHistory(id)) { this.sql.exec("UPDATE shipments SET amount=?, commission=?, payment=? WHERE id=?", amount, core.commissionFor(cur.article, amount), amount ? (cur.payment === "received" ? "received" : "pending") : "none", id); return; }
     this.opening(cur); this.event(id, { kind: "amount", note: `From ${cur.amount ?? 0} to ${amount ?? 0}` });
-    this.sql.exec("UPDATE shipments SET amount=? WHERE id=?", amount, id); this.settle(id);
+    // A record from before the net rule keeps expecting its gross amount until the customer reviews it.
+    this.sql.exec("UPDATE shipments SET amount=?, commission=? WHERE id=?", amount, cur.commission == null ? null : core.commissionFor(cur.article, amount), id); this.settle(id);
   }
   /** The simple "payment received / pending" switch: records the missing amount, or reverses every receipt. */
   private markPaid(id: string, paid: boolean): void {
-    const cur = this.byId(id)!, rest = Math.round(((cur.amount ?? 0) - core.moneyOf(cur).received) * 100) / 100;
+    const cur = this.byId(id)!, rest = Math.round((core.netOf(cur) - core.moneyOf(cur).received) * 100) / 100;
     if (paid) { if (rest > 0 && !cur.accepted) { this.opening(cur); this.event(id, { kind: "received", amount: rest }); this.settle(id); } return; }
     if (core.moneyOf(cur).received <= 0) return;
     this.opening(cur); for (const e of this.history(id)) if (e.kind === "received" && !e.undone) this.event(id, { kind: "undo", key: `undo:${e.id}`, amount: e.amount, undoes: e.id, note: "Marked as pending" });
@@ -203,10 +208,18 @@ export class ShipStore {
       if (input.confirm !== true && p.receipt.amount > Math.round((m.expected - m.received) * 100) / 100) return { ok: false, code: "over", error: `This is more than the open amount (Rs. ${Math.max(0, m.expected - m.received).toLocaleString("en-PK")}).` };
       this.opening(cur); this.event(id, { kind: "received", key, ...p.receipt }); return { ok: true, record: this.settle(id) };
     }
+    // The explicit review of a record from before the net rule: nothing changes until the customer asks, and the step can be reversed.
+    if (input.type === "net") {
+      if (cur.commission != null) return { ok: true, record: cur };
+      const fee = core.commissionFor(cur.article, cur.amount); if (fee === null) return { ok: false, error: "No commission applies to this shipment." };
+      this.opening(cur); this.event(id, { kind: "commission", key, amount: fee, note: `Gross Rs. ${cur.amount}, commission Rs. ${fee}, net Rs. ${cur.amount! - fee}` });
+      this.sql.exec("UPDATE shipments SET commission=? WHERE id=?", fee, id); return { ok: true, record: this.settle(id) };
+    }
     if (input.type === "undo") {
-      const e = this.history(id).find((x) => x.id === Number(input.event)); if (!e || (e.kind !== "received" && e.kind !== "accept")) return { ok: false, error: "This entry cannot be reversed." };
+      const e = this.history(id).find((x) => x.id === Number(input.event)); if (!e || (e.kind !== "received" && e.kind !== "accept" && e.kind !== "commission")) return { ok: false, error: "This entry cannot be reversed." };
       if (e.undone) return { ok: true, record: cur };
       this.event(id, { kind: "undo", key: `undo:${e.id}`, amount: e.kind === "received" ? e.amount : 0, undoes: e.id, note });
+      if (e.kind === "commission") { this.sql.exec("UPDATE shipments SET commission=NULL WHERE id=?", id); return { ok: true, record: this.settle(id) }; }
       // Reversing an acceptance that a newer one has replaced does not touch the newer one.
       return { ok: true, record: this.settle(id, e.kind === "accept" && cur.accepted && this.history(id).some((x) => x.kind === "accept" && x.id > e.id && !x.undone)) };
     }

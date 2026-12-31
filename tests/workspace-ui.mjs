@@ -97,7 +97,7 @@ try {
     await page.goto("/workspace/payments/"); await page.locator("#payRowsEmpty").waitFor({ state: "visible" });
     ok(`${name}-W03 all 8 modules share one shell: sidebar Dashboard, Labels, Money Orders, Tracking, Complaints, Shipments, Payments, Settings; one active item; accessible; no overflow`);
 
-    // W04 native modules: no embedded application, no second upload, Money Orders gated (the full flow is tests/workspace-flow.mjs)
+    // W04 native modules: no embedded application, no second upload (the full flow is tests/workspace-flow.mjs)
     await page.goto("/workspace/labels/"); await page.locator("#noBatch").waitFor();
     assert.equal(await page.locator(".ws-side .ws-brand img.brand-logo").count(), 1);
     assert.equal(await page.locator("#app, .topbar, .module-steps, input[type=file]").count(), 0, "no legacy application inside Labels");
@@ -105,8 +105,8 @@ try {
     assert.equal(await page.locator("#noBatch a").getAttribute("href"), "/workspace/");
     await page.goto("/workspace/money-orders/"); await page.locator("#noBatch").waitFor();
     assert.equal(await page.locator("#moPrint, #moPdf").count(), 0); assert.doesNotMatch(await page.locator("body").innerText(), /MO[\s-]?51/i);
-    assert.match(await page.locator('.ws-nav a[data-ws="money-orders"]').innerText(), /Soon/);
-    ok(`${name}-W04 Labels and Money Orders are native modules that start from the dashboard import; no legacy application; Money Orders stays gated`);
+    assert.match(await page.locator('.ws-nav a[data-ws="money-orders"]').innerText(), /^Money Orders$/);
+    ok(`${name}-W04 Labels and Money Orders are native modules that start from the dashboard import; no legacy application; Money Orders is available`);
 
     // W05 summary e-mails are off: no button, endpoint gone, nothing sent
     await page.goto("/workspace/tracking/"); await page.locator("#trackEmpty").waitFor();
@@ -168,9 +168,9 @@ try {
   const scripts = (file) => [...readFileSync(file, "utf8").matchAll(/src="(\/assets\/[^"]+)"/gu)].map((m) => m[1]).sort();
   assert.ok(scripts("dist/workspace/labels/index.html").some((s) => /\/assets\/workspace-labels-/.test(s)));
   assert.equal(existsSync("dist/app/index.html"), false, "the development harness is not deployed");
-  const assets = readdirSync("dist/assets"); assert.equal(assets.filter((f) => /^label-output-.*\.js$/u.test(f)).length, 1); assert.ok(!assets.some((f) => /^(boot|main|mo-output)-/u.test(f)));
-  if (process.env.VITE_ENABLE_MONEY_ORDERS !== "true") assert.ok(!assets.some((f) => f.endsWith(".js") && /moLayoutEditor|formHtml|POSTAL MONEY ORDER/iu.test(readFileSync(`dist/assets/${f}`, "utf8"))), "a gated build ships no money order form");
-  ok("W10 one printing engine in the build; the earlier label application and the gated form are not deployed");
+  const assets = readdirSync("dist/assets"); assert.equal(assets.filter((f) => /^label-output-.*\.js$/u.test(f)).length, 1); assert.ok(!assets.some((f) => /^(boot|main)-/u.test(f)));
+  assert.ok(!assets.some((f) => f.endsWith(".js") && /moLayoutEditor|formHtml|POSTAL MONEY ORDER/iu.test(readFileSync(`dist/assets/${f}`, "utf8"))), "a build ships no official money order artwork");
+  ok("W10 one printing engine in the build; the earlier label application and the official artwork are not deployed");
 
   console.log(`WORKSPACE UI: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } catch (error) { console.error(error); console.error(w.log().slice(-800)); process.exitCode = 1; }

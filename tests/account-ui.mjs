@@ -65,7 +65,7 @@ async function journey(name, viewport, email) {
   for (const id of ["mShip", "mFollow"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "0");
   for (const id of ["mRecv", "mPend"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "Rs. 0");
   assert.deepEqual(await page.locator(".ws-services a").evaluateAll((a) => a.map((x) => x.dataset.service)), ["labels", "money-orders", "tracking", "complaints"]);
-  assert.match(await page.locator('.ws-services a[data-service="money-orders"]').innerText(), /Opens after validation/);
+  assert.match(await page.locator('.ws-services a[data-service="money-orders"]').innerText(), /Prepare and print details/);
   await page.locator("#batchFile").setInputFiles("public/samples/epost-sample.csv"); await confirmImport(page); await page.locator("#importStatus", { hasText: "6 records imported" }).waitFor(); // calibration sheets live in Labels (EPOST-006C)
   await page.goto("/workspace/labels/"); await page.locator("#labelsWork summary", { hasText: "More options" }).click();
   assert.equal(await page.locator('[data-calibration="CUSTOM"]').isVisible(), false, "custom sheets need a permission (EPOST-006D)");
@@ -77,7 +77,7 @@ async function journey(name, viewport, email) {
   await page.goto("/workspace/"); await page.locator("#batchPanel").waitFor(); page.once("dialog", (d) => d.accept()); await page.locator("#deleteBatch").click(); await page.locator("#importStatus", { hasText: "Batch deleted" }).waitFor();
   await audit(page, `${name} dashboard empty`); await noOverflow(page, `${name} dashboard`);
   await page.screenshot({ path: `${evidence}/${name}-dashboard-empty.png`, fullPage: true });
-  ok(`${name}-U3 dashboard: four services in order, honest zero states, Money Orders gated`);
+  ok(`${name}-U3 dashboard: four services in order, honest zero states, Money Orders available`);
   // add shipments in Tracking (synced into the account)
   await page.goto("/tracking/"); await page.waitForURL("**/workspace/tracking/"); // a signed-in customer goes straight to the module
   const old = new Date(Date.now() + 5 * 36e5 - 25 * 864e5).toISOString().slice(0, 10); // Pakistan date, as the app counts (site/ship-core.js todayPK)

@@ -4,8 +4,8 @@
 // A record in a batch is a DRAFT: importing it or printing its label is not evidence that the article was booked or dispatched.
 export const BATCH_SCHEMA = 1;
 /** Order of the values inside one stored record (records travel as arrays, which keeps the transfer small). Append only; never reorder. */
-export const BATCH_FIELDS = ["orderId", "orderDate", "serial", "name", "phone", "address", "tracking", "cod", "product", "city", "province", "landmark", "senderName", "senderAddress", "dispatchDate", "mobile2", "whatsapp"];
-const MAX = { orderId: 80, orderDate: 40, serial: 20, name: 160, phone: 40, address: 500, tracking: 60, cod: 40, product: 300, city: 80, province: 80, landmark: 200, senderName: 160, senderAddress: 400, dispatchDate: 10, mobile2: 40, whatsapp: 40 };
+export const BATCH_FIELDS = ["orderId", "orderDate", "serial", "name", "phone", "address", "tracking", "cod", "product", "city", "province", "landmark", "senderName", "senderAddress", "dispatchDate", "mobile2", "whatsapp", "weight"];
+const MAX = { orderId: 80, orderDate: 40, serial: 20, name: 160, phone: 40, address: 500, tracking: 60, cod: 40, product: 300, city: 80, province: 80, landmark: 200, senderName: 160, senderAddress: 400, dispatchDate: 10, mobile2: 40, whatsapp: 40, weight: 20 };
 export const BATCH_CHUNK = 250;
 export const MAX_BATCH_ROWS = 20000;
 export const MAX_SAVED_BATCHES = 20;

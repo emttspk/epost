@@ -1,75 +1,171 @@
-/** Money Orders preview, print and PDF. Loaded only when the activation gate is open, so a gated build ships neither the form nor this code. The form renderer (src/mo) is the protected printing protocol and is used unchanged. */
-import "@fontsource/noto-naskh-arabic/arabic-400.css";
-import "@fontsource/noto-naskh-arabic/arabic-700.css";
+/** Money Order previews, printing and PDF for the three forms. Released builds carry no form artwork (unconfirmed reproduction rights): they print the
+ *  values only, onto official stock (EPOST-MO-004). The development server and a private build with artwork draw the whole form. */
 import "./mo-output.css";
+import artworkHtml from "virtual:mo-artwork";
+import nastaliq400 from "@fontsource/noto-nastaliq-urdu/files/noto-nastaliq-urdu-arabic-400-normal.woff2?url";
+import nastaliq700 from "@fontsource/noto-nastaliq-urdu/files/noto-nastaliq-urdu-arabic-700-normal.woff2?url";
+import naskh400 from "@fontsource/noto-naskh-arabic/files/noto-naskh-arabic-arabic-400-normal.woff2?url";
+import naskh700 from "@fontsource/noto-naskh-arabic/files/noto-naskh-arabic-arabic-700-normal.woff2?url";
 import { $, el } from "../../site/api.js";
 import { logActivity } from "../../site/sync.js";
-import type { MoCandidate } from "../mo/adapter";
-import { formatSenderCnic } from "../mo/cnic";
-import { imposeMoCandidates, type MoImposition } from "../mo/imposition";
-import { isExpectedMoPrintTarget } from "../mo/print-target";
-import { renderMoPreviewDocuments, validateMoBatchLayout } from "../mo/renderer";
-import { moLayoutInUse } from "./mo-layout";
+import { mobForm, shipmentForms, type MoFormData } from "../mo-forms/data";
+import { moPdf } from "../mo-forms/pdf";
+import { artworkPages, hasValues, layoutMoValues, previewDocument, printDocument, type Face } from "../mo-forms/render";
+import type { FormPlan } from "../mo-forms/split";
+import type { SenderProfile } from "../sender";
+import type { BatchRow } from "./batch";
+import { count } from "./batch-bar";
 
-const PART = 500; // forms per file: each page is a 300 dpi image, so very large files are split
-export function mountMoOutput(root: HTMLElement): (candidates: readonly MoCandidate[]) => void {
-  const layout = moLayoutInUse(window.localStorage); let all: readonly MoCandidate[] = [], sheets: MoImposition | undefined, page = 0, abort: AbortController | undefined;
-  const cnic = el("input", { id: "moCnic", autocomplete: "off", inputMode: "numeric", maxLength: 20, placeholder: "Optional · not stored" }) as HTMLInputElement;
-  const sides = el("select", { id: "moSides" }, el("option", { value: "paired", textContent: "Front and back" }), el("option", { value: "front-only", textContent: "Front only" }), el("option", { value: "back-only", textContent: "Back only" })) as HTMLSelectElement;
-  const part = el("select", { id: "moPart" }) as HTMLSelectElement, partLabel = el("label", { hidden: true }, "Part", part) as HTMLElement;
-  const status = el("p", { className: "form-status", id: "moStatus", role: "status" }) as HTMLElement, info = el("span", { role: "status", id: "moSheetInfo" }) as HTMLElement;
+const PART = 100; // shipments per print job: every page carries its whole form
+const overprint = !artworkHtml, NONE = ["", ""] as const;
+const artwork = artworkHtml ? { vp: artworkPages(artworkHtml.vp), cod: artworkPages(artworkHtml.cod), mob: artworkPages(artworkHtml.mob) } : { vp: NONE, cod: NONE, mob: NONE };
+const ROWS = 50; // records per page of the list
+export const CALIBRATION_WARNING = "Check the first sheet: print one on plain paper at Actual size (100%), hold it against the official form and confirm every line matches before using real forms. Physical printing is not yet verified.";
+// The same faces in this document, where the PDF measures and draws Urdu.
+for (const [weight, url] of [["400", naskh400], ["700", naskh700]] as const) document.fonts.add(new FontFace("MoValueUrdu", `url(${url})`, { weight }));
+const face = (family: string, weight: number, url: string) => `@font-face{font-family:'${family}';font-weight:${weight};src:url(${new URL(url, location.href).href}) format('woff2')}`;
+const fontCss = () => [face("Noto Nastaliq Urdu", 400, nastaliq400), face("Noto Nastaliq Urdu", 700, nastaliq700), face("MoValueUrdu", 400, naskh400), face("MoValueUrdu", 700, naskh700)].join("");
+const rs = (n: number) => `Rs. ${count(n)}`;
+const FORM_NAME = { vp: "Value-payable money order", cod: "Urgent money order (COD)", mob: "Money transfer (M.O.B)" };
+
+/** Draws the values once the frame's own fonts are ready. */
+async function lay(doc: Document): Promise<boolean> {
+  await Promise.all(["400", "700"].flatMap((w) => [doc.fonts.load(`${w} 12px "MoValueUrdu"`, "ابپ"), doc.fonts.load(`${w} 12px "Noto Nastaliq Urdu"`, "ابپ")]));
+  return layoutMoValues(doc).every((field) => field.fits);
+}
+
+function previewBox(): { root: HTMLElement; show: (forms: readonly MoFormData[]) => void } {
+  const status = el("p", { className: "form-status", role: "status" }) as HTMLElement, list = el("div") as HTMLElement;
+  return { root: el("div", { className: "ws-mo-preview" }, status, list) as HTMLElement, show: (forms) => {
+    status.textContent = "";
+    list.replaceChildren(...forms.map((data, i) => el("div", { className: "ws-mo-faces" }, ...(["front", "back"] as const).filter((side) => !overprint || hasValues(data, side)).map((side: Face) => {
+      const frame = el("iframe", { title: `${FORM_NAME[data.form]} ${i + 1} ${side}`, tabIndex: -1 }) as HTMLIFrameElement; frame.setAttribute("sandbox", "allow-same-origin");
+      const holder = el("div", {}, frame) as HTMLElement;
+      frame.addEventListener("load", () => {
+        const doc = frame.contentDocument; if (!doc?.querySelector(".mo-half")) return;
+        const scale = Math.min(1, holder.clientWidth / 562) || 0.6; frame.style.transform = `scale(${scale})`; holder.style.height = `${Math.ceil(794 * scale)}px`;
+        void lay(doc).then((fits) => { if (!fits) { status.textContent = "Some text is too long for its line on the form. Shorten the name or address."; status.className = "form-status err"; } });
+      });
+      // Values only: a dashed edge shows where the official 148 x 210 mm form lies. It is not printed.
+      frame.srcdoc = previewDocument([data], artwork, side, fontCss() + (overprint ? ".mo-half{outline:1px dashed #999;outline-offset:-1px}" : ""));
+      return el("figure", { className: "ws-mo-face" }, el("figcaption", { textContent: `${side === "front" ? "Front" : "Back"}${forms.length > 1 ? ` · form ${i + 1} of ${forms.length}` : ""}` }), holder);
+    }))));
+  } };
+}
+
+type Say = (text: string, bad?: boolean) => void;
+/** Opens the print window. It is opened first so that the browser allows it. */
+async function print(sheets: readonly (readonly (MoFormData | null)[])[], forms: number, say: Say): Promise<void> {
+  const popup = window.open("about:blank", "_blank"); if (!popup) return say("Allow pop-ups for this site to print.", true);
+  popup.document.open(); popup.document.write(printDocument(sheets, artwork, fontCss(), overprint)); popup.document.close();
+  if (!(await lay(popup.document))) { popup.close(); return say("Some text is too long for its line on a form. Shorten the name or address, then try again.", true); }
+  popup.focus(); popup.print();
+  say(`Print window opened. Use Actual size (100%). ${sheets.some((halves) => halves.some((data) => data?.form === "mob")) ? "Print on both sides." : "Print one side."}`); void logActivity("money_orders_printed", forms);
+}
+/** Direct download: no print dialog and no "Save as PDF". */
+async function download(sheets: readonly (readonly (MoFormData | null)[])[], forms: number, name: string, say: Say): Promise<void> {
+  try {
+    const blob = await moPdf(sheets, (done, total) => say(`Preparing PDF… sheet ${count(done + 1)} of ${count(total)}`));
+    const url = URL.createObjectURL(blob), link = el("a", { href: url, download: name });
+    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    say(`PDF created: ${count(forms)} form${forms === 1 ? "" : "s"}. It holds the values only, for official stock; print it at Actual size (100%).`); void logActivity("money_orders_pdf", forms);
+  } catch { say("The PDF could not be created. Your batch is unchanged.", true); }
+}
+/** Two forms to an A4 sheet, cut-and-stack order: the left halves run first, then the right halves. */
+const twoUp = (forms: readonly MoFormData[]) => { const n = Math.ceil(forms.length / 2); return Array.from({ length: n }, (_, i) => [forms[i], forms[i + n] ?? null]); };
+
+export type Prepared = Readonly<{ row: BatchRow; index: number; plan: FormPlan; forms: readonly MoFormData[]; state: "ready" | "manual-review" | "blocked"; notes: readonly string[] }>;
+
+export function mountMoOutput(root: HTMLElement, correct: (index: number) => void): (rows: readonly BatchRow[], selected: readonly number[], seller: SenderProfile | undefined) => void {
+  const cnic = (id: string) => el("input", { id, autocomplete: "off", inputMode: "numeric", maxLength: 15, placeholder: "Optional · not stored" }) as HTMLInputElement;
+  const sellerCnic = cnic("moSellerCnic"), buyerCnic = cnic("moBuyerCnic");
+  const status = el("p", { className: "form-status", id: "moStatus", role: "status" }) as HTMLElement;
   const say = (text: string, bad = false) => { status.textContent = text; status.className = `form-status ${bad ? "err" : "ok"}`; };
-  const frame = (face: string) => { const f = el("iframe", { title: `Money order ${face}`, id: `moSheet-${face}`, tabIndex: -1 }) as HTMLIFrameElement; f.setAttribute("sandbox", "allow-same-origin"); return el("figure", { className: "ws-mo-face" }, el("figcaption", { textContent: face === "front" ? "Front" : "Back" }), el("div", {}, f)); };
-  const front = frame("front") as HTMLElement, back = frame("back") as HTMLElement;
-  const prev = el("button", { type: "button", className: "small-btn", textContent: "Previous", onclick: () => { page -= 1; draw(); } }), next = el("button", { type: "button", className: "small-btn", textContent: "Next", onclick: () => { page += 1; draw(); } });
-  const print = el("button", { type: "button", className: "ws-btn primary", id: "moPrint", textContent: "Print" }) as HTMLButtonElement, pdf = el("button", { type: "button", className: "ws-btn", id: "moPdf", textContent: "Download PDF" }) as HTMLButtonElement, stop = el("button", { type: "button", className: "small-btn", textContent: "Cancel", hidden: true, onclick: () => abort?.abort() }) as HTMLButtonElement;
-  root.replaceChildren(el("div", { className: "ws-fields" }, el("label", {}, "Sender CNIC", cnic), el("label", {}, "Sides", sides), partLabel), el("div", { className: "ws-actions" }, print, pdf, stop), status, el("div", { className: "ws-pager" }, prev, info, next), el("div", { className: "ws-mo-faces" }, front, back));
+  const body = el("tbody") as HTMLTableSectionElement, preview = previewBox();
+  const part = el("select", { id: "moPart" }) as HTMLSelectElement, partLabel = el("label", { hidden: true }, "Part", part) as HTMLElement;
+  const bulk = el("button", { type: "button", className: "ws-btn primary", id: "moPrint", textContent: "Print all ready" }) as HTMLButtonElement;
+  const bulkPdf = el("button", { type: "button", className: "ws-btn", id: "moPdf", textContent: "Download PDF: all ready" }) as HTMLButtonElement;
+  const layout = el("select", { id: "moLayout" }, el("option", { value: "2", textContent: "2 forms per A4 sheet" }), el("option", { value: "1", textContent: "1 form per page (148.5 × 210 mm)" })) as HTMLSelectElement;
+  const sheetsOf = (forms: readonly MoFormData[]) => (layout.value === "1" ? forms.map((f) => [f]) : twoUp(forms));
+  let listPage = 0;
+  const pager = el("div", { className: "ws-pager", hidden: true }) as HTMLElement;
+  let input: { rows: readonly BatchRow[]; selected: readonly number[]; seller: SenderProfile | undefined } = { rows: [], selected: [], seller: undefined }, list: Prepared[] = [], shown = -1;
 
-  const inPart = () => { const n = Number(part.value) || 0; return all.slice(n * PART, (n + 1) * PART); };
-  function draw(): void {
-    const count = sheets?.sheets.length ?? 0; page = Math.min(Math.max(0, page), Math.max(0, count - 1));
-    prev.disabled = page === 0; next.disabled = page >= count - 1; print.disabled = pdf.disabled = !count || Boolean(abort);
-    info.textContent = count ? `Sheet ${page + 1} of ${count}` : "No eligible records";
-    front.hidden = back.hidden = !count; if (!count) return;
-    const documents = renderMoPreviewDocuments(sheets!.sheets[page], cnic.value, "none", new Map(), layout);
-    for (const [face, holder] of [["front", front], ["back", back]] as const) {
-      const f = $<HTMLIFrameElement>("iframe", holder), scale = Math.min(1, holder.clientWidth / 1123) || 0.4;
-      f.style.transform = `scale(${scale})`; f.parentElement!.style.height = `${Math.ceil(794 * scale)}px`; f.srcdoc = documents[face];
-    }
-  }
-  const recount = () => { sheets = all.length ? imposeMoCandidates(inPart()) : undefined; draw(); };
-  async function make(): Promise<Blob> {
-    const list = inPart(), started = new AbortController(); abort = started; stop.hidden = false; print.disabled = pdf.disabled = true;
-    try {
-      say("Checking every form…");
-      const report = await validateMoBatchLayout(list, cnic.value, "none", new Map(), layout, ["front", "back"], started.signal, (done, total) => say(`Checking every form… ${done} of ${total}`));
-      if (report.diagnostics.length) throw new Error(`${report.diagnostics.length} field(s) do not fit on the form. Shorten the names or addresses, then try again.`);
-      // The page's own document draws the text of the PDF, so the form's Urdu faces must be loaded here as well, not only inside the form frame.
-      await Promise.all(["400", "700"].map((weight) => document.fonts.load(`${weight} 12px "Noto Naskh Arabic"`, "ابپ")));
-      const { createMoPdfBlob } = await import("../mo/pdf");
-      return await createMoPdfBlob(list, cnic.value, { signal: started.signal, layout, sideMode: sides.value as "paired" | "front-only" | "back-only", onProgress: ({ completedPages, totalPages }) => say(`Preparing… page ${completedPages} of ${totalPages}`) });
-    } finally { abort = undefined; stop.hidden = true; draw(); }
-  }
-  const failed = (error: unknown) => { const code = error instanceof Error ? error.message : ""; say(/CANCEL|abort/iu.test(code) || (error as Error)?.name === "AbortError" ? "Cancelled. No file was produced." : code.startsWith("MO_LAYOUT_SOURCE_MISSING") ? "A required value is missing. Choose a sender and correct the listed records." : /^[A-Z_:0-9-]+$/u.test(code) || !code ? "The forms could not be prepared." : code, true); };
-  pdf.addEventListener("click", async () => {
-    try { const n = inPart().length, url = URL.createObjectURL(await make()), link = el("a", { href: url, download: `epost-money-orders-${n}.pdf` }); document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000); say(`PDF created: ${n} money order(s).`); void logActivity("money_orders_pdf", n); } catch (error) { failed(error); }
-  });
-  print.addEventListener("click", async () => {
-    const popup = window.open("about:blank", "_blank"); if (!popup) return say("Allow pop-ups for this site to print.", true);
-    try {
-      const n = inPart().length, url = URL.createObjectURL(await make()); popup.location.href = url;
-      for (let i = 0; ; i += 1) { // print only once the window really shows this PDF
-        if (popup.closed || i > 300) { popup.close(); throw new Error("The print window did not open the forms."); }
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        if (isExpectedMoPrintTarget(popup.location.href, url, popup.document.contentType)) break;
-      }
-      popup.focus(); popup.print(); setTimeout(() => URL.revokeObjectURL(url), 30 * 60_000); say("Print window opened. Use Actual size / 100%."); void logActivity("money_orders_printed", n);
-    } catch (error) { popup.close(); failed(error); }
-  });
-  cnic.addEventListener("change", () => { const result = formatSenderCnic(cnic.value); cnic.setAttribute("aria-invalid", String(result.status === "invalid")); if (result.status === "invalid") { say("Enter exactly 13 digits, or clear the field.", true); print.disabled = pdf.disabled = true; return; } say(""); draw(); });
-  part.addEventListener("change", () => { page = 0; recount(); }); window.addEventListener("resize", () => draw());
-  return (candidates) => {
-    all = candidates; page = 0; const parts = Math.max(1, Math.ceil(all.length / PART)); partLabel.hidden = parts < 2;
-    part.replaceChildren(...Array.from({ length: parts }, (_, i) => el("option", { value: String(i), textContent: `Part ${i + 1} of ${parts}` }))); recount();
+  const prepare = (index: number, buyer = ""): Prepared => {
+    const row = input.rows[index], { plan, forms } = shipmentForms(row, input.seller, { sellerCnic: sellerCnic.value, buyerCnic: buyer }, new Date());
+    const blocked = [...new Set([...forms.flatMap((f) => f.blocked), ...(plan.status === "blocked" ? plan.reasons : [])])];
+    const notes = [...blocked, ...(plan.status === "manual-review" ? plan.reasons : []), ...new Set(forms.flatMap((f) => f.review)), ...(plan.note ? [plan.note] : [])];
+    return { row, index, plan, forms, state: blocked.length ? "blocked" : plan.status, notes };
   };
+  const ready = () => list.filter((item) => item.state === "ready");
+  const open = (index: number) => {
+    shown = index; const item = prepare(index, buyerCnic.value); detail.hidden = false; $("h3", detail).textContent = `${item.row.tracking} · ${FORM_NAME[item.forms[0].form]}`;
+    $("#moDetailNote", detail).textContent = `${item.state === "manual-review" ? "ILLUSTRATIVE, NOT APPROVED FOR USE. " : ""}${item.notes.join(" ")}`;
+    one.hidden = onePdf.hidden = item.state !== "ready"; preview.show(item.state === "blocked" ? [] : item.forms);
+  };
+  const one = el("button", { type: "button", className: "ws-btn", id: "moOne", textContent: "Print this record" }) as HTMLButtonElement;
+  const onePdf = el("button", { type: "button", className: "ws-btn", id: "moOnePdf", textContent: "Download PDF" }) as HTMLButtonElement;
+  one.addEventListener("click", () => { const item = prepare(shown, buyerCnic.value); if (item.state === "ready") void print(item.forms.map((f) => [f]), item.forms.length, say); });
+  onePdf.addEventListener("click", () => { const item = prepare(shown, buyerCnic.value); if (item.state === "ready") void download(item.forms.map((f) => [f]), item.forms.length, `epost-money-order-${item.row.tracking}.pdf`, say); });
+  const detail = el("div", { className: "ws-mo-detail", hidden: true }, el("h3"), el("p", { className: "ws-note", id: "moDetailNote" }), el("div", { className: "ws-fields" }, el("label", {}, "Buyer CNIC (this record)", buyerCnic)), el("div", { className: "ws-actions" }, one, onePdf), preview.root) as HTMLElement;
+  bulk.addEventListener("click", () => { const start = (Number(part.value) || 0) * PART, forms = ready().slice(start, start + PART).flatMap((item) => item.forms); if (forms.length) void print(sheetsOf(forms), forms.length, say); });
+  bulkPdf.addEventListener("click", async () => {
+    const forms = ready().flatMap((item) => item.forms); if (!forms.length) return;
+    bulk.disabled = bulkPdf.disabled = true;
+    try { await download(sheetsOf(forms), forms.length, "epost-money-orders.pdf", say); } finally { bulk.disabled = bulkPdf.disabled = false; }
+  });
+
+  const draw = () => {
+    const pages = Math.max(1, Math.ceil(list.length / ROWS)); listPage = Math.min(listPage, pages - 1);
+    const turn = (label: string, by: number) => el("button", { type: "button", className: "small-btn", textContent: label, disabled: by < 0 ? listPage === 0 : listPage === pages - 1, onclick: () => { listPage += by; draw(); } });
+    pager.hidden = pages < 2; pager.replaceChildren(turn("Previous forms", -1), el("span", { textContent: `Page ${count(listPage + 1)} of ${count(pages)}` }), turn("Next forms", 1));
+    body.replaceChildren(...list.slice(listPage * ROWS, (listPage + 1) * ROWS).map((item) => {
+      const strike = item.forms[0]?.strike, kind = strike ? (strike === "parcel" ? "Letter" : "Parcel") : "—";
+      const action = item.state === "blocked"
+        ? el("button", { type: "button", className: "small-btn", textContent: "Correct", onclick: () => correct(item.index) })
+        : el("button", { type: "button", className: "small-btn", textContent: "Preview", onclick: () => { buyerCnic.value = ""; open(item.index); } });
+      action.setAttribute("aria-label", `${action.textContent} ${item.row.tracking}`);
+      return el("tr", {}, el("td", {}, el("b", { textContent: item.row.tracking })), el("td", { textContent: kind }), ...[item.plan.gross, item.plan.commission, item.plan.net].map((n) => el("td", { className: "num", textContent: rs(n) })),
+        el("td", { className: "num", textContent: String(item.plan.portions.length || "—") }),
+        el("td", {}, el("span", { className: `ws-pill ${item.state === "ready" ? "received" : item.state === "blocked" ? "returned" : "pending"}`, textContent: item.state === "ready" ? "Ready" : item.state === "blocked" ? "Needs correction" : "Manual review" }), item.notes.length ? el("div", { className: "hint", textContent: item.notes.join(" ") }) : ""),
+        el("td", {}, action));
+    }));
+    const n = ready().length, parts = Math.max(1, Math.ceil(n / PART)); bulk.disabled = bulkPdf.disabled = !n; partLabel.hidden = parts < 2;
+    part.replaceChildren(...Array.from({ length: parts }, (_, i) => el("option", { value: String(i), textContent: `Part ${i + 1} of ${parts}` })));
+  };
+  let built = "";
+  const rebuild = () => { built = sellerCnic.value; list = input.selected.map((index) => prepare(index)); draw(); if (shown >= 0 && input.selected.includes(shown)) open(shown); else { detail.hidden = true; shown = -1; } };
+
+  root.replaceChildren(
+    el("p", { className: "ws-note", id: "moMode", textContent: overprint ? "Only your details are printed: use official money order forms. The form itself is not drawn or supplied." : "Private preview with the form drawn." }),
+    el("p", { className: "notice", id: "moCalibration", textContent: CALIBRATION_WARNING }),
+    el("div", { className: "ws-fields" }, el("label", {}, "Seller CNIC", sellerCnic), el("label", {}, "Paper", layout), partLabel), el("div", { className: "ws-actions" }, bulk, bulkPdf), status,
+    el("div", { className: "ws-table", tabIndex: 0 }, el("table", { id: "moForms" }, el("thead", {}, el("tr", {}, ...["Article", "Type", "Gross", "Commission", "Net remittance", "Forms", "Status", ""].map((textContent) => el("th", { scope: "col", textContent })))), body)), pager, detail);
+  // Rebuild as soon as the number is complete. A rebuild on leaving the field would replace the button being clicked and lose that click.
+  sellerCnic.addEventListener("input", () => { if (/^$|^\d{13}$|^\d{5}-\d{7}-\d$/u.test(sellerCnic.value)) rebuild(); }); sellerCnic.addEventListener("change", () => { if (sellerCnic.value !== built) rebuild(); }); buyerCnic.addEventListener("change", () => { if (shown >= 0) open(shown); });
+  return (rows, selected, seller) => { input = { rows, selected, seller }; rebuild(); };
+}
+
+/** Independent money transfer on M.O.B: its own entry, no shipment, no article number. Nothing typed here is stored. */
+export function mountMoTransfer(root: HTMLElement): void {
+  const field = (name: string, label: string, max = 160, required = true) => el("label", {}, required ? `${label} *` : label, el("input", { name, maxLength: max, dir: "auto", autocomplete: "off" }));
+  const party = (who: string, legend: string) => el("fieldset", { className: "ws-fields" }, el("legend", { textContent: legend }), field(`${who}.name`, "Name"), field(`${who}.address`, "Address", 300), field(`${who}.phone`, "Telephone", 20), field(`${who}.cnic`, "CNIC", 15, false), field(`${who}.postcode`, "Postcode", 5, false));
+  const status = el("p", { className: "form-status", id: "mobStatus", role: "status" }) as HTMLElement, preview = previewBox();
+  const say = (text: string, bad = false) => { status.textContent = text; status.className = `form-status ${bad ? "err" : "ok"}`; };
+  const printButton = el("button", { type: "button", className: "ws-btn", id: "mobPrint", textContent: "Print", hidden: true }) as HTMLButtonElement;
+  const pdfButton = el("button", { type: "button", className: "ws-btn", id: "mobPdf", textContent: "Download PDF", hidden: true }) as HTMLButtonElement;
+  const form = el("form", { id: "mobForm", method: "post" }, party("remitter", "Money sender"), party("payee", "Money receiver"), el("div", { className: "ws-fields" }, field("amount", "Amount (Rs.)", 7), field("message", "Message", 80, false)),
+    el("div", { className: "ws-actions" }, el("button", { type: "submit", className: "ws-btn primary", textContent: "Preview" }), printButton, pdfButton), status) as HTMLFormElement;
+  let data: MoFormData | undefined;
+  form.addEventListener("input", () => { data = undefined; printButton.hidden = pdfButton.hidden = true; });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault(); const f = new FormData(form), get = (name: string) => String(f.get(name) ?? "");
+    const who = (p: string) => ({ name: get(`${p}.name`), address: get(`${p}.address`), phone: get(`${p}.phone`), cnic: get(`${p}.cnic`), postcode: get(`${p}.postcode`) });
+    const made = mobForm({ remitter: who("remitter"), payee: who("payee"), amount: get("amount"), message: get("message") }, new Date());
+    if (made.blocked.length) { preview.show([]); data = undefined; printButton.hidden = pdfButton.hidden = true; return say(made.blocked.join(" "), true); }
+    data = made; printButton.hidden = pdfButton.hidden = false; say(`Money order commission is paid by the sender at the counter, in addition to ${rs(made.net)}.`); preview.show([made]);
+  });
+  printButton.addEventListener("click", () => { if (data) void print([[data]], 1, say); });
+  pdfButton.addEventListener("click", () => { if (data) void download([[data]], 1, "epost-money-transfer.pdf", say); });
+  root.replaceChildren(el("p", { className: "ws-note", textContent: CALIBRATION_WARNING }), form, preview.root); root.hidden = false;
 }

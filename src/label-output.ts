@@ -6,8 +6,9 @@
 import type { Order } from "./types";
 import type { LabelCaptions } from "./sender";
 import { addA4Page, labelBox, MM_TO_POINTS, normalizePakistaniPhone, pagePoints, pagesForCount, type PaperPreset } from "./engine";
-import { chromeBaselinePx, FIELD_HEADING_BOX_MM, FIELD_HEADING_FONT_PX, FIELD_VALUE_TOP_MM, FOOTER_FROM_PADDING_MM, PROVINCE_PILL_PADDING_X_MM, PROVINCE_PILL_PADDING_Y_MM, PROVINCE_PILL_RADIUS_MM, TEXT_FIT, TO_TAG_PADDING_MM, TRACKING_PADDING_MM, vplContentBoxes, resolveLabelGeometry, layoutUnit, CODE128_LAYOUT, CONTACT_ICON, CONTACT_TEXT_PADDING_MM, destinationBoxes, fitCommissionExpression, fitTextMm, fitTextPx, labelBoxes, labelContentTransform, labelFontFamily, recipientBoxes, transformLabelContentBox, usesArabicScript, usesComplexScript } from "./layout";
+import { chromeBaselinePx, FIELD_HEADING_BOX_MM, FIELD_HEADING_FONT_PX, FIELD_VALUE_TOP_MM, FOOTER_FROM_PADDING_MM, PROVINCE_PILL_PADDING_X_MM, PROVINCE_PILL_PADDING_Y_MM, PROVINCE_PILL_RADIUS_MM, TEXT_FIT, TO_TAG_PADDING_MM, TRACKING_PADDING_MM, vplContentBoxes, resolveLabelGeometry, layoutUnit, CODE128_LAYOUT, CONTACT_ICON, CONTACT_TEXT_PADDING_MM, destinationBoxes, fitCommissionExpression, fitTextMm, fitTextPx, labelBoxes, labelContentTransform, labelFontFamily, recipientBoxes, trackingTextBox, transformLabelContentBox, usesArabicScript, usesComplexScript } from "./layout";
 import { trackingLabelDisplay } from "./tracking-rules";
+import { weightText } from "./weight";
 
 export type LabelItem = { row: Order; index: number };
 /** What a screen provides: its records and output choices. Read live, so a screen may change them between calls. */
@@ -37,19 +38,20 @@ function labelMarkup(row: Order, index: number, slot = 0) {
   const boxes = geometry.boxes;
   const phone = normalizePakistaniPhone(row.phone);
   const display = trackingLabelDisplay(row.tracking, row.cod);
-  const destination = { container: geometry.map(destinationBoxes(document.createElement("canvas").getContext("2d")!, row.city, row.province, preset, display.expandDestination).container) };
+  const destination = { container: geometry.map(destinationBoxes(document.createElement("canvas").getContext("2d")!, row.city, row.province, preset, display.expandDestination, Boolean(row.weight)).container) };
   const blockedReason = printBlocker(row);
   const prefixClass = display.prefix === "UNKNOWN" ? "prefix-unknown" : `prefix-${display.prefix.toLowerCase()}`;
   const trackingBox = display.showAmountBox
-    ? `<div class="vpl-box layout-box ${display.error ? "invalid-amount" : ""}" ${boxStyle(boxes.vpl)} aria-label="${esc(display.error ?? `${display.prefix} ${display.declaredAmount}${display.commission === undefined ? "" : `+${display.commission}`}`)}"><strong class="vpl-prefix layout-box">${display.prefix}</strong><div class="vpl-amount layout-box"><span class="vpl-declared">${display.declaredAmount ?? "FIX AMOUNT"}</span>${display.commission === undefined ? "" : `<span class="vpl-commission">+${display.commission}</span>`}</div></div>`
+    ? `<div class="vpl-box layout-box ${display.error ? "invalid-amount" : ""}" ${boxStyle(boxes.vpl)} aria-label="${esc(display.error ?? `${display.prefix} ${display.printedAmount}${display.commission ? `+${display.commission}` : ""}`)}"><strong class="vpl-prefix layout-box">${display.prefix}</strong><div class="vpl-amount layout-box"><span class="vpl-declared">${display.printedAmount ?? "FIX AMOUNT"}</span>${display.commission ? `<span class="vpl-commission">+${display.commission}</span>` : ""}</div></div>`
     : display.prefix === "UNKNOWN"
       ? `<div class="prefix-warning layout-box" ${boxStyle(boxes.vpl)}>CHECK PREFIX</div>`
       : "";
   return `<article class="label ${prefixClass} ${host.colorAccent ? "color-accent" : ""} ${blockedReason ? "layout-overflow" : ""}" data-label-index="${index}" data-slot="${slot}" data-paper-preset="${preset.id}" data-tracking-prefix="${display.prefix}" style="--label-width:${preset.labelWidthMm}mm;--label-height:${preset.labelHeightMm}mm;--sx:${geometry.unitX};--sy:${geometry.unitY};--fs:${geometry.fontScale}"><div class="label-content">
-    <span class="tracking-value layout-box" ${boxStyle(boxes.trackingText)}->${esc(row.tracking)}</span>
+    <span class="tracking-value layout-box" ${boxStyle(row.weight ? geometry.map(trackingTextBox(preset, true)) : boxes.trackingText)}->${esc(row.tracking)}</span>
     <canvas class="barcode-canvas layout-box" ${boxStyle(boxes.barcode)} data-barcode="${index}" data-source="${esc(row.tracking)}" aria-label="Code 128 barcode"></canvas>
     <span class="tracking-divider layout-box" ${boxStyle(boxes.trackingDivider)} aria-hidden="true"></span>
     ${trackingBox}
+    ${row.weight ? `<strong class="weight-box layout-box" ${boxStyle(boxes.weight)} aria-label="Weight ${esc(weightText(row))}">${esc(weightText(row))}</strong>` : ""}
     <div class="destination layout-box ${display.expandDestination ? "expanded-destination" : ""}" ${boxStyle(destination.container)}><strong class="city-text layout-box">${esc(row.city)}</strong><span class="province-text layout-box">${esc(row.province)}</span></div>
     <div class="order-product-frame layout-box" ${boxStyle(boxes.orderProduct)} aria-hidden="true"></div>
     <div class="order-id layout-box" ${boxStyle(boxes.orderId)}><span class="field-heading">${row.orderId ? esc(host.captions.order) : ""}</span><strong class="printed-reference">${esc(row.orderId)}</strong></div>
@@ -81,7 +83,7 @@ function layoutWarnings(row: Order): string[] {
   const boxes = labelBoxes(preset);
   const display = trackingLabelDisplay(row.tracking, row.cod);
   const recipient = recipientBoxes(context, row.name, preset);
-  const destination = destinationBoxes(context, row.city, row.province, preset, display.expandDestination);
+  const destination = destinationBoxes(context, row.city, row.province, preset, display.expandDestination, Boolean(row.weight));
   // Same scaled geometry the PDF/print use (shared HP transform), so a text drop can never be silent.
   const geo = resolveLabelGeometry(preset, 0);
   const sx = geo.transform.scaleX, sy = geo.transform.scaleY, sf = geo.fontScale;
@@ -91,9 +93,10 @@ function layoutWarnings(row: Order): string[] {
   const mmx = geo.unitX, mmy = geo.unitY;
   const cityMax = display.expandDestination ? TEXT_FIT.city.expandedMax : usesArabicScript(row.city) ? TEXT_FIT.city.arabicMax : TEXT_FIT.city.max;
   const checks: Array<[string, boolean]> = [
-    ["tracking text", check(row.tracking, { width: boxes.trackingText.width - 2 * TRACKING_PADDING_MM * mmx, height: boxes.trackingText.height }, TEXT_FIT.tracking)],
+    ["tracking text", check(row.tracking, { width: trackingTextBox(preset, Boolean(row.weight)).width - 2 * TRACKING_PADDING_MM * mmx, height: boxes.trackingText.height }, TEXT_FIT.tracking)],
     ["order ID", check(row.orderId, { width: boxes.orderId.width, height: boxes.orderId.height - FIELD_VALUE_TOP_MM * mmy }, TEXT_FIT.reference)],
     ["product", check(row.product, boxes.productValue, TEXT_FIT.product)],
+    ["weight", check(weightText(row), boxes.weight, TEXT_FIT.weight)],
     ["destination city", check(row.city, destination.city, TEXT_FIT.city, cityMax)],
     ["province", check(row.province, { width: destination.province.width - 2 * PROVINCE_PILL_PADDING_X_MM * mmx, height: destination.province.height - 2 * PROVINCE_PILL_PADDING_Y_MM * mmy }, { ...TEXT_FIT.province, lineHeight: destination.province.height > 3.1 ? 0.95 : 1 })],
     ["receiver name", check(row.name, recipient.name, TEXT_FIT.receiver)],
@@ -106,11 +109,11 @@ function layoutWarnings(row: Order): string[] {
     ["sender address", check(row.senderAddress, boxes.footerAddress, TEXT_FIT.footerAddress)],
     ["product heading", check(row.product ? host.captions.product : "", boxes.productLabel, TEXT_FIT.productLabel)],
   ];
-  if (display.showAmountBox && display.declaredAmount !== undefined) {
+  if (display.showAmountBox && display.printedAmount !== undefined) {
     const amountBox = vplContentBoxes(preset).amount;
     const widthPx = amountBox.width * sx * 96 / 25.4;
     const heightPx = amountBox.height * sy * 96 / 25.4;
-    const fit = fitCommissionExpression(context, String(display.declaredAmount), display.commission, widthPx, heightPx, TEXT_FIT.amount.max * sf, TEXT_FIT.amount.min * sf);
+    const fit = fitCommissionExpression(context, String(display.printedAmount), display.commission, widthPx, heightPx, TEXT_FIT.amount.max * sf, TEXT_FIT.amount.min * sf);
     checks.push(["declared amount and commission", fit.fits]);
   }
   return checks.filter(([, fits]) => !fits).map(([field]) => field);
@@ -245,7 +248,7 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
       const recipient = recipientBoxes(context, row?.name ?? "", preset);
       setBox(".receiver-name", recipient.name);
       setBox(".address-text", recipient.address);
-      const destination = destinationBoxes(context, row?.city ?? "", row?.province ?? "", preset, display.expandDestination);
+      const destination = destinationBoxes(context, row?.city ?? "", row?.province ?? "", preset, display.expandDestination, Boolean(row?.weight));
       setBox(".destination", destination.container);
       // Children of the destination, the VPL capsule: label-relative resolved boxes expressed relative to their container.
       const containerBox = geometry.map(destination.container);
@@ -298,14 +301,15 @@ function measureLabels(root: ParentNode = document, canvasDocument: Document = d
       const zoomed = label.closest(".sheet") ? host.zoom : 1;
       fit(".tracking-value", row?.tracking || "", TEXT_FIT.tracking);
       fit(".printed-reference", row?.orderId || "", TEXT_FIT.reference);
-      fit(".product-value", row?.product || "", TEXT_FIT.product);
+      fit(".product-value", row?.product ?? "", TEXT_FIT.product);
+      fit(".weight-box", row ? weightText(row) : "", TEXT_FIT.weight);
       if (display.showAmountBox) {
         fit(".vpl-prefix", display.prefix, TEXT_FIT.vplPrefix);
         const amount = label.querySelector<HTMLElement>(".vpl-declared");
-        const commission = label.querySelector<HTMLElement>(".vpl-commission");
         const amountLine = label.querySelector<HTMLElement>(".vpl-amount");
-        if (amount && amountLine && display.declaredAmount !== undefined && amountLine.getBoundingClientRect().width > 0) {
-          amount.textContent = String(display.declaredAmount);
+        if (amount && amountLine && display.printedAmount !== undefined && amountLine.getBoundingClientRect().width > 0) {
+          const commission = amountLine.querySelector<HTMLElement>(".vpl-commission");
+          amount.textContent = String(display.printedAmount);
           if (commission) commission.textContent = `+${display.commission}`;
           const lineRect = amountLine.getBoundingClientRect();
           const result = fitCommissionExpression(
@@ -441,6 +445,7 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
     pxPerMm = 96 / 25.4,
     pageH = pagePoints(preset).height;
   const boxes = labelBoxes(preset);
+  const images = new Map<string, Awaited<ReturnType<typeof pdf.embedPng>>>();
   const measureCanvas = document.createElement("canvas");
   const measure = measureCanvas.getContext("2d");
   if (!measure) throw new Error("TEXT_MEASUREMENT_UNAVAILABLE");
@@ -489,6 +494,9 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
         const blockMm = fit.lines.length * lineMm;
         const offsetMm = options.valign === "top" ? 0 : options.valign === "bottom" ? safeBox.height - blockMm : (safeBox.height - blockMm) / 2;
         if (usesComplexScript(text)) {
+          const key = JSON.stringify([fit.lines, fit.fontSize, lineHeight, safeBox.width, safeBox.height, offsetMm, isBold, align, color]);
+          let image = images.get(key);
+          if (!image) {
           await document.fonts.load(`${isBold ? "700 " : ""}${fit.fontSize}px "Noto Naskh Arabic"`);
           const scale = 4;
           const widthPx = safeBox.width * pxPerMm;
@@ -512,7 +520,9 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
             const left = align === "center" ? widthPx / 2 : align === "right" || rtl ? widthPx : 0;
             ctx.fillText(lineText, left, offsetMm * pxPerMm + lineIndex * fit.fontSize * lineHeight + fit.fontSize * (lineHeight - 1) / 2, widthPx);
           });
-          const image = await pdf.embedPng(canvas.toDataURL("image/png"));
+          images.set(key, image = await pdf.embedPng(canvas.toDataURL("image/png")));
+          canvas.width = canvas.height = 0; // release the pixel buffer at once
+          }
           pdfPage.drawImage(image, {
             x: (xMm + safeBox.x) * mm,
             y: pageH - (yMm + safeBox.y + safeBox.height) * mm,
@@ -587,18 +597,22 @@ async function makePdf(items: LabelItem[], position: number, onProgress?: (page:
       const vplBoxes = vplContentBoxes(preset);
       outline(boxes.outline, 1, 0.2, undefined, false);
       if (trackingDisplay.showAmountBox) outline(boxes.vpl, 1, 0.5);
-      await drawBoxText(row.tracking, boxes.trackingText, TEXT_FIT.tracking, rgb(0, 0, 0), "center", "tracking value", { padLeft: TRACKING_PADDING_MM * scaleX, padRight: TRACKING_PADDING_MM * scaleX });
+      if (row.weight) {
+        outline(boxes.weight, 0.6, 0.2);
+        await drawBoxText(weightText(row), boxes.weight, TEXT_FIT.weight, rgb(0, 0, 0), "center", "weight");
+      }
+      await drawBoxText(row.tracking, trackingTextBox(preset, Boolean(row.weight)), TEXT_FIT.tracking, rgb(0, 0, 0), "center", "tracking value", { padLeft: TRACKING_PADDING_MM * scaleX, padRight: TRACKING_PADDING_MM * scaleX });
       if (trackingDisplay.showAmountBox) {
         await drawBoxText(trackingDisplay.prefix, vplBoxes.prefix, TEXT_FIT.vplPrefix, rgb(0, 0, 0), "center", `${trackingDisplay.prefix} heading`);
-        if (trackingDisplay.declaredAmount !== undefined) {
-          drawCommissionExpression(trackingDisplay.declaredAmount, trackingDisplay.commission, vplBoxes.amount);
+        if (trackingDisplay.printedAmount !== undefined) {
+          drawCommissionExpression(trackingDisplay.printedAmount, trackingDisplay.commission, vplBoxes.amount);
         }
       } else if (trackingDisplay.prefix === "UNKNOWN") {
         outline(boxes.vpl, 1, 0.5);
         await drawBoxText("CHECK PREFIX", boxes.vpl, { max: 8, min: 6, bold: true, wrap: false, lineHeight: 1 }, rgb(0, 0, 0), "center", "unsupported tracking prefix");
       }
       fillRect(boxes.trackingDivider, rgb(0, 0, 0));
-      const destination = destinationBoxes(measure, row.city, row.province, preset, trackingDisplay.expandDestination);
+      const destination = destinationBoxes(measure, row.city, row.province, preset, trackingDisplay.expandDestination, Boolean(row.weight));
       const cityMax = trackingDisplay.expandDestination ? TEXT_FIT.city.expandedMax : usesArabicScript(row.city) ? TEXT_FIT.city.arabicMax : TEXT_FIT.city.max;
       await drawBoxText(row.city, destination.city, TEXT_FIT.city, rgb(0, 0, 0), "center", "destination city", { valign: trackingDisplay.expandDestination ? "center" : "bottom", maxFont: cityMax });
       {
