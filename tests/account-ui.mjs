@@ -58,9 +58,9 @@ async function journey(name, viewport, email) {
   await page.waitForURL("**/workspace/");
   ok(`${name}-U2 email link verifies the account and sign-in opens the workspace dashboard`);
   // dashboard: empty state, no demo numbers (EPOST-006A workspace)
-  await page.locator("#sTotal b").waitFor();
+  await page.locator("#mShip small", { hasText: "None recorded yet" }).waitFor({ state: "attached" }); // hidden on phones
   const first = await page.locator("main").innerText();
-  assert.match(first, /No shipments recorded yet/); assert.match(first, /No label batches yet/); assert.match(first, /No sender profile yet/); assert.match(first, /No shipments yet/);
+  assert.equal(await page.locator("#mShip small").textContent(), "None recorded yet"); assert.doesNotMatch(first, /Latest shipments|Recent activity|Shipment aging/);
   assert.doesNotMatch(first, /12,450|82,450|Demonstration data/i);
   for (const id of ["mShip", "mFollow"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "0");
   for (const id of ["mRecv", "mPend"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "Rs. 0");
@@ -89,10 +89,10 @@ async function journey(name, viewport, email) {
   await page.goto("/workspace/");
   await page.locator("#mShip strong", { hasText: "1" }).waitFor();
   assert.equal(await page.locator("#mPend strong").innerText(), "Rs. 3,200"); assert.equal(await page.locator("#mFollow strong").innerText(), "1");
-  assert.match(await page.locator("#dashRows").innerText(), /RGL00000901[\s\S]*25 days[\s\S]*Pending/);
-  assert.equal(await page.locator("#pAging .ws-warn").isVisible(), true); assert.equal(await page.locator("#rOut").innerText(), "Rs. 3,200");
+  assert.equal(await page.locator("#mShip small").textContent(), "1 awaiting delivery");
   await audit(page, `${name} dashboard data`);
   await page.screenshot({ path: `${evidence}/${name}-dashboard-data.png`, fullPage: true });
+  await page.goto("/workspace/shipments/"); assert.match(await page.locator("#shipRows tr", { hasText: "RGL00000901" }).innerText(), /25 d[\s\S]*Pending/u); // the list lives in its module
   ok(`${name}-U4 shipment entered in Tracking appears on the dashboard (count, aging, pending payment)`);
   // account settings
   await page.goto("/account/"); await page.waitForFunction(() => document.querySelector("#acctEmail")?.textContent);
@@ -117,7 +117,7 @@ async function journey(name, viewport, email) {
   assert.equal(synced?.profiles?.[0]?.businessName, "Sync Test");
   ok(`${name}-U6 saved sender profile follows the account to another device`);
   // sign out clears this browser's copy
-  await p2.goto("/dashboard/"); await p2.locator("#sTotal b").waitFor(); await p2.locator(".ws-account > button").click(); await p2.locator("#wsSignout").click(); await p2.waitForURL((u) => u.pathname === "/");
+  await p2.goto("/dashboard/"); await p2.locator("#mShip small", { hasText: /\S/ }).waitFor({ state: "attached" }); await p2.locator(".ws-account > button").click(); await p2.locator("#wsSignout").click(); await p2.waitForURL((u) => u.pathname === "/");
   assert.equal(await p2.evaluate(() => localStorage.getItem("epost-sender-profiles-v1")), null);
   assert.equal((await p2.context().cookies()).length, 0);
   await p2.goto("/dashboard/"); await p2.waitForURL("**/login/**");

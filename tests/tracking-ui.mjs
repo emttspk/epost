@@ -167,12 +167,12 @@ async function run(label, viewport) {
   ok(`${label}-V7 complaint: draft from selected shipments, approval, recorded only with the postal operator's reference`);
 
   // dashboard + tracking after data
-  await page.goto("/dashboard/"); await page.locator("#trackDash h2").waitFor();
-  assert.match(await page.locator("#trackDash").innerText(), /need attention/); assert.match(await page.locator("#trackDash").innerText(), /Critical \(open\)/);
+  await page.goto("/dashboard/"); await page.waitForFunction(() => Number(document.querySelector("#mFollow strong")?.textContent) > 0);
+  assert.match(await page.locator("#mFollow strong").innerText(), /^[1-9]/u);
   await audit(page, `${label} dashboard`); await noOverflow(page, `${label} dashboard`); await page.screenshot({ path: `${evidence}/${label}-dashboard.png`, fullPage: true });
-  await page.goto("/tracking/"); await page.locator("#trackRows tr").first().waitFor(); await audit(page, `${label} tracking with data`); await noOverflow(page, `${label} tracking data`);
+  await page.goto("/tracking/"); await page.locator("#trackRows tr").first().waitFor(); assert.match(await page.locator("#trackNotes").innerText(), /need attention[\s\S]*Critical/u); assert.match(await page.locator("#bandChips").innerText(), /Critical/u); await audit(page, `${label} tracking with data`); await noOverflow(page, `${label} tracking data`);
   await page.screenshot({ path: `${evidence}/${label}-tracking.png`, fullPage: true });
-  ok(`${label}-V8 dashboard shows aging levels, alerts and complaints; tracking page with data is accessible with no overflow`);
+  ok(`${label}-V8 dashboard counts what needs follow-up; aging levels and alerts are on the tracking page with data is accessible with no overflow`);
   assert.deepEqual(errors, [], `console/page errors: ${errors.join(" | ")}`);
   await ctx.close();
 }

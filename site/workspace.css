@@ -183,3 +183,21 @@ button.ws-pill{border:0;font:inherit;font-size:.8rem;font-weight:700;cursor:poin
 .ws-btn.gold{color:#fff}
 .ws-brand img{object-fit:contain}
 @media screen{.ws-top{border-bottom:4px solid;border-image:repeating-linear-gradient(-55deg,#d7263d 0 18px,#fff 18px 30px,#1f5aa6 30px 48px,#fff 48px 60px) 0 0 4 0/0 0 4px 0}}
+
+/* ---- EPOST-DASHBOARD-001: figures that stay in view, service cards, import ---- */
+body[data-workspace="dashboard"] .ws-main{overflow:visible} /* an overflow box would stop the figures from sticking */
+html:has(body[data-workspace="dashboard"]){scroll-padding-top:180px}
+.ws-hello{margin:0 0 4px}
+.ws-status{position:sticky;top:62px;z-index:25;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;background:#f7f8fb;padding:8px 0;margin:0 0 4px}
+.ws-status .ws-metric{position:relative;text-decoration:none;color:inherit;padding:10px 12px;gap:10px;border-radius:12px;border:1px solid transparent}
+.ws-status .ws-metric:hover{border-color:var(--ws-green)}
+.ws-status .ws-metric strong{font-size:22px}
+.ws-status .ws-lock{position:absolute;top:6px;right:8px}
+main .ws-services{margin:0 0 14px}
+.ws-service{align-items:flex-start}.ws-service>span{min-width:0}
+.ws-usage{display:block;font-style:normal;font-weight:600;font-size:12px;color:var(--ws-green);margin-top:2px}
+@media (max-width:1100px){.ws-status{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:860px){.ws-status{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:6px 0}
+  .ws-status .ws-metric{padding:6px 10px}.ws-status .ws-metric img,.ws-status .ws-metric small{display:none}.ws-status .ws-metric span{font-size:12px;line-height:1.2}.ws-status .ws-metric strong{font-size:17px;margin-top:1px}}
+@media (max-width:480px){main .ws-services{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ws-service{padding:10px;gap:8px;font-size:14px}.ws-service img{width:22px;height:22px}}
+@media (max-width:860px){.ws-status .ws-attention small{display:block;font-size:11px;font-weight:700;color:#8c2b25}}

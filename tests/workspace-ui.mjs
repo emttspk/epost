@@ -73,10 +73,10 @@ try {
     await page.locator("#verifyNext a").click(); await page.waitForURL("**/login/**");
     assert.match(await page.locator(".form-status").innerText(), /confirmed/i);
     await signIn(page, email); await page.waitForURL("**/workspace/", { timeout: 30000 }).catch(async (e) => { throw new Error(`sign-in did not open the workspace: ${await page.locator(".form-status").innerText().catch(() => "")} @ ${page.url()}`, { cause: e }); });
-    await page.locator("#mShip strong").waitFor(); await page.waitForFunction(() => document.querySelector("#sProfiles b"));
+    await page.locator("#mShip strong").waitFor(); await page.waitForFunction(() => /this month/u.test(document.querySelector('[data-usage="labels"]').textContent));
     for (const id of ["mShip", "mFollow"]) assert.equal(await page.locator(`#${id} strong`).innerText(), "0");
-    assert.equal(await page.locator("#dashEmpty").isVisible(), true);
-    assert.equal(await page.locator("#pAging .ws-warn").isVisible(), false, "no aging warning without alerts");
+    assert.deepEqual(await page.locator("#ws-main > *:visible").evaluateAll((a) => a.map((x) => x.className.split(" ")[0])), ["ws-note", "ws-status", "ws-services", "ws-panel"], "the dashboard has three sections under the greeting");
+    assert.equal(await page.locator(".ws-status").evaluate((e) => getComputedStyle(e).position), "sticky");
     await page.screenshot({ path: `${evidence}/${name}-dashboard-new-account.png`, fullPage: true });
     ok(`${name}-W02 registration and confirmation lead straight to the workspace dashboard with zero counts and empty states`);
 

@@ -46,7 +46,8 @@ const upload = async (page, name, buffer) => { await page.goto("/workspace/"); a
 try {
   const free = await open(), page = free.page;
   await register(page, `free-ui-${RUN}@example.com`);
-  await page.locator("#usageGrid a").first().waitFor(); assert.match(await page.locator("#usageGrid").innerText(), /0 \/ 1,000[\s\S]*Labels[\s\S]*Available on paid plans/iu);
+  await page.locator("#mShip small", { hasText: "Paid plans" }).waitFor({ state: "attached" }); assert.match(await page.locator(".ws-services").innerText(), /0 \/ 1,000 this month[\s\S]*Paid plans only/u);
+  assert.deepEqual(await page.locator(".ws-status > a").evaluateAll((a) => a.map((x) => [x.id, x.classList.contains("ws-locked-link")])), [["mShip", true], ["mRecv", true], ["mPend", true], ["mFollow", true]]);
   assert.deepEqual(await page.locator(".ws-nav a").evaluateAll((a) => a.map((x) => [x.dataset.ws, x.classList.contains("ws-locked-link")])), [["dashboard", false], ["labels", false], ["money-orders", false], ["tracking", true], ["complaints", true], ["shipments", true], ["payments", true], ["settings", false]]);
   await audit(page, "free dashboard"); await page.screenshot({ path: `${evidence}/free-dashboard.png`, fullPage: true });
   for (const module of ["tracking", "complaints", "shipments", "payments"]) { await page.goto(`/workspace/${module}/`); await page.locator(".ws-lockbox").waitFor(); assert.match(await page.locator("#ws-main").innerText(), /Available on paid plans\./u); assert.equal(await page.locator("#ws-main > :not(.ws-lockbox):visible").count(), 0, module); }
@@ -100,6 +101,16 @@ try {
   await sp.goto("/workspace/plan/"); await sp.locator("#planNow", { hasText: "Business" }).waitFor();
   assert.deepEqual(shop.errors, []);
   ok("U05 the administrator approves the change and activates Business; the customer's modules unlock");
+
+  { // U6 the administrator's "Clear my records" button (customers never see it)
+    const boss = await open(); await boss.page.goto("/login/"); await boss.page.locator('[name="email"]').fill("admin@example.com"); await boss.page.locator('[name="password"]').fill(PW); await boss.page.locator("button[type=submit]").click(); await boss.page.waitForURL("**/workspace/**");
+    await boss.page.goto("/workspace/settings/"); await boss.page.locator("#clearBox").waitFor(); await audit(boss.page, "clear records");
+    await boss.page.locator('#clearForm [name="password"]').fill(PW); await boss.page.locator("#clearForm button").click(); await boss.page.locator("#clearForm .form-status", { hasText: "tick the box" }).waitFor();
+    await boss.page.locator('#clearForm [name="sure"]').check(); await boss.page.locator("#clearForm button").click(); await boss.page.locator("#clearForm .form-status.ok", { hasText: "records were cleared" }).waitFor();
+    assert.deepEqual(boss.errors, []); await boss.ctx.close();
+    const plain = await open(); await register(plain.page, `free-clear-${RUN}@example.com`); await plain.page.goto("/workspace/settings/"); await plain.page.waitForFunction(() => document.querySelector("#acctEmail")?.textContent); await plain.page.waitForTimeout(800); assert.equal(await plain.page.locator("#clearBox").isVisible(), false); await plain.ctx.close();
+    ok("U6 the administrator clears their own records from Settings after ticking and entering the password; customers do not see the button");
+  }
 
   console.log(`COMMERCE UI: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } finally { await browser.close(); w.stop(); }

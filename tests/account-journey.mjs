@@ -64,12 +64,12 @@ try {
     ok(`${name}-J4 sender profile saved, labels previewed with the saved sender, PDF produced`);
     // J5 dashboard reflects profile + label activity (counts only)
     await page.waitForTimeout(1500);
-    await page.goto("/dashboard/");
+    await page.goto("/workspace/settings/"); await page.locator("#activityBox summary").click(); // moved from the dashboard (EPOST-DASHBOARD-001)
     await page.locator("#sProfiles b", { hasText: "1" }).waitFor();
     await page.locator("#sLabels b", { hasText: "3" }).waitFor();
     assert.match(await page.locator("#recent").innerText(), /label/i);
     await page.screenshot({ path: `${evidence}/${name}-dashboard.png`, fullPage: true });
-    ok(`${name}-J5 dashboard shows the sender profile and the 3 prepared labels`);
+    ok(`${name}-J5 account activity in Settings shows the sender profile and the 3 prepared labels`);
     const real = errors.filter((e) => !/Failed to load resource.*(401|403|429)/.test(e)); assert.deepEqual(real, [], `console errors ${name}`);
     await ctx.close();
   }

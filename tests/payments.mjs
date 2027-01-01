@@ -86,7 +86,7 @@ try {
     await page.locator('#payAccept [name="note"]').fill("Agreed discount"); await page.locator("#payAccept button").click(); await page.locator("#payHistory li", { hasText: "Accepted as settled" }).waitFor(); assert.equal((await money(id)).state, "received");
     await page.locator("#payHistory button").first().click(); await page.locator("#paySummary", { hasText: "open Rs. 1,500" }).waitFor(); assert.equal(await page.locator("#payHistory li").count(), 3); await page.locator("#payClose").click();
     await page.locator('#payFilters [name="money"]').selectOption("conflict"); await page.locator("#payRows tr", { hasText: "UMS00000001" }).waitFor(); assert.equal(await page.locator("#payRows tr").count(), 1); assert.match(await page.locator("#kDecide strong").innerText(), /500/u); await audit("payments");
-    await page.goto("/workspace/"); await page.locator("#rDecide a", { hasText: "1 payment(s) need your decision" }).click(); await page.locator("#payRows tr", { hasText: "UMS00000001" }).waitFor(); assert.equal(await page.locator("#payRows tr").count(), 1);
+    await page.goto("/workspace/"); await page.locator("#mPend small", { hasText: "1 need your decision" }).waitFor(); await page.locator("#mPend").click(); await page.locator("#payRows tr", { hasText: "UMS00000001" }).waitFor(); assert.equal(await page.locator("#payRows tr").count(), 1);
     ok(`P06 ${label}: record, accept, reverse and history in one dialog; decisions listed and linked from the dashboard; accessible, no overflow`);
 
     await page.goto("/workspace/tracking/#statusBox"); const upload = (text) => page.locator("#statusFile").setInputFiles({ name: "paid.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
