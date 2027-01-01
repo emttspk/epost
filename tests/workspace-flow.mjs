@@ -89,6 +89,8 @@ async function run(label, viewport) {
   for (const [name, value] of [["remitter.name", "Demo Sender Person"], ["remitter.address", "Street 1, Lahore"], ["remitter.phone", "03000000001"], ["payee.name", "Demo Receiver Person"], ["payee.address", "Street 2, Multan"], ["payee.phone", "03000000002"], ["amount", "5000"]]) await page.locator(`#mobForm [name="${name}"]`).fill(value);
   assert.doesNotMatch(await page.locator("#mobForm").innerText(), /buyer|seller/iu);
   await page.locator("#mobForm button[type=submit]").click(); const mob = await moFile("#mobPdf"); assert.equal(mob.doc.getPageCount(), 2, "M.O.B front and back");
+  await page.locator('#mobForm [name="amount"]').fill("25000"); await page.locator("#mobForm button[type=submit]").click();
+  assert.match(await page.locator("#moPopup").innerText(), /20,000/u, "an error opens a popup"); await page.locator("#moPopup button").click(); await page.locator("#moPopup").waitFor({ state: "detached" });
   await audit(page, `${label} money orders`); await page.screenshot({ path: `${evidence}/${label}-3-money-orders.png`, fullPage: true });
   ok(`${label}-F03 Money Orders: same batch and sender, VPL, VPP and COD records, net remittance Rs. 6,600, 3 forms, preview, print and PDF`);
 
