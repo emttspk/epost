@@ -1,5 +1,5 @@
 /** Dashboard import: one file, read once, validated once, then used by all four services. */
-import { $, el } from "../../site/api.js";
+import { $, api, el } from "../../site/api.js";
 import { shortened } from "../../site/batch-schema.js";
 import { startSync } from "../../site/sync.js";
 import { columnProblem, isUnnamed, kindOf, safeSuggestion, saveMapping, savedMapping, type ColumnProfile } from "../../site/column-map.js";
@@ -49,8 +49,17 @@ const opening = syncing.then(() => Batches.open());
 // ---------- reading a file ----------
 /** The batch the next chosen file belongs to, when the customer asked to correct its columns and the file is no longer on this device. */
 let relink: BatchInfo | undefined;
+/** The identity a file had before, when its batch is gone from everywhere and it is read in again. */
+let again = "";
+type Recorded = { by: "name" | "content"; name: string; batch: string };
+/** An unreachable service never blocks an import. */
+const recorded = async (name: string, hash: string): Promise<Recorded | undefined> => { const r = await api("files/check", "POST", { name, hash }); return r.ok ? (r.data.found ?? undefined) : undefined; };
+function alreadyThere(name: string, batch: string): void {
+  say(`This file is already in your records: ${name}. Nothing was imported. A corrected file can be imported under a new name.`, true);
+  status.append(" ", el("button", { type: "button", className: "small-btn", id: "openExisting", textContent: "Open existing batch", onclick: () => void openBatch(batch) }));
+}
 async function importFile(file: File, sheet = 0): Promise<void> {
-  const mine = ++generation, started = performance.now(), target = relink; relink = undefined;
+  const mine = ++generation, started = performance.now(), target = relink; relink = undefined; again = "";
   if (!/\.(xlsx|csv)$/iu.test(file.name)) return say(/\.xls$/iu.test(file.name) ? "Old .xls files are not supported. Save the sheet as .xlsx or CSV and try again." : "Choose an Excel (.xlsx) or CSV file.", true);
   say(`Reading ${file.name}…`);
   try {
@@ -61,7 +70,16 @@ async function importFile(file: File, sheet = 0): Promise<void> {
     if (known) {
       await openBatch(known.id); if (info?.id !== known.id) return;
       await store.keepFile(known.id, file, sheet).catch(() => {});
-      if (info.approved) return say(`${file.name} was imported before, so its existing batch is open.`);
+      if (info.approved) return say(`This file is already in your records. ${file.name} was imported before, so its existing batch is open.`);
+    }
+    // The account remembers file names and fingerprints (never the file), so another device notices a repeat too.
+    const found = target || known || !store.user ? undefined : await recorded(file.name, print);
+    if (found) {
+      const here = await store.info(found.batch);
+      if (here) return alreadyThere(file.name, found.batch);
+      // Recorded shipments but no saved copy and none on this device: nothing to open, so the same file under its own content may rebuild it.
+      if (found.by === "name") return say(`This file is already in your records. Its batch is no longer on this device and was not saved in your account. If this is a corrected file, save it under a new name.`, true);
+      again = found.batch;
     }
     await mapColumns(file, sheet, print, target ?? (known ? info : undefined), started);
   } catch (error) { say(message(error), true); }
@@ -132,13 +150,13 @@ async function confirmColumns(file: File, sheet: number, target: BatchInfo | und
     if (old.length !== list.length || alike < list.length * 0.9) { await restore(); return say(`${file.name} does not hold the records of “${target.name}”, so nothing was changed. Upload it on its own to make a new batch.`, true); }
     keepCorrections(list, old, target, columns.columns);
   }
-  const next: BatchInfo = target ?? { id: crypto.randomUUID(), owner: store.owner, name: file.name, createdAt: Date.now(), updatedAt: Date.now(), total: 0, invalid: 0, saved: false, local: true };
+  const next: BatchInfo = target ?? { id: again || crypto.randomUUID(), owner: store.owner, name: file.name, createdAt: Date.now(), updatedAt: Date.now(), total: 0, invalid: 0, saved: false, local: true };
   next.fingerprint = fingerprint; next.approved = Date.now(); next.product = undefined; Object.assign(next, columns);
   info = next; rows = list; selection = await store.selection(next, rows);
   saveMapping("batch", read!.headers, { ...mapping, dispatchDate: dispatchColumn });
   showColumns(next);
   await show(started);
-  try { await store.store(next, rows); await store.keepFile(next.id, file, sheet); store.currentId = next.id; } catch { say("The records are shown, but this browser could not keep them. Free some disk space and import the file again.", true); return; }
+  try { await store.store(next, rows); await store.keepFile(next.id, file, sheet); store.currentId = next.id; if (!target && store.user) void api("files", "POST", { name: file.name, hash: fingerprint, batch: next.id }); } catch { say("The records are shown, but this browser could not keep them. Free some disk space and import the file again.", true); return; }
   if (next.saved) await save();
   await listBatches();
   say(`${count(next.total)} record${next.total === 1 ? "" : "s"} ${target ? "updated" : "imported"} from ${file.name}.`);
@@ -258,7 +276,7 @@ drop.addEventListener("drop", (event) => { event.preventDefault(); const file = 
 pick.addEventListener("change", () => { if (pick.value) void openBatch(pick.value); });
 $("#deleteBatch").addEventListener("click", async () => {
   if (!info || !confirm(`Delete ${info.name} (${count(info.total)} records)${info.saved ? " from this browser and your account" : " from this browser"}? Shipments you confirmed as dispatched stay in Tracking.`)) return;
-  try { await (await opening).remove(info); } catch (error) { return say((error as Error).message, true); }
+  try { const store = await opening; await store.remove(info); if (store.user) await api(`files?batch=${encodeURIComponent(info.id)}`, "DELETE"); } catch (error) { return say((error as Error).message, true); }
   info = undefined; rows = []; panel.hidden = $("#batchDetail").hidden = true; match.hidden = true; await listBatches(); say("Batch deleted.");
 });
 input.disabled = false;

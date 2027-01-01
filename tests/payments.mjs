@@ -13,7 +13,7 @@ if (REMOTE) assert.equal((await client().req("/api/_test/reset", { method: "POST
 let n = 0; const ok = (id) => console.log(`PASS ${id}`) || n++;
 const day = (o) => new Date(Date.now() + 5 * 3600000 - o * 86400000).toISOString().slice(0, 10);
 async function account(email) {
-  const c = client(); assert.equal((await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "business", name: "Test Person", terms: true } })).status, 200);
+  const c = client(); assert.equal((await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "individual", name: "Test Person", terms: true } })).status, 200);
   const m = (await c.req(`/api/_test/outbox?to=${encodeURIComponent(email)}`)).data.messages[0];
   assert.equal((await c.req("/api/auth/verify", { method: "POST", body: { token: /token=([\w-]+)/.exec(m.body)[1] } })).status, 200);
   assert.equal((await c.req("/api/auth/login", { method: "POST", body: { email, password: PW } })).status, 200); return c;

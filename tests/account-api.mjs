@@ -48,7 +48,7 @@ try {
 
   // ---- register / verify / login
   const alice = "alice@example.com";
-  const { c: ac, token: aTok } = await register(alice, "business", "Alice Traders");
+  const { c: ac, token: aTok } = await register(alice, "individual", "Alice Traders");
   const dup = await anon.req("/api/auth/register", { method: "POST", body: { email: alice, password: PW, type: "individual", name: "X", terms: true } });
   const fresh = await anon.req("/api/auth/register", { method: "POST", body: { email: "never@example.com", password: PW, type: "individual", name: "X", terms: true } });
   assert.equal(dup.status, 200); assert.equal(dup.data.message, fresh.data.message); ok("A04 registering an existing address gives the same generic answer (no enumeration)");
@@ -147,7 +147,7 @@ try {
   assert.equal(early1.status, 200);
   assert.equal((await anon.req("/api/auth/login", { method: "POST", body: { email: "carol@example.com", password: PW } })).status, 401); ok("A20 an early-access sign-up does not create an account");
   await anon.req("/api/early-access", { method: "POST", body: { email: "carol@example.com", business: "Carol Shop 2", consent: true, source: "t" } });
-  const carol = await fullLogin("carol@example.com", "business", "Carol");
+  const carol = await fullLogin("carol@example.com", "individual", "Carol");
   void carol;
   const admin = await fullLogin("admin@example.com", "individual", "Admin");
   assert.equal((await admin.req("/api/me")).data.user.role, "admin");

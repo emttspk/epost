@@ -8,9 +8,11 @@ import { rowProblem, type BatchRow } from "./batch";
 import { count, openBatchBar, type OpenBatch } from "./batch-bar";
 import { allowedLayouts, asPrinted, checkLabels, loadPrefs, longFields, markSender, paperOf, printCounts, reasonList, savePrefs, senderGap } from "./label-check";
 import { misplacedProduct } from "./match";
+import { contactOf } from "./rules";
 import { RecordsTable, editRecord } from "./records";
 import { SenderPicker, remember, remembered } from "./sender";
 import { drawSheet, sheetScale } from "./sheet-preview";
+import { claimUsage } from "./usage";
 
 const PART = 5000; // labels per print job or PDF file
 const user = await startSync(["profiles", "templates", "lastMapping", "labelPrefs"]).catch(() => null);
@@ -101,15 +103,18 @@ function use(next: OpenBatch): void {
 }
 
 // ---------- output ----------
-printBtn.addEventListener("click", () => {
+const usageOf = (list: readonly LabelItem[]) => list.map(({ row }) => JSON.stringify([row.tracking, row.name, row.address, contactOf(row), row.cod]));
+printBtn.addEventListener("click", async () => {
   const list = items(inPart());
   if (!reasons || !list.length) return say("Select at least one printable record.", true);
+  if (!(await claimUsage("labels", usageOf(list)))) return;
   if (!output.openPrintPopup(list, Number(start.value))) say("Allow pop-ups for this site to print.", true);
 });
 pdfBtn.addEventListener("click", async () => {
   const list = items(inPart()); if (!reasons || !list.length) return;
   busy = true; printBtn.disabled = pdfBtn.disabled = true;
   try {
+    if (!(await claimUsage("labels", usageOf(list)))) return;
     let last = 0;
     const blob = await output.makePdf(list, Number(start.value), async (done, pages) => { if (performance.now() - last < 60) return; say(`Preparing PDF… sheet ${count(done + 1)} of ${count(pages)}`); await new Promise((resolve) => setTimeout(resolve)); last = performance.now(); });
     const url = URL.createObjectURL(blob), link = el("a", { href: url, download: `epost-labels-${open!.info.id.slice(0, 8)}${part.options.length > 1 ? `-part-${Number(part.value) + 1}` : ""}.pdf` });

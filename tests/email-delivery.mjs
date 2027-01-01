@@ -35,7 +35,7 @@ try {
   const email = `delivered+${tag}@resend.dev`;
   const c = client();
   // 1. registration: confirmation mail accepted by the provider and delivered
-  let r = await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "business", name: "Delivery Test Traders", terms: true } });
+  let r = await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "individual", name: "Delivery Test Traders", terms: true } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const confirm = (await outbox(c, email)).find((m) => /Confirm/.test(m.subject));
   assert.ok(confirm?.providerId, "confirmation mail has a provider id (it was sent)");
@@ -65,7 +65,7 @@ try {
   ok(`E3 password-recovery email ${done}; its link resets the password`);
   // 4. duplicate registration sends the existing-account notice, reveals nothing in the response
   const dup = client();
-  const rd = await dup.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "business", name: "Delivery Test Traders", terms: true } });
+  const rd = await dup.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "individual", name: "Delivery Test Traders", terms: true } });
   assert.equal(rd.status, 200);
   const notice = (await outbox(dup, email)).find((m) => /already|account/i.test(m.subject) && !/Confirm|Welcome|Reset/.test(m.subject));
   assert.ok(notice?.providerId, "existing-account notice sent");

@@ -74,5 +74,11 @@ else {
   const user = me.data.user;
   $("#hello").textContent = `Welcome, ${user.name || user.email}`;
   $("#acctType").textContent = user.type === "business" ? "Business account" : "Individual account";
+  const plan = await api("me/plan");
+  if (plan.ok) {
+    const { plan: p, usage } = plan.data, n = (v) => v.toLocaleString("en-PK");
+    $("#acctType").textContent += ` · ${p.name} plan`;
+    $("#usageGrid").replaceChildren(...[["Labels", usage.labels, p.labelsMonth], ["Money Orders", usage.money, p.moneyMonth], ["Tracking", usage.tracked, p.trackedMonth], ["Complaints", usage.complaints, p.complaintsMonth]].map(([caption, used, limit]) => el("a", { className: "stat", href: "/workspace/plan/" }, el("b", { textContent: limit === 0 ? "🔒" : `${n(used)} / ${limit === null ? "no limit" : n(limit)}` }), el("span", { textContent: limit === 0 ? `${caption}: available on paid plans.` : `${caption} this month` }))));
+  }
   await render();
 }

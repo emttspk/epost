@@ -1,0 +1,14 @@
+# Printing freeze (accepted at EPOST-MO-005) — protected
+
+Change label or Money Order output only with the owner's approval and new evidence.
+
+- Labels: `src/label-output`, A4 18-up (custom size by permission). Field rules: [LABEL_FIELDS.md](LABEL_FIELDS.md).
+- Money Orders: the three approved forms (`src/mo-forms/`), 148 × 210 mm, two per A4 landscape; positions in `fields.ts`; commission and splitting in
+  `tracking-rules` and `split.ts`.
+- Page order of whole forms: front 1, back 1, front 2, back 2. The PDF asks for long-edge flip and no scaling (`Duplex`, `PrintScaling`); a viewer or
+  printer may ignore this, so the customer is told to use Actual size and flip on the long edge.
+- Each form's two PDF pages are embedded once per file and reused.
+- Only M.O.B has variable fields on the reverse. "Front side only" (official pre-printed stock) prints the values only.
+- The official artwork is never committed. A build puts it in one file, `/workspace/mo-artwork.json`, which needs a signed-in session. A signed-in
+  customer can still obtain it.
+- Unresolved until there is evidence: physical printing, the right to use the forms, postal acceptance.

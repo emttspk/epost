@@ -13,6 +13,15 @@ $shell = (Get-Process -Id $PID).Path
 function Step($text) { Write-Host "[STEP] $text" }
 function Fail($text) { Write-Host "[STOP] $text"; exit 1 }
 
+if ($Environment -eq 'production') {
+    # Merge first, deploy second (EPOST-MO-005): production is only ever the merged main branch, exactly as GitHub has it.
+    Step 'merge-first gate: this checkout must be origin/main, with nothing uncommitted'
+    & git -C $root fetch --quiet origin main; if ($LASTEXITCODE) { Fail 'origin/main could not be fetched; production not touched.' }
+    $head = (& git -C $root rev-parse HEAD).Trim(); $merged = (& git -C $root rev-parse origin/main).Trim()
+    if ($head -ne $merged) { Fail 'This checkout is not origin/main. Merge the pull request, check out the merged main, then deploy.' }
+    if (& git -C $root status --porcelain) { Fail 'There are uncommitted or untracked files. Production is built only from the merged commit.' }
+}
+
 Step 'preflight (identity, account, zone, token)'
 & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-cloudflare-preflight.ps1') -Environment $Environment -Purpose deploy
 if ($LASTEXITCODE -ne 0) { Fail 'Cloudflare preflight failed.' }

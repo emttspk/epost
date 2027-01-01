@@ -14,7 +14,7 @@ const PT_MM = 25.4 / 72, PX_MM = 96 / 25.4, MM_PT = 72 / 25.4, DPI_MM = 300 / 25
 const PLAIN = /^[\x20-\x7e\xa0-\xff€‘’“”–—•…]*$/u;
 
 export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[], onProgress?: (done: number, total: number) => void, forms?: Readonly<Record<MoFormData["form"], string>>): Promise<Blob> {
-  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+  const { PDFDocument, StandardFonts, rgb, Duplex, PrintScaling } = await import("pdf-lib");
   const pdf = await PDFDocument.create(), regular = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   await Promise.all(["400", "700"].map((weight) => document.fonts.load(`${weight} 12px "MoValueUrdu"`, "ابپ")));
   const measure = document.createElement("canvas").getContext("2d")!, images = new Map<string, PDFImage>();
@@ -81,6 +81,8 @@ export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[],
       }
     }
   }
+  // Whole forms are two-sided: ask the viewer to flip on the long edge and not to shrink the page. A viewer or printer may ignore this.
+  if (forms) { const prefs = pdf.catalog.getOrCreateViewerPreferences(); prefs.setDuplex(Duplex.DuplexFlipLongEdge); prefs.setPrintScaling(PrintScaling.None); }
   const bytes = await pdf.save();
   return new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: "application/pdf" });
 }

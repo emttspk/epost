@@ -5,9 +5,16 @@ import { DurableObject } from "cloudflare:workers";
 import * as core from "../site/ship-core.js";
 import { BatchStore } from "./batches";
 import { ShipStore } from "./shipments";
+import { FileStore, UsageStore, type Claim } from "./usage";
+import { periodOf } from "../site/plans.js";
 import { BLOB_NAMES, MAX_BLOB_BYTES, type BlobName } from "./validate";
 
 const now = () => Math.floor(Date.now() / 1000);
+/** A 16-digit key of a record (two 32-bit FNV-1a passes): stable, and synchronous so that counting happens in one step. */
+export function fingerprint(text: string): string {
+  const pass = (seed: number) => { let h = seed >>> 0; for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, "0"); };
+  return pass(0x811c9dc5) + pass(0x01000193);
+}
 export const ACTIVITY_TYPES = ["labels_printed", "labels_pdf", "profile_saved", "mapping_saved", "shipment_added", "shipment_removed", "business_saved", "login", "shipments_imported", "shipments_exported", "complaint_prepared", "complaint_recorded", "money_orders_printed", "summary_emailed", "money_orders_pdf", "payments_recorded"] as const;
 
 export type Tracking = ReturnType<typeof core.summarize> & { bandNames: string[]; bands4: number[]; complaints: Record<string, number>; followUpsDue: number };
@@ -25,12 +32,16 @@ export class Account extends DurableObject {
   private sql: SqlStorage;
   private store: ShipStore;
   private batches: BatchStore;
+  private meter: UsageStore;
+  private files: FileStore;
   private ready = false;
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
     this.sql = ctx.storage.sql;
     this.store = new ShipStore(this.sql);
     this.batches = new BatchStore(this.sql);
+    this.meter = new UsageStore(this.sql);
+    this.files = new FileStore(this.sql);
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS blobs(name TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, type TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0);`);
@@ -90,11 +101,20 @@ export class Account extends DurableObject {
       hasData: { shipments: shipments.length > 0, labels: batches > 0, activity: recent.length > 0 },
     };
   }
+  // ---- usage accounting (EPOST-MO-005) ----
+  /** Charges one record the first time it is created; the same record added again is free. */
+  private gate(kind: string, limit: number | null): (key: string) => boolean { return (key) => this.meter.claim(periodOf(), kind, [fingerprint(key)], limit).ok; }
+  async claim(kind: "labels" | "money", keys: string[], limit: number | null): Promise<Claim> { return this.meter.claim(periodOf(), kind, keys, limit); }
+  async usageNow(): Promise<Record<"labels" | "money" | "tracked" | "complaints", number>> { const p = periodOf(); return { labels: this.meter.used(p, "labels"), money: this.meter.used(p, "money"), tracked: this.meter.used(p, "tracked"), complaints: this.meter.used(p, "complaints") }; }
+  async usageHistory() { return this.meter.history(); }
+  async fileFind(name: string, hash: string) { const found = this.files.find(name, hash); return found ? { ...found, saved: this.batches.get(found.batch) !== null, dispatched: this.store.batchState(found.batch).length > 0 } : null; }
+  async fileAdd(name: string, hash: string, batch: string): Promise<void> { this.files.add(name, hash, batch); }
+  async fileRemove(batch: string): Promise<void> { this.files.removeBatch(batch); }
   // ---- shipments (all validation lives in ShipStore / the shared core) ----
   async shipList(query: Record<string, unknown>) { this.ensure(); return { ...this.store.list(query, core.todayPK(), await this.bands()), bands: await this.bands() }; }
   async shipExport(query: Record<string, unknown>) { this.ensure(); await this.addActivity("shipments_exported", 1); return this.store.exportRows(query, core.todayPK(), await this.bands()); }
-  async shipAdd(raw: unknown, allowReforward: boolean) { this.ensure(); const r = this.store.add(raw, core.todayPK(), allowReforward); if (r.ok) await this.addActivity("shipment_added", 1); return r; }
-  async shipImport(rows: unknown[], opts: { onDuplicate: string; onReforward: string; dryRun: boolean; batch?: string }) { this.ensure(); const r = this.store.import(rows, core.todayPK(), opts); if (!opts.dryRun && r.added) await this.addActivity("shipments_imported", r.added); return r; }
+  async shipAdd(raw: unknown, allowReforward: boolean, limit: number | null = null) { this.ensure(); const r = this.store.add(raw, core.todayPK(), allowReforward, this.gate("tracked", limit)); if (r.ok) await this.addActivity("shipment_added", 1); return r; }
+  async shipImport(rows: unknown[], opts: { onDuplicate: string; onReforward: string; dryRun: boolean; batch?: string }, limit: number | null = null) { this.ensure(); const r = this.store.import(rows, core.todayPK(), { ...opts, room: limit === null ? undefined : Math.max(0, limit - this.meter.used(periodOf(), "tracked")), gate: this.gate("tracked", limit) }); if (!opts.dryRun && r.added) await this.addActivity("shipments_imported", r.added); return r; }
   async shipUpdate(id: string, patch: Record<string, unknown>) { this.ensure(); return this.store.update(id, patch, core.todayPK()); }
   async shipRemove(id: string) { this.ensure(); const ok = this.store.remove(id); if (ok === true) await this.addActivity("shipment_removed", 1); return ok; }
   async shipStatusImport(updates: { article: string; status: string; asOf: string; booked: string }[], dryRun: boolean) { this.ensure(); return this.store.statusImport(updates, core.todayPK(), dryRun); }
@@ -113,7 +133,7 @@ export class Account extends DurableObject {
   // ---- complaints ----
   async complaintEligible(query: Record<string, unknown>) { this.ensure(); return this.store.eligible(query, core.todayPK(), await this.bands()); }
   async complaintList() { this.ensure(); const list = this.store.complaints(); return { complaints: list, due: core.complaintsDue(list as never, core.todayPK()).length }; }
-  async complaintCreate(input: { kind: string; shipmentIds: string[]; reason: string }) { this.ensure(); const r = this.store.complaintCreate(input, core.todayPK()); if (r.ok) await this.addActivity("complaint_prepared", 1); return r; }
+  async complaintCreate(input: { kind: string; shipmentIds: string[]; reason: string }, limit: number | null = null) { this.ensure(); const r = this.store.complaintCreate(input, core.todayPK(), this.gate("complaints", limit)); if (r.ok) await this.addActivity("complaint_prepared", 1); return r; }
   async complaintEdit(id: string, patch: Record<string, unknown>) { this.ensure(); return this.store.complaintEdit(id, patch, core.todayPK()); }
   async complaintApprove(id: string) { this.ensure(); return this.store.complaintApprove(id, core.todayPK()); }
   async complaintRecord(id: string, input: Record<string, unknown>) { this.ensure(); const r = this.store.complaintRecord(id, input); if (r.ok) await this.addActivity("complaint_recorded", 1); return r; }
@@ -137,6 +157,8 @@ export class Account extends DurableObject {
     out.paymentHistory = [core.RECEIPT_HEADER, ...this.store.paymentRows()];
     out.complaints = this.store.complaints();
     out.savedBatches = this.batches.exportAll();
+    out.usage = this.meter.history();
+    out.importedFiles = this.files.list();
     out.activity = this.sql.exec("SELECT at,type,count FROM activity ORDER BY id").toArray();
     return out;
   }

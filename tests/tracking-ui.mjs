@@ -28,7 +28,7 @@ const noOverflow = async (page, label) => { const o = await page.evaluate(() => 
 const until = async (fn, what, ms = 15000) => { const end = Date.now() + ms; for (;;) { try { if (await fn()) return; } catch { /* retry */ } if (Date.now() > end) throw new Error(`timeout waiting for ${what}`); await new Promise((r) => setTimeout(r, 150)); } };
 async function account(email, name) {
   const c = new Client(w.base);
-  await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "business", name, terms: true } });
+  await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "individual", name, terms: true } });
   const m = (await c.req(`/api/_test/outbox?to=${encodeURIComponent(email)}`)).data.messages[0];
   await c.req("/api/auth/verify", { method: "POST", body: { token: /token=([\w-]+)/.exec(m.body)[1] } });
 }

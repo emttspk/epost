@@ -30,6 +30,7 @@ if (form) {
     const hint = (id, text, good) => { const node = $(id); node.textContent = text; node.className = `hint${text ? (good ? " good" : " bad") : ""}`; };
     const problem = () => { const local = mail.value.trim().split("@")[0].toLowerCase(); return pw.value.length < 10 ? `${10 - pw.value.length} more character${pw.value.length === 9 ? "" : "s"} needed.` : /^(.)\1+$/u.test(pw.value) ? "Choose a less predictable password." : local.length > 3 && pw.value.toLowerCase().includes(local) ? "The password must not contain your email name." : ""; };
     refresh = () => {
+      const business = typeSelect.value === "business"; $("#bizFields").hidden = !business; for (const input of $("#bizFields").querySelectorAll("input")) input.disabled = !business;
       $("#nameLabel").firstChild.textContent = nameCaption(); $("[name=name]", form).autocomplete = typeSelect.value === "business" ? "organization" : "name";
       const wrong = pw.value ? problem() : "", same = confirm.value === pw.value;
       pw.setCustomValidity(wrong); confirm.setCustomValidity(same ? "" : "Passwords do not match.");

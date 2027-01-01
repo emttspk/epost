@@ -21,9 +21,9 @@ const STAGE_COOKIE = "__Host-epost_stage";
 /** Pages that exist only for a signed-in customer (or administrator). The HTML shell is withheld from everybody else.
  *  EPOST-006A: the whole unified workspace (/workspace and every module below it) is customer-only. */
 const PRIVATE_PAGES = new Map<string, "customer" | "admin">([["/admin", "admin"]]);
-export const WORKSPACE_MODULES = ["labels", "money-orders", "tracking", "complaints", "shipments", "payments", "settings"];
+export const WORKSPACE_MODULES = ["labels", "money-orders", "tracking", "complaints", "shipments", "payments", "settings", "plan"];
 const privateKind = (path: string): "customer" | "admin" | undefined =>
-  path === "/workspace" || path.startsWith("/workspace/") ? "customer" : PRIVATE_PAGES.get(path);
+  path === "/workspace" || path.startsWith("/workspace/") || /mo-artwork/iu.test(path) ? "customer" : PRIVATE_PAGES.get(path);
 /** Old bookmarks (EPOST-006A): retired pages move into the workspace; a signed-out visitor then meets the sign-in page. */
 export const LEGACY_REDIRECTS: Record<string, string> = { "/dashboard": "/workspace/", "/account": "/workspace/settings/", "/app": "/workspace/labels/" };
 /** Public service pages stay for visitors; a signed-in customer is taken straight to the module in the workspace. */
@@ -90,7 +90,12 @@ export default {
     }
     const response = await env.ASSETS.fetch(request);
     const type = response.headers.get("content-type") ?? "";
-    if (!type.includes("text/html")) return response;
+    if (!type.includes("text/html")) {
+      if (!privatePage) return response;
+      // A file only signed-in customers may have (the form artwork): kept by their own browser at most, and revalidated.
+      const guarded = new Headers(response.headers); guarded.set("cache-control", "private, no-cache");
+      return new Response(response.body, { status: response.status, headers: guarded });
+    }
     // HTML: never transformed at the edge (keeps Cloudflare from injecting analytics) and account pages are neither cached nor indexed.
     const headers = new Headers(response.headers);
     const existing = headers.get("cache-control");

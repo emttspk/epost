@@ -11,6 +11,6 @@ export const el = (tag, props = {}, ...kids) => { const node = Object.assign(doc
 export const money = (n) => `Rs. ${Number(n).toLocaleString("en-PK")}`;
 /** Only same-site paths from this fixed list are accepted as a post-login destination. */
 // EPOST-006A: the workspace is the home of a signed-in customer; only its own fixed module paths (and /admin/) are accepted.
-export const NEXT_PATHS = ["/workspace", "/workspace/labels", "/workspace/money-orders", "/workspace/tracking", "/workspace/complaints", "/workspace/shipments", "/workspace/payments", "/workspace/settings", "/admin"];
+export const NEXT_PATHS = ["/workspace", "/workspace/labels", "/workspace/money-orders", "/workspace/tracking", "/workspace/complaints", "/workspace/shipments", "/workspace/payments", "/workspace/settings", "/workspace/plan", "/admin"];
 export const safeNext = (value) => (NEXT_PATHS.includes((value ?? "").replace(/\/+$/u, "")) ? `${value.replace(/\/+$/u, "")}/` : "/workspace/");
 export function setStatus(node, message, ok = false) { node.className = `form-status${ok ? " ok" : " err"}`; node.textContent = message; }

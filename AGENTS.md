@@ -148,7 +148,7 @@ Details: [docs/TRACKING_ARCHITECTURE.md](docs/TRACKING_ARCHITECTURE.md). Locks:
 - Article numbers are text: never altered beyond trimming, never generated. Reforwarded articles are separate dispatch records. Payment status is independent of shipment status.
 - Aging levels are internal reminders (defaults 7/14/21/30 days), not official commitments; delivered/returned never alert.
 - Complaints are prepared, never submitted, by ePost.pk. A complaint is "submitted" only with a real reference typed by the customer. Never invent a reference.
-- Admin console: verified address in `ADMIN_EMAILS` only, counts only (no customer content), every action logged. Exactly one administrator: the owner's own address (EPOST-006B; never written in Git, reports or logs). Change it only with the transfer procedure in docs/PROJECT_ISOLATION.md (new address proven before the old one is removed). Billing stays disabled.
+- Admin console: verified address in `ADMIN_EMAILS` only, counts only (no customer content), every action logged. Administrators: only the owner's own addresses (owner, 2027-01-01: more than one; never written in Git, reports or logs), with no plan limits. Change the list only with the procedure in docs/PROJECT_ISOLATION.md. Billing stays disabled.
 - Git: use `scripts/epost-push.ps1` (preflight, then guarded push); the tracked `pre-push` hook fails closed. Never push from `main` or to `main`: open a pull request. Never chain a push behind a pipe that masks a failed preflight.
 
 ## Unified customer workspace (EPOST-006A) — protected protocols
@@ -168,7 +168,7 @@ Owner decisions 2026-12-26. Change only with the owner; `tests/workspace.test.ts
 
 Owner instruction 2026-12-27. Change only with the owner; `tests/isolation.test.ts`, `tests/isolation-network.mjs` and `tests/admin-transfer.mjs` guard it.
 
-- **Owner and administrator:** the ePost owner's personal account is the permanent administrator (single address in the production `ADMIN_EMAILS` secret; recorded locally in `D:\ePost\PRIVATE_IDENTITY.md`). No other project's account holds ePost privileges. The guard test fails if a known personal or former administrator address is committed (it stores only hashes).
+- **Owner and administrator:** the ePost owner's personal accounts are the administrators (addresses in the production `ADMIN_EMAILS` secret; recorded locally in `D:\ePost\PRIVATE_IDENTITY.md`). No other project's account holds ePost privileges. The guard test fails if a known personal or former administrator address is committed (it stores only hashes).
 - **Resources:** only those listed in `docs/PROJECT_ISOLATION.json` (2 Workers, 2 KV namespaces, 4 Durable Object namespaces, 3 custom domains, the listed secret names). Staging and production never share a data store. No D1, R2, queues, service bindings or cron triggers unless the owner approves a manifest change. Unbound pre-existing resources are listed under `unbound_pending_owner` until the owner decides.
 - **Deployment guard:** the Cloudflare preflight rejects any wrangler.jsonc whose `account_id` values are not all the ePost account, whose Worker names or KV IDs differ from the manifest, whose staging and production KV coincide, or that adds an unapproved binding, and it stops before reading any credential. `scripts/epost-isolation-audit.ps1` checks the live account (both tokens) and is run by every deploying script.
 - **No legacy runtime dependency:** runtime code, the built site and the browser may contact only the hosts in `allowed_runtime_hosts`. No Garden Shop, Free Seeds or GISUPP endpoint (including garden-shop-label-printer-staging.pages.dev), database, Worker, credential, asset or configuration. Printing assets and regression fixtures live in this repository. Historical provenance stays in `docs/SOURCE_PROVENANCE.md` as documentation only.
@@ -199,7 +199,7 @@ Owner instruction 2026-12-27. Change only with the owner; `tests/experience.test
 - **Labels screen stays short (owner, 2026-12-27):** sender, count, warnings, Print and PDF; everything else under More options; no control without a choice. A product that does not fit is printed, not left off (EPOST-007C replaced the earlier one-click removal). A product that is really an address or phone number is left off for that record only (`misplacedProduct`), with the count stated; valid products of the same file always print (EPOST-006E: never drop a whole column). Choosing the same file again offers its columns.
 - **Article and contact numbers (owner, 2026-12-27):** an article number is RGL, UMS, VPL, VPP, PAR or COD and exactly 8 digits. A record has Mobile 1, Mobile 2 and WhatsApp number; at least one is required, each one given is 03XX-XXXXXXX (11 digits), and the first one given is printed. One source: `src/workspace/rules.ts` and `ARTICLE_FORMAT` in `site/ship-core.js`. **COD (permanent owner rule, EPOST-006F): zero Money Order commission; the full amount is printed, recorded and followed, nothing added or deducted; no settlement deduction is assumed without evidence. One source: `moneyOrderCommission` in `src/tracking-rules.ts`.** COD uses the urgent money order form with no deduction (EPOST-MO-003). A label prints one contact number (Mobile 1, else Mobile 2, else WhatsApp); the others stay in the record. No further number or layout change without approval.
 - **Column matches:** an optional column whose content looks like addresses or phone numbers is not used until the customer chooses it.
-- **Administrator transfer:** the first address in `ADMIN_EMAILS` is the owner. Their first use of the console removes every other administrator at once.
+- **Administrators:** every confirmed address in `ADMIN_EMAILS` is an administrator (EPOST-MO-005 replaced the one-administrator transfer lock). Removing an address ends its access at once.
 - **Shared daily limit:** run `scripts/epost-quota.ps1` before any staging or production test. Intensive tests run locally only. Never loop a staging suite. The Worker stops large imports at `DAILY_BULK_ROWS` so that sign-in keeps working. Workers Paid needs the owner's approval.
 
 ## Column mapping (EPOST-007A) — protected protocols
@@ -224,3 +224,11 @@ Owner instruction 2026-12-28. Rules, storage and the published tariff: [docs/PAY
 - **Append-only history:** entries are never changed or deleted; a mistake is reversed by a new entry.
 - **Conflicts** (paid and returned, paid and cancelled, more than expected) always wait for the customer.
 - **Payments file:** the same receipt is never counted twice; a plain "Amount" column is never taken as received; re-forwarded dispatches stay separate.
+
+## Commercial plans, identity and printing freeze (EPOST-MO-005) — protected protocols
+- Prices and allowances come only from `site/plans.js` and the administrator's saved plans. New accounts are Free. No payment collection; billing stays off.
+- Paid features are enforced by the server; a locked icon is never the protection. A plan change never deletes records. Customers never manage their own plan or allowances.
+- Usage: counted once per unique record, atomically, in Pakistan calendar months. See [docs/PLANS_AND_ENTITLEMENTS.md](docs/PLANS_AND_ENTITLEMENTS.md).
+- Registered business names never change; contact details change only with administrator approval. Duplicate files are refused. See [docs/BUSINESS_IDENTITY.md](docs/BUSINESS_IDENTITY.md).
+- Labels and Money Order output are frozen: [docs/PRINTING_SPECIFICATION.md](docs/PRINTING_SPECIFICATION.md).
+- Merge first, deploy second: `scripts/epost-deploy.ps1` refuses a production deployment unless the checkout is clean and equals `origin/main`.

@@ -43,10 +43,10 @@ try {
   // EPOST-006D: the transfer completes itself the moment the owner (first address) really opens the console
   assert.equal((await oldC.req("/api/admin/overview")).status, 200); assert.equal(await role(oldC), "admin"); ok("T04a the previous administrator opening the console does not complete the transfer");
   assert.equal((await newC.req("/api/admin/overview")).status, 200);
-  assert.equal(await role(oldC), "customer"); assert.ok(await adminHidden(oldC)); assert.equal(await role(newC), "admin"); assert.ok(await adminOpen(newC));
-  assert.ok((await newC.req("/api/admin/audit")).data.entries.some((e) => e.action === "ownership_confirmed" && e.admin === NEW)); ok("T04b the owner opening the console removes the previous administrator at once and is logged");
-  assert.ok((await oldC.req("/api/me")).data.user.id); assert.equal((await oldC.req("/api/dashboard")).status, 200); ok("T04c the previous administrator keeps the ordinary customer account and records");
-  await start(`${NEW},${OLD}`, true); assert.equal(await role(oldC), "customer"); assert.equal(await role(newC), "admin"); ok("T04d the completed transfer survives a restart even while both addresses are still listed");
+  assert.equal(await role(oldC), "admin"); assert.ok(await adminOpen(oldC)); assert.equal(await role(newC), "admin"); assert.ok(await adminOpen(newC));
+  assert.ok((await newC.req("/api/admin/audit")).data.entries.some((e) => e.action === "ownership_confirmed" && e.admin === NEW)); ok("T04b every listed administrator keeps the console after the first one has opened it; the opening is logged");
+  assert.equal((await oldC.req("/api/me/plan")).data.plan.id, "admin"); assert.equal((await cust.req("/api/me/plan")).data.plan.id === "admin", false); ok("T04c each administrator has no limits; a customer does not");
+  await start(`${NEW},${OLD}`, true); assert.equal(await role(oldC), "admin"); assert.equal(await role(newC), "admin"); ok("T04d both administrators remain after a restart");
 
   // 3. after: the previous administrator is removed from ADMIN_EMAILS
   await start(NEW, true);

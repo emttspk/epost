@@ -23,7 +23,7 @@
     <button class="ws-menu" type="button" aria-expanded="false" aria-controls="ws-side">Menu</button>
     <h1>Settings</h1>
     <div class="ws-account"><button type="button" aria-expanded="false" aria-haspopup="true"><span class="ws-avatar" aria-hidden="true">·</span><span class="ws-name">Account</span></button>
-      <div class="ws-account-menu" hidden><p id="wsEmail"></p><a href="/workspace/settings/">Account settings</a><a href="/admin/" id="wsAdmin" hidden>Administration</a><a href="/">ePost.pk home</a><button type="button" id="wsSignout">Sign out</button></div></div>
+      <div class="ws-account-menu" hidden><p id="wsEmail"></p><a href="/workspace/plan/">Plan and usage</a><a href="/workspace/settings/">Account settings</a><a href="/admin/" id="wsAdmin" hidden>Administration</a><a href="/">ePost.pk home</a><button type="button" id="wsSignout">Sign out</button></div></div>
   </header>
   <main id="ws-main" class="ws-main">
 <div class="page" style="padding:0"><p class="lede">Signed in as <b id="acctEmail"></b>.</p>
@@ -31,6 +31,10 @@
 <form method="post" class="form" id="profileForm" aria-label="Profile"><label>Your name<input name="name" maxlength="80" required></label><label>Account type<select name="type"><option value="individual">Individual</option><option value="business">Business</option></select></label>
 <label>Business name<input name="businessName" maxlength="120"></label><label>Contact person<input name="contactName" maxlength="80"></label><label>Phone<input name="phone" maxlength="30" autocomplete="tel"></label><label>City<input name="city" maxlength="60"></label><label>Province<input name="province" maxlength="60"></label><label>Website<input name="website" maxlength="120"></label>
 <p class="hint">Do not enter a national ID number (CNIC) here.</p><button class="button btn-green" type="submit">Save profile</button><p class="form-status" role="status"></p></form>
+<div id="bizBox"><h2 id="bizTitle">Registered business</h2><p class="notice">Your registered business name cannot be changed after registration. Changes to your address and contact details require administrator approval.</p>
+<details id="bizDetails"><summary id="bizSummary">Register as a business</summary><form method="post" class="form" id="bizForm" aria-label="Registered business"><label>Registered business name<input name="name" required maxlength="80" autocomplete="organization"></label><label>Registered business address<input name="address" required maxlength="200"></label><label>City<input name="city" required maxlength="60"></label><label>Province<input name="province" maxlength="60"></label><label>Postal code<input name="postalCode" maxlength="10"></label><label>Contact number<input name="phone" required maxlength="20"></label><label>WhatsApp number<input name="whatsapp" maxlength="20"></label><button class="button btn-green" type="submit" disabled>Register</button><p class="form-status" role="status"></p></form></details>
+<ul id="bizRequests" class="activity"></ul></div>
+<h2>Change email</h2><form method="post" class="form" id="emailForm" aria-label="Change email"><label>New email address<input type="email" name="email" required maxlength="160" autocomplete="email"></label><p class="hint">We send a link to the new address to confirm that it is yours. Business accounts also need administrator approval.</p><button class="button btn-green" type="submit" disabled>Request email change</button><p class="form-status" role="status"></p></form>
 <h2 id="senders">Senders on labels</h2><p>Labels and Money Orders print the sender chosen here. Sender columns in an uploaded file are not used.</p>
 <div id="senderBox" class="ws-sender"></div><p class="form-status ok" id="senderStatus" role="status"></p>
 <h2>Change password</h2>

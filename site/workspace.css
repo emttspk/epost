@@ -169,3 +169,8 @@ button.ws-pill{border:0;font:inherit;font-size:.8rem;font-weight:700;cursor:poin
 /* EPOST-007A column screen */
 .ws-map h2{margin:0 0 4px;font-size:18px}.ws-map{max-width:560px}
 .ws-held{margin:0 0 6px}.ws-error{font-weight:650}.ws-ack{display:flex;gap:8px;align-items:center;font-size:14px}.ws-ack[hidden]{display:none}
+/* Plans (EPOST-MO-005) */
+.ws-lock{margin-left:auto;font-size:13px}
+.ws-module-locked>:not(.ws-lockbox){display:none!important}
+.plan-table{border-collapse:collapse;width:100%}.plan-table th,.plan-table td{border:1px solid var(--ws-line);padding:6px 10px;text-align:left;font-size:13px}
+#usageGrid a.stat{text-decoration:none;color:inherit}

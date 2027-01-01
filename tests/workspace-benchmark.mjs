@@ -30,7 +30,12 @@ async function site(dist, port) {
 const browser = await chromium.launch({ executablePath: chromeExecutable(), headless: true, args: ["--enable-precise-memory-info"] });
 async function session(base) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL: base }), page = (await seedSenderProfile(ctx), await ctx.newPage()), cdp = await ctx.newCDPSession(page); await cdp.send("Network.enable"); await cdp.send("HeapProfiler.enable");
-  let bytes = 0, sent = 0; cdp.on("Network.loadingFinished", (e) => { bytes += e.encodedDataLength; }); page.on("request", (r) => { sent += (r.postData() ?? "").length; });
+  let bytes = 0, sent = 0; cdp.on("Network.loadingFinished", (e) => { bytes += e.encodedDataLength; }); page.on("request", (r) => {
+    const data = r.postData() ?? "";
+    // EPOST-MO-005: an import sends the file name and a fingerprint for duplicate detection, and nothing else of the file.
+    if (data && /\/api\/files(\/check)?$/u.test(r.url())) { assert.ok(Object.keys(JSON.parse(data)).every((k) => ["name", "hash", "batch"].includes(k)) && data.length < 300, `file record only: ${data.slice(0, 120)}`); return; }
+    sent += data.length;
+  });
   const heap = async () => { await cdp.send("HeapProfiler.collectGarbage"); return Math.round((await page.evaluate(() => performance.memory.usedJSHeapSize)) / 104857.6) / 10; };
   return { ctx, page, heap, take: () => { const out = { kB: Math.round(bytes / 1024), sent }; bytes = sent = 0; return out; } };
 }

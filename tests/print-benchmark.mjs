@@ -16,7 +16,7 @@ const row = (i) => [`A-${i}`, `Synthetic Receiver ${i}`, `03${String(i).padStart
 const file = (n) => Buffer.from("﻿" + [HEAD, ...Array.from({ length: n }, (_, i) => row(i + 1))].map((r) => r.map((v) => `"${v}"`).join(",")).join("\r\n"));
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
-  if (path === "/api/dashboard") return res.writeHead(404, { "content-type": "application/json" }).end("{}");
+  if (path === "/api/dashboard" || path === "/api/me/plan") return res.writeHead(404, { "content-type": "application/json" }).end("{}");
   if (path.startsWith("/api/")) { const body = path === "/api/me" ? { user: { id: "bench", email: "bench@example.com", name: "Bench" } } : path.endsWith("/state") ? { rows: [] } : path === "/api/batches" ? { batches: [] } : {}; return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body)); }
   let f = join(DIST, path); if (existsSync(f) && statSync(f).isDirectory()) f = join(f, "index.html"); if (!existsSync(f)) return res.writeHead(404).end();
   const type = MIME[extname(f)] ?? "application/octet-stream", raw = readFileSync(f), zip = /html|javascript|css|svg/u.test(type);

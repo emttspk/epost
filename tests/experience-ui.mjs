@@ -40,12 +40,13 @@ async function run(label, viewport) {
   await page.locator('#regForm button[type=submit]:not([disabled])').waitFor();
   assert.match(await text("#nameLabel"), /Full name/u); await f("type").selectOption("business"); assert.match(await text("#nameLabel"), /Business name/u);
   await f("password").fill("short"); assert.match(await text("#pwHint"), /5 more characters needed/u); await f("password").fill(PW); assert.match(await text("#pwHint"), /accepted/u); await f("password").fill(""); assert.equal(await page.locator("#pwHint").textContent(), "");
-  await f("email").fill(email); await f("name").fill("Example Traders"); await f("password").fill(PW); await page.locator('#regForm input[type="password"]').nth(1).fill(PW); await page.locator('#regForm input[name="terms"]').check();
+  // business registration and its locked identity: tests/commerce-ui.mjs
+  await f("email").fill(email); await f("name").fill("Example Traders"); await f("type").selectOption("individual"); await f("password").fill(PW); await page.locator('#regForm input[type="password"]').nth(1).fill(PW); await page.locator('#regForm input[name="terms"]').check();
   await audit(page, `${label} register`);
   await page.locator("#regForm form").evaluate((form) => { form.requestSubmit(); form.requestSubmit(); form.requestSubmit(); });
   await page.locator("#regDone").waitFor(); assert.equal(calls.filter((p) => p === "/api/auth/register").length, 1);
   assert.equal(await visible("#regForm"), false); assert.match(await text("#regDone"), /Application submitted successfully\. Check your email to verify your ePost account\./u); assert.ok((await text("#regEmail")).includes(email));
-  assert.deepEqual(await page.locator('#regForm input[type="password"]').evaluateAll((a) => a.map((x) => x.value)), ["", ""]); assert.equal(await page.locator("#pwHint").textContent(), ""); assert.match(await text("#regDone"), /Business name\s+Example Traders/u);
+  assert.deepEqual(await page.locator('#regForm input[type="password"]').evaluateAll((a) => a.map((x) => x.value)), ["", ""]); assert.equal(await page.locator("#pwHint").textContent(), ""); assert.match(await text("#regDone"), /Full name\s+Example Traders/u);
   await audit(page, `${label} submitted`); await shot("1-application-submitted"); ok(`${label}-E01 registration: name field follows the account type, three submits send one application, the form gives way to the submitted screen, passwords are cleared`);
 
   // E02 change e-mail and resend

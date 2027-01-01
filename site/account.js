@@ -1,5 +1,32 @@
 // Account settings: business profile, password change, data export and account deletion.
-import { $, api, setStatus } from "./api.js";
+import { $, api, el, setStatus } from "./api.js";
+
+const REGISTERED = ["address", "city", "province", "postalCode", "phone", "whatsapp"];
+/** A registered business sees its details and asks for changes; anyone else may register one. The name is fixed once registered. */
+async function businessSection(user) {
+  const r = await api("me/business");
+  if (!r.ok) return;
+  const form = $("#bizForm"), { business, requests } = r.data, button = $("button[type=submit]", form);
+  const show = (record) => {
+    form.elements.name.value = record?.name ?? ($("#profileForm").elements.businessName.value || (user.type === "business" ? user.name : ""));
+    for (const key of REGISTERED) if (record) form.elements[key].value = record[key] ?? "";
+    form.elements.name.readOnly = Boolean(record);
+    $("#bizSummary").textContent = record ? "Request profile change" : user.type === "business" ? "Complete your business registration" : "Register as a business";
+    button.textContent = record ? "Request profile change" : "Register business";
+    if (record) for (const key of ["name", "businessName", "phone", "city", "province"]) { const field = $("#profileForm").elements[key]; field.value = key === "name" || key === "businessName" ? record.name : record[key]; field.readOnly = true; }
+  };
+  let current = business; show(current);
+  if (!current && user.type === "business") $("#bizDetails").open = true;
+  $("#bizRequests").replaceChildren(...requests.slice(0, 5).map((c) => el("li", { textContent: `${new Date(c.createdAt * 1000).toLocaleDateString("en-PK")} · ${Object.entries(c.proposed).map(([k, v]) => `${k}: ${v}`).join(", ")} · ${c.status === "pending" ? "waiting for approval" : c.status}${c.reason ? ` — ${c.reason}` : ""}` })));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const status = $(".form-status", form), values = Object.fromEntries(["name", ...REGISTERED].map((k) => [k, form.elements[k].value.trim()]));
+    const sent = await api(current ? "me/changes" : "me/business", "POST", values);
+    setStatus(status, sent.ok ? (current ? sent.data.message : "Your business is registered.") : sent.data.error, sent.ok);
+    if (sent.ok && !current) { current = sent.data.business; show(current); }
+  });
+  button.disabled = false;
+}
 
 const me = await api("me");
 if (!me.ok || !me.data.user) location.replace("/login/?next=/workspace/settings/");
@@ -8,14 +35,23 @@ else {
   const profileForm = $("#profileForm"), business = (await api("data/business")).data.value ?? {};
   profileForm.elements.name.value = user.name; profileForm.elements.type.value = user.type;
   for (const key of ["businessName", "contactName", "phone", "city", "province", "website"]) profileForm.elements[key].value = business[key] ?? "";
+  profileForm.elements.type.disabled = true; // fixed at registration; "Registered business" below is how an account becomes one
+  businessSection(user);
   $("#acctEmail").textContent = user.email;
   profileForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const status = $(".form-status", profileForm);
-    const a = await api("me", "PATCH", { name: profileForm.elements.name.value.trim(), type: profileForm.elements.type.value });
+    const a = await api("me", "PATCH", { name: profileForm.elements.name.value.trim() });
     const b = await api("data/business", "PUT", { value: Object.fromEntries(["businessName", "contactName", "phone", "city", "province", "website"].map((k) => [k, profileForm.elements[k].value.trim()])) });
     setStatus(status, a.ok && b.ok ? "Profile saved." : (b.data.error ?? a.data.error ?? "Could not save."), a.ok && b.ok);
   });
+  const emailForm = $("#emailForm");
+  emailForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const r = await api("me/changes", "POST", { email: emailForm.elements.email.value.trim() });
+    setStatus($(".form-status", emailForm), r.ok ? r.data.message : r.data.error, r.ok);
+  });
+  $("button[type=submit]", emailForm).disabled = false;
   const pwForm = $("#pwForm");
   pwForm.addEventListener("submit", async (event) => {
     event.preventDefault();

@@ -13,7 +13,7 @@ Identifiers only. No secret value, token, password, cookie or personal e-mail ad
 | Cloudflare account | `dd397cd2f671b5ece7e36218146efc98` (exactly one member: the owner; the audit fails if a second member appears) |
 | Zone | `epost.pk` (`9afdef6cb3b0d4f9dbfba0a67e2649cf`) |
 | Workspace | `D:\ePost\epost-app` |
-| Administrator | Exactly one: the owner's address, held only in the production `ADMIN_EMAILS` Worker secret and effective only for a confirmed account |
+| Administrators | The owner's addresses (owner, 2027-01-01: more than one is allowed), held only in the production `ADMIN_EMAILS` Worker secret, effective only for a confirmed account, with no plan limits |
 | Mail | Resend, sending domain `mail.epost.pk`, sending-only key `RESEND_API_KEY` (Worker secret) |
 
 ## Resource matrix (verified 2026-12-27 by `scripts/epost-isolation-audit.ps1`)
@@ -49,10 +49,10 @@ The label and Money Order printing implementation was migrated from an earlier p
 4. Never commit a real e-mail address of the owner or an administrator (the guard test checks hashes of the known addresses).
 5. Never contact, copy from or depend on another project's endpoints, databases, Workers, credentials or assets. Never modify the original project.
 
-## Administrator transfer procedure (verified by `tests/admin-transfer.mjs`)
+## Administrator change procedure (verified by `tests/admin-transfer.mjs`)
 
 1. The new administrator registers and confirms an ordinary account on https://epost.pk.
-2. Set `ADMIN_EMAILS` to the new address **first**, then the current one (`scripts/epost-worker-secret.ps1 -Name ADMIN_EMAILS -Environment production -Value ...`).
-3. The new administrator signs in and opens `/admin/`. This proves the access and removes every other address at once (EPOST-006D); the previous one becomes an ordinary customer (admin pages answer 404). The KV key `ops:owner-proven` records the time.
-4. Then set `ADMIN_EMAILS` to the new address only.
+2. Set `ADMIN_EMAILS` to every address that should be an administrator, comma separated (`scripts/epost-worker-secret.ps1 -Name ADMIN_EMAILS -Environment production -Value ...`).
+3. The new administrator signs in and opens `/admin/` to prove the access.
+4. To remove an administrator, set `ADMIN_EMAILS` without that address; it becomes an ordinary customer at once (admin pages answer 404).
 5. Remove the previous administrator's account only if it holds no legitimate customer data and the owner agrees.

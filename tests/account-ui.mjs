@@ -31,7 +31,7 @@ async function journey(name, viewport, email) {
   const errors = []; page.on("response", (r) => { if (r.status() === 404) errors.push(`404 ${r.url()}`); }); page.on("pageerror", (e) => errors.push(`${String(e)} @ ${page.url()}`)); page.on("console", (m) => { if (m.type() === "error") errors.push(`${m.text()} @ ${page.url()}`); });
   // register
   await page.goto("/register/");
-  await page.locator('[name="type"]').selectOption("business");
+  await page.locator('[name="type"]').selectOption("individual");
   await page.locator('[name="name"]').fill(`${name} Traders`);
   await page.locator('[name="email"]').fill(email);
   await page.locator('[name="password"]').fill(PW);
@@ -96,13 +96,13 @@ async function journey(name, viewport, email) {
   ok(`${name}-U4 shipment entered in Tracking appears on the dashboard (count, aging, pending payment)`);
   // account settings
   await page.goto("/account/"); await page.waitForFunction(() => document.querySelector("#acctEmail")?.textContent);
-  await page.locator('[name="businessName"]').fill(`${name} Traders Ltd`); await page.locator('[name="city"]').fill("Karachi");
+  await page.locator('#profileForm [name="businessName"]').fill(`${name} Traders Ltd`); await page.locator('#profileForm [name="city"]').fill("Karachi");
   await page.locator("#profileForm button[type=submit]").click();
   await page.locator("#profileForm .form-status.ok").waitFor();
   await page.reload(); await page.waitForFunction(() => document.querySelector("#acctEmail")?.textContent);
-  assert.equal(await page.locator('[name="city"]').inputValue(), "Karachi");
+  assert.equal(await page.locator('#profileForm [name="city"]').inputValue(), "Karachi");
   await audit(page, `${name} account`); await noOverflow(page, `${name} account`);
-  await page.locator('[name="businessName"]').fill("");
+  await page.locator('#profileForm [name="businessName"]').fill("");
   ok(`${name}-U5 business profile edits persist`);
   // label workspace sync: save a sender profile locally (what the workspace does), reload from a second browser context
   await page.goto("/app/");

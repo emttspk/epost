@@ -1,0 +1,17 @@
+export type Plan = { id: string; name: string; price: number; payments: boolean; priority: boolean; fairUse: boolean; active: boolean; labelsBatch: number | null; labelsMonth: number | null; moneyBatch: number | null; moneyMonth: number | null; trackedMonth: number | null; complaintsMonth: number | null };
+export type Sub = { plan: string; start: string; expires: string; trial: boolean; overrides: Record<string, number | null>; note?: string };
+export type Effective = Plan & { expired: boolean; trial: boolean; expires: string };
+export type LimitKey = "labelsBatch" | "labelsMonth" | "moneyBatch" | "moneyMonth" | "trackedMonth" | "complaintsMonth";
+export const LIMIT_KEYS: readonly LimitKey[];
+export const LIMIT_LABELS: Record<LimitKey, string>;
+export const USAGE_KINDS: Record<"labels" | "money" | "tracked" | "complaints", string>;
+export const DEFAULT_PLANS: Plan[];
+export const FREE: string;
+export function cleanPlan(input: unknown): Plan | string;
+export function periodOf(ms?: number): string;
+export function dayPK(ms?: number): string;
+export function effectivePlan(plans: readonly Plan[], sub: Sub | null | undefined, today?: string): Effective;
+export function allows(plan: Plan, feature: "tracking" | "complaints" | "payments"): boolean;
+export function allowanceText(value: number | null): string;
+export function priceText(price: number): string;
+export const LOCKED_TEXT: string;

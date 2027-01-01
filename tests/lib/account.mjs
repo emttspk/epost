@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { Client } from "./local-worker.mjs";
 export const PW = "Correct-horse-9";
-export async function createAccount(base, email, { name = "Test Person", type = "business", headers = {} } = {}) {
+export async function createAccount(base, email, { name = "Test Person", type = "individual", headers = {} } = {}) {
   const c = new Client(base, headers);
   assert.equal((await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type, name, terms: true } })).status, 200, `register ${email}`);
   const mail = (await c.req(`/api/_test/outbox?to=${encodeURIComponent(email)}`)).data.messages.find((m) => /token=/.test(m.body));
