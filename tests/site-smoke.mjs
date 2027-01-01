@@ -12,6 +12,7 @@ import { chromium } from "playwright-core";
 const project = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const dist = join(project, "dist");
 const evidence = evidenceFor("site");
+const { DEFAULT_PLANS } = await import("../site/plans.js");
 const PAGES = (await import("../scripts/build-pages.mjs")).PAGES.map((p) => (p === "/404" ? "/404.html" : p));
 assert.ok(existsSync(join(dist, "index.html")), "dist missing: run npm run build");
 const axeSource = readFileSync(join(project, "node_modules/axe-core/axe.min.js"), "utf8");
@@ -20,7 +21,7 @@ const serve = (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
   // Stand-ins for the Worker API when serving the static build locally: a signed-out visitor and closed registration.
   if (path === "/api/me") { res.writeHead(200, { "content-type": "application/json" }).end('{"user":null}'); return; }
-  if (path === "/api/plans") { res.writeHead(200, { "content-type": "application/json" }).end('{"plans":[],"billing":false}'); return; }
+  if (path === "/api/plans") { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ plans: DEFAULT_PLANS, billing: false })); return; } // real figures, so the table is audited as it is shown
   if (path === "/api/config") { res.writeHead(200, { "content-type": "application/json" }).end('{"registration":false}'); return; }
   let file = join(dist, path);
   if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }
