@@ -8,6 +8,8 @@ import { EMAIL, SECURITY_HEADERS, SESSION_COOKIE, clean, cookie, json, sameOrigi
 import { BATCH_ID } from "../site/batch-schema.js";
 import * as core from "../site/ship-core.js";
 import { usageFor } from "./admin-usage";
+import { LOCKED, cleanBusiness, commercialAdmin, commercialApi, confirmEmailChange, entitlementOf, featureOf, lockProfiles } from "./commercial-api";
+import { allows } from "../site/plans.js";
 import { BLOB_NAMES, EXTRA_LAYOUTS, MAX_BLOB_BYTES, STANDARD_LAYOUT, ValidationError, validateBlob, type BlobName } from "./validate";
 
 export interface ApiEnv extends MailEnv {
@@ -70,6 +72,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   // EPOST-006A owner decision (permanent protocol): shipment summary e-mails are OFF — no on-demand or scheduled summaries, for anyone.
   if (path === "summary" || path.startsWith("summary/")) return json({ error: SUMMARY_EMAILS_OFF }, 410);
   if (path === "config" && method === "GET") return json({ registration: mailReady(env) && registrationMode(env) !== "closed", billing: false });
+  if (path === "plans" && method === "GET") return json({ plans: (await dir.plans()).filter((p) => p.active), billing: false });
 
   // ---------- public authentication endpoints ----------
   if (path === "auth/register" && method === "POST") {
@@ -81,7 +84,9 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (!(await dir.allow(`reg:${ip}`, 5, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
     if (!EMAIL.test(email)) return json({ error: "Please enter a valid email address." }, 400);
     const earlyRecord = env.EPOST_FORMS ? await env.EPOST_FORMS.get(await earlyKey(email)) : null;
-    const result = await dir.register({ email, password: typeof b.password === "string" ? b.password : "", type: clean(b.type, 20), name: clean(b.name, 80), earlyAccess: Boolean(earlyRecord) });
+    const business = b.type === "business" ? cleanBusiness(b, clean(b.name, 80)) : undefined;
+    if (typeof business === "string") return json({ error: business }, 400);
+    const result = await dir.register({ email, password: typeof b.password === "string" ? b.password : "", type: clean(b.type, 20), name: clean(b.name, 80), earlyAccess: Boolean(earlyRecord), business });
     if (!result.ok) return json({ error: result.error }, result.status ?? 400);
     const site = origin(env, url);
     // Every accepted application hands exactly one message to the mail service, so `mail` says nothing about the address.
@@ -130,6 +135,12 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     return result.ok ? json({ message: "Your password was changed. Sign in with the new password." }) : json({ error: result.error }, result.status ?? 400);
   }
 
+  if (path === "auth/email-change" && method === "POST") {
+    const b = await body(request); if (isResponse(b)) return b;
+    if (!(await dir.allow(`verify:${ip}`, 20, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
+    return confirmEmailChange(env, dir, typeof b.token === "string" ? b.token.slice(0, 100) : "");
+  }
+
   // Test-mode mail outbox: exists only when the Worker is started locally with MAIL_MODE=outbox (never in a deployed configuration).
   const testMode = env.MAIL_MODE === "outbox" || env.MAIL_MODE === "outbox+send";
   if (testMode && path === "_test/outbox" && method === "GET") return json({ messages: await dir.outboxList(clean(url.searchParams.get("to"), 160)) });
@@ -150,7 +161,10 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   if (path === "me" && method === "GET") return json({ user: publicUser(user) });
   if (path === "me" && method === "PATCH") {
     const b = await body(request); if (isResponse(b)) return b;
-    const updated = await dir.updateUser(user.id, { name: typeof b.name === "string" ? clean(b.name, 80) : undefined, type: typeof b.type === "string" ? b.type : undefined });
+    // The account type is fixed at registration, and a registered business name never changes (EPOST-MO-005).
+    const name = typeof b.name === "string" ? clean(b.name, 80) : undefined;
+    if (user.type === "business" && name !== undefined && name !== user.name) return json({ error: "The registered business name cannot be changed.", code: "locked" }, 403);
+    const updated = await dir.updateUser(user.id, { name: name || undefined });
     return json({ user: updated ? publicUser({ ...updated, role: user.role }) : null });
   }
   if (path === "me/password" && method === "POST") {
@@ -170,18 +184,29 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   }
   if (path === "me/export" && method === "GET") return json({ user: publicUser(user), data: await account.exportAll() }, 200, { "content-disposition": 'attachment; filename="epost-my-data.json"' });
 
+  const handled = await commercialApi(request, env, url, path, user, dir, account, body);
+  if (handled) return handled;
+  // Paid features are refused here, whatever the page shows. Nothing is deleted: the records are there again when the plan allows them.
+  const feature = featureOf(path), plan = feature || path === "dashboard" || /^batches\/[^/]+\/state$/u.test(path) ? await entitlementOf(env, dir, user) : undefined;
+  if (feature && plan && !allows(plan, feature)) return json({ error: LOCKED, code: "plan" }, 403);
   if (path.startsWith("data/")) {
     const name = path.slice(5) as BlobName;
     if (!BLOB_NAMES.includes(name)) return json({ error: "Not found." }, 404);
     const mayUse = (value: unknown) => name !== "labelPrefs" || value === null || layoutsOf(user).includes(String((value as { layout?: string }).layout));
     if (method === "GET") {
-      const value = await account.getBlob(name);
+      const registered = name === "profiles" || name === "business" ? await dir.business(user.id) : null;
+      let value: unknown = await account.getBlob(name);
+      if (registered && name === "profiles") value = lockProfiles(value, registered, user.email);
+      if (registered && name === "business") value = { ...(value as object), businessName: registered.name, phone: registered.phone, city: registered.city, province: registered.province };
       return json({ value: mayUse(value) ? value : { ...(value as object), layout: STANDARD_LAYOUT } }); // a permission that was withdrawn
     }
     if (method === "PUT") {
       const b = await body(request, MAX_BLOB_BYTES); if (isResponse(b)) return b;
       try {
-        const value = validateBlob(name, b.value);
+        let value: unknown = validateBlob(name, b.value);
+        const registered = name === "profiles" || name === "business" ? await dir.business(user.id) : null;
+        if (registered && name === "profiles") value = lockProfiles(value, registered, user.email);
+        if (registered && name === "business") value = { ...(value as object), businessName: registered.name, phone: registered.phone, city: registered.city, province: registered.province };
         if (!mayUse(value)) return json({ error: "This label size is not enabled for your account." }, 403);
         if (!(await account.putBlob(name, value))) return json({ error: "Too much data." }, 413);
         if (name === "profiles") await account.addActivity("profile_saved");
@@ -203,7 +228,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   if (path === "shipments" && method === "POST") {
     const b = await body(request, 4000); if (isResponse(b)) return b;
     if (!(await dir.allow(`ship:${user.id}`, 600, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
-    const r = await account.shipAdd(b, b.reforward === true);
+    const r = await account.shipAdd(b, b.reforward === true, plan!.trackedMonth);
     return r.ok ? json({ record: r.record }, 201) : failure(r);
   }
   if (path === "shipments/import" && method === "POST") {
@@ -211,7 +236,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (!Array.isArray(b.rows) || b.rows.length === 0 || b.rows.length > core.IMPORT_BATCH) return json({ error: `Send between 1 and ${core.IMPORT_BATCH} rows per request.` }, 422);
     if (!(await dir.allow(`imp:${user.id}`, 400, 3600))) return json({ error: "Too many imports. Please try again later." }, 429);
     if (b.dryRun !== true && !(await mayWrite((b.onDuplicate === "update" ? 12 : 4) * b.rows.length + 4))) return quota();
-    return json({ result: await account.shipImport(b.rows, { onDuplicate: String(b.onDuplicate ?? "skip"), onReforward: String(b.onReforward ?? "skip"), dryRun: b.dryRun === true, batch: typeof b.batch === "string" && BATCH_ID.test(b.batch) ? b.batch : undefined }) });
+    return json({ result: await account.shipImport(b.rows, { onDuplicate: String(b.onDuplicate ?? "skip"), onReforward: String(b.onReforward ?? "skip"), dryRun: b.dryRun === true, batch: typeof b.batch === "string" && BATCH_ID.test(b.batch) ? b.batch : undefined }, plan!.trackedMonth) });
   }
   if (path === "shipments/status-import" && method === "POST") {
     const b = await body(request, 300_000); if (isResponse(b)) return b;
@@ -252,7 +277,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
       return r.ok ? json({ batch: r.batch }) : json({ error: r.error, code: r.code }, r.code ? 409 : 422);
     }
     if (!part && method === "DELETE") return (await account.batchRemove(id)) ? json({ ok: true }) : json({ error: "Not found." }, 404);
-    if (part === "state" && !seq && method === "GET") return json({ rows: await account.batchState(id) });
+    if (part === "state" && !seq && method === "GET") return json({ rows: allows(plan!, "tracking") ? await account.batchState(id) : [] });
     if (part === "chunks" && seq && method === "PUT") {
       const b = await body(request, 700_000); if (isResponse(b)) return b;
       if (!(await dir.allow(`chunk:${user.id}`, 2000, 3600))) return json({ error: "Too many attempts. Please try again later." }, 429);
@@ -280,7 +305,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
   if (path === "complaints" && method === "GET") return json(await account.complaintList());
   if (path === "complaints" && method === "POST") {
     const b = await body(request, 8000); if (isResponse(b)) return b;
-    const r = await account.complaintCreate({ kind: clean(b.kind, 20), shipmentIds: Array.isArray(b.shipmentIds) ? b.shipmentIds.filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{8,64}$/u.test(x)) : [], reason: typeof b.reason === "string" ? b.reason : "" });
+    const r = await account.complaintCreate({ kind: clean(b.kind, 20), shipmentIds: Array.isArray(b.shipmentIds) ? b.shipmentIds.filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{8,64}$/u.test(x)) : [], reason: typeof b.reason === "string" ? b.reason : "" }, plan!.complaintsMonth);
     return r.ok ? json({ complaint: r.complaint }, 201) : failure(r);
   }
   const cmp = /^complaints\/([A-Za-z0-9_-]{8,64})(?:\/(approve|record|close))?$/u.exec(path);
@@ -294,7 +319,13 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
       return r.ok ? json({ complaint: r.complaint }) : failure(r);
     }
   }
-  if (path === "dashboard" && method === "GET") return json({ dashboard: await account.dashboard(Math.min(365, Math.max(1, Number(url.searchParams.get("aging")) || 15))) });
+  if (path === "dashboard" && method === "GET") {
+    const dashboard = await account.dashboard(Math.min(365, Math.max(1, Number(url.searchParams.get("aging")) || 15)));
+    // A plan without tracking shows no figures from stored shipments (they are kept, not shown).
+    if (allows(plan!, "tracking")) return json({ dashboard });
+    const none = { count: 0, amount: 0 }, t = dashboard.tracking;
+    return json({ dashboard: { ...dashboard, locked: true, shipments: { total: 0, inTransit: 0, delivered: 0, returned: 0, notChecked: 0, aging: 0, agingDays: dashboard.shipments.agingDays }, payments: { pendingCount: 0, pendingAmount: 0 }, hasData: { ...dashboard.hasData, shipments: false }, tracking: { ...t, total: 0, awaiting: 0, delivered: 0, returned: 0, pendingVerification: 0, alerts: 0, followUpsDue: 0, bands: t.bands.map(() => 0), outstanding: none, received: none, conflict: none, complaints: { draft: 0, approved: 0, submitted: 0, closed: 0 } } } });
+  }
   if (path === "activity" && method === "POST") {
     const b = await body(request, 500); if (isResponse(b)) return b;
     if (!(await dir.allow(`act:${user.id}`, 120, 3600))) return json({ error: "Too many attempts." }, 429);
@@ -307,6 +338,8 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     if (user.role !== "admin" || !user.verified) return json({ error: "Not found." }, 404);
     if (!(await dir.allow(`admin:${user.id}`, 600, 3600))) return json({ error: "Too many requests." }, 429);
     const usageOf = (id: string) => usageFor(env.ACCOUNT, id);
+    const managed = await commercialAdmin(request, env, path, user, dir, body);
+    if (managed) return managed;
     const admins = await dir.activeAdmins(listedAdmins(env)), isAdminEmail = (email: string) => admins.includes(email.toLowerCase());
     if (path === "admin/stats" && method === "GET") return json({ stats: await dir.stats() });
     if (path === "admin/overview" && method === "GET") {
@@ -327,7 +360,8 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
       await dir.adminLog(user.id, "view_users");
       const { users, total } = await dir.listUsers(clean(url.searchParams.get("q"), 80), Number(url.searchParams.get("limit")) || 25, Number(url.searchParams.get("offset")) || 0);
       const usage = await Promise.all(users.map((u) => usageOf(u.id)));
-      return json({ total, users: users.map((u, i) => ({ id: u.id, email: u.email, name: u.name, type: u.type, status: u.status, verified: u.verified, createdAt: u.created_at, lastLoginAt: u.last_login_at, earlyAccess: u.early_access, admin: isAdminEmail(u.email), layouts: layoutsOf(u), usage: { shipments: usage[i].shipments, labels: usage[i].labelsPrepared, moneyOrders: usage[i].moneyOrdersPrepared, complaints: usage[i].complaintsPrepared } })) });
+      const plans = await Promise.all(users.map(async (u) => { const p = await entitlementOf(env, dir, u); return { id: p.id, name: p.name, expires: p.expires, trial: p.trial, expired: p.expired }; }));
+      return json({ total, users: users.map((u, i) => ({ id: u.id, email: u.email, name: u.name, type: u.type, status: u.status, verified: u.verified, createdAt: u.created_at, lastLoginAt: u.last_login_at, earlyAccess: u.early_access, admin: isAdminEmail(u.email), layouts: layoutsOf(u), plan: plans[i], usage: { shipments: usage[i].shipments, labels: usage[i].labelsPrepared, moneyOrders: usage[i].moneyOrdersPrepared, complaints: usage[i].complaintsPrepared } })) });
     }
     if (path === "admin/audit" && method === "GET") { await dir.adminLog(user.id, "view_audit"); return json({ entries: await dir.adminLogList(100) }); }
     const target = /^admin\/users\/([A-Za-z0-9_-]{1,40})\/(status|resend|signout|layouts)$/u.exec(path);

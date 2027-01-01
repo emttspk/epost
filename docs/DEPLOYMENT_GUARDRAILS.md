@@ -23,3 +23,7 @@ One Worker with static assets (`dist/`), the headers in `public/_headers`, and a
 ## Always forbidden
 
 Changing another project's resources; global API keys; force-push; publishing the money-order form output before its rights review.
+
+## Merge-first gate (EPOST-MO-005)
+For production, `scripts/epost-deploy.ps1` fetches `origin/main` and stops unless `HEAD` equals it and there are no uncommitted or untracked files.
+Staging may be deployed from a feature branch.

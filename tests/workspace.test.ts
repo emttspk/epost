@@ -59,7 +59,8 @@ describe("permanent service order (Labels, Money Orders, Tracking, Complaints)",
 
 describe("unified workspace shell", () => {
   it("has one page per sidebar item, each with the shared shell, the right active item and noindex", () => {
-    expect(WORKSPACE_PAGES).toEqual(WORKSPACE_NAV.map(([, href]: string[]) => href));
+    // Plan and usage (EPOST-MO-005) is opened from the account menu and is the only page outside the sidebar.
+    expect(WORKSPACE_PAGES.filter((path: string) => path !== "/workspace/plan/")).toEqual(WORKSPACE_NAV.map(([, href]: string[]) => href));
     for (const [id, href] of WORKSPACE_NAV as string[][]) {
       const html = HTML[href] as string;
       for (const part of ['class="ws-side"', 'class="ws-top"', 'class="ws-account"', 'id="wsSignout"', "/site/workspace.css", "/site/workspace.js", 'name="robots" content="noindex, nofollow"', `data-workspace="${id}"`]) expect(html, `${href} ${part}`).toContain(part);

@@ -2,6 +2,8 @@
 // Directory Durable Object: the single source of truth for logins. Users, one-time tokens, sessions, rate-limit counters and the audit log.
 // Strongly consistent (SQLite). Holds NO customer business data: that lives in one Account object per user.
 import { DurableObject } from "cloudflare:workers";
+import { CommerceStore, type Business, type Change } from "./commerce";
+import type { Plan, Sub } from "../site/plans.js";
 import { hashPassword, passwordProblem, verifyPassword } from "./password";
 import { EMAIL, randomToken, sha256 } from "./util";
 
@@ -14,6 +16,7 @@ const DUMMY_HASH = "scrypt$32768$8$1$00000000000000000000000000000000$0000000000
 
 export class Directory extends DurableObject {
   private sql: SqlStorage;
+  private commerce!: CommerceStore;
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
     this.sql = ctx.storage.sql;
@@ -33,6 +36,8 @@ export class Directory extends DurableObject {
       // Columns added after the first release. token.state: open | used (confirmed the address) | old (a newer confirmation e-mail replaced it).
       for (const add of ["outbox ADD COLUMN provider_id TEXT", "tokens ADD COLUMN state TEXT NOT NULL DEFAULT 'open'", "users ADD COLUMN layouts TEXT NOT NULL DEFAULT ''"])
         try { this.sql.exec(`ALTER TABLE ${add}`); } catch { /* column already exists */ }
+      try { this.sql.exec("ALTER TABLE admin_audit ADD COLUMN detail TEXT NOT NULL DEFAULT ''"); } catch { /* column already exists */ }
+      this.commerce = new CommerceStore(this.sql);
     });
   }
 
@@ -42,7 +47,7 @@ export class Directory extends DurableObject {
   }
   private userById(id: string) { const r = this.sql.exec("SELECT * FROM users WHERE id=?", id).toArray()[0]; return r ? this.row(r) : undefined; }
   // Tokens and session identifiers are random 256-bit values: only their SHA-256 is stored, so a database read never reveals a usable token.
-  private async issue(userId: string, purpose: "verify" | "reset", ttl: number): Promise<string> {
+  private async issue(userId: string, purpose: "verify" | "reset" | "email", ttl: number): Promise<string> {
     const token = randomToken(), hash = await sha256(token);
     // A replaced confirmation link is remembered as "old", so opening it explains what to do instead of looking broken.
     if (purpose === "verify") this.sql.exec("UPDATE tokens SET state='old' WHERE user_id=? AND purpose='verify' AND state='open'", userId);
@@ -62,7 +67,7 @@ export class Directory extends DurableObject {
   }
   private cleanup() { const t = now(); this.sql.exec("DELETE FROM rate WHERE reset_at<?", t); this.sql.exec("DELETE FROM tokens WHERE expires_at<?", t); this.sql.exec("DELETE FROM sessions WHERE expires_at<?", t); }
 
-  async register(input: { email: string; password: string; type: string; name: string; earlyAccess: boolean }): Promise<Result<{ userId: string; token?: string; existing?: "verified" | "pending" }>> {
+  async register(input: { email: string; password: string; type: string; name: string; earlyAccess: boolean; business?: Business }): Promise<Result<{ userId: string; token?: string; existing?: "verified" | "pending" }>> {
     this.cleanup();
     const email = input.email.trim().toLowerCase();
     if (!EMAIL.test(email)) return { ok: false, error: "Please enter a valid email address.", status: 400 };
@@ -78,9 +83,11 @@ export class Directory extends DurableObject {
       if (user.verified) return { ok: true, userId: user.id, existing: "verified" };
       // Not confirmed yet: the latest application counts, so the password the customer just chose is the one that works.
       this.sql.exec("UPDATE users SET pw=?, type=?, name=?, tos_at=? WHERE id=? AND verified_at IS NULL", pw, input.type, name, now(), user.id);
+      this.commerce.wipe(user.id); if (input.business) this.commerce.setBusiness(user.id, input.business);
       return { ok: true, userId: user.id, existing: "pending", token: await this.issue(user.id, "verify", VERIFY_TTL) };
     }
     this.sql.exec("INSERT INTO users(id,email,pw,type,name,status,created_at,early_access,tos_at) VALUES(?,?,?,?,?,'active',?,?,?)", id, email, pw, input.type, name, now(), input.earlyAccess ? 1 : 0, now());
+    if (input.business) this.commerce.setBusiness(id, input.business);
     this.audit("register", id);
     return { ok: true, userId: id, token: await this.issue(id, "verify", VERIFY_TTL) };
   }
@@ -164,6 +171,7 @@ export class Directory extends DurableObject {
     if (password !== undefined && !(await verifyPassword(password, String(r.pw)))) return { ok: false, error: "Your password is not correct.", status: 403 };
     for (const table of ["sessions", "tokens"]) this.sql.exec(`DELETE FROM ${table} WHERE user_id=?`, userId);
     this.sql.exec("DELETE FROM users WHERE id=?", userId);
+    this.commerce.wipe(userId);
     this.sql.exec("UPDATE audit SET user_id=NULL WHERE user_id=?", userId);
     this.sql.exec("UPDATE admin_audit SET admin_id=NULL WHERE admin_id=?", userId);
     this.sql.exec("UPDATE admin_audit SET target=NULL WHERE target=?", userId);
@@ -185,12 +193,8 @@ export class Directory extends DurableObject {
   }
   /** Extra label layouts of one customer (the standard A4 layout needs no permission). */
   async setLayouts(userId: string, layouts: string[]): Promise<UserRow | null> { this.sql.exec("UPDATE users SET layouts=? WHERE id=?", layouts.join(","), userId); return this.userById(userId) ?? null; }
-  // ---- ownership transfer: the first listed administrator is the owner. Others stay administrators only until the owner has really opened the console. ----
-  async activeAdmins(listed: string[]): Promise<string[]> {
-    if (listed.length < 2) return listed;
-    const proven = this.sql.exec("SELECT v FROM meta WHERE k='owner_proven'").toArray()[0];
-    return proven && String(proven.v) === await sha256(listed[0]) ? [listed[0]] : listed;
-  }
+  // ---- administrators: every listed address (owner, 2027-01-01: more than one). Access ends when an address is removed from the list. ----
+  async activeAdmins(listed: string[]): Promise<string[]> { return listed; }
   /** Called when the owner's own verified session reads the console. Returns true the first time. */
   async proveOwner(email: string): Promise<boolean> {
     const hash = await sha256(email), old = this.sql.exec("SELECT v FROM meta WHERE k='owner_proven'").toArray()[0];
@@ -207,13 +211,13 @@ export class Directory extends DurableObject {
     return true;
   }
   /** Administrator access log: who looked at or changed what. Holds ids and action names only, never customer content. Newest 1000 kept. */
-  async adminLog(adminId: string, action: string, target: string | null = null): Promise<void> {
-    this.sql.exec("INSERT INTO admin_audit(at,admin_id,action,target) VALUES(?,?,?,?)", now(), adminId, action.slice(0, 40), target);
+  async adminLog(adminId: string, action: string, target: string | null = null, detail = ""): Promise<void> {
+    this.sql.exec("INSERT INTO admin_audit(at,admin_id,action,target,detail) VALUES(?,?,?,?,?)", now(), adminId, action.slice(0, 40), target, detail.slice(0, 600));
     this.sql.exec("DELETE FROM admin_audit WHERE id < (SELECT MAX(id) FROM admin_audit) - 1000");
   }
-  async adminLogList(limit: number): Promise<{ at: number; admin: string | null; action: string; target: string | null }[]> {
-    return this.sql.exec("SELECT a.at, u.email AS admin, a.action, t.email AS target FROM admin_audit a LEFT JOIN users u ON u.id=a.admin_id LEFT JOIN users t ON t.id=a.target ORDER BY a.id DESC LIMIT ?", Math.min(200, Math.max(1, limit)))
-      .toArray().map((r) => ({ at: Number(r.at), admin: r.admin === null ? null : String(r.admin), action: String(r.action), target: r.target === null ? null : String(r.target) }));
+  async adminLogList(limit: number): Promise<{ at: number; admin: string | null; action: string; target: string | null; detail: string }[]> {
+    return this.sql.exec("SELECT a.at, u.email AS admin, a.action, t.email AS target, a.detail FROM admin_audit a LEFT JOIN users u ON u.id=a.admin_id LEFT JOIN users t ON t.id=a.target ORDER BY a.id DESC LIMIT ?", Math.min(200, Math.max(1, limit)))
+      .toArray().map((r) => ({ at: Number(r.at), admin: r.admin === null ? null : String(r.admin), action: String(r.action), target: r.target === null ? null : String(r.target), detail: String(r.detail) }));
   }
   async userById2(userId: string): Promise<UserRow | null> { return this.userById(userId) ?? null; }
   async signOutEverywhere(userId: string): Promise<number> { const n = Number(this.sql.exec("SELECT COUNT(*) n FROM sessions WHERE user_id=?", userId).one().n); this.sql.exec("DELETE FROM sessions WHERE user_id=?", userId); this.audit("admin_signout", userId); return n; }
@@ -224,11 +228,61 @@ export class Directory extends DurableObject {
     return { users: n("SELECT COUNT(*) n FROM users"), verified: n("SELECT COUNT(*) n FROM users WHERE verified_at IS NOT NULL"), suspended: n("SELECT COUNT(*) n FROM users WHERE status='suspended'"), earlyLinked: n("SELECT COUNT(*) n FROM users WHERE early_access=1"), sessions: n("SELECT COUNT(*) n FROM sessions WHERE expires_at>strftime('%s','now')") };
   }
   async registeredEmails(): Promise<string[]> { return this.sql.exec("SELECT email FROM users").toArray().map((r) => String(r.email)); }
+  // ---- plans, subscriptions and business identity (EPOST-MO-005); every check of who may call these is in the Worker ----
+  async plans(): Promise<Plan[]> { return this.commerce.plans(); }
+  async savePlan(plan: Plan): Promise<void> { this.commerce.savePlan(plan); }
+  async entitlement(userId: string, fallback?: string) { return this.commerce.entitlement(userId, fallback); }
+  async subscription(userId: string) { return { sub: this.commerce.sub(userId), history: this.commerce.history(userId) }; }
+  async setSubscription(userId: string, value: Sub): Promise<void> { this.commerce.setSub(userId, value); }
+  async planCounts() { return this.commerce.counts(this.sql.exec("SELECT id FROM users").toArray().map((r) => String(r.id))); }
+  async requestUpgrade(userId: string, plan: string, note: string): Promise<void> { this.commerce.requestUpgrade(userId, plan, note); }
+  async upgradeOf(userId: string) { return this.commerce.upgrade(userId); }
+  async upgradeList() { return this.commerce.upgrades() as unknown as { userId: string; email: string; name: string; plan: string; note: string; at: number }[]; }
+  async dismissUpgrade(userId: string): Promise<void> { this.commerce.dismissUpgrade(userId); }
+  async business(userId: string): Promise<Business | null> { return this.commerce.business(userId); }
+  /** The first registration of a business identity. Afterwards only an approved request changes it, and the name never. */
+  async lockBusiness(userId: string, value: Business): Promise<boolean> {
+    if (this.commerce.business(userId) || !this.userById(userId)) return false;
+    this.commerce.setBusiness(userId, value); this.sql.exec("UPDATE users SET type='business', name=? WHERE id=?", value.name.slice(0, 80), userId); this.audit("business_locked", userId); return true;
+  }
+  async changesOf(userId: string): Promise<Change[]> { return this.commerce.changesOf(userId); }
+  async pendingChanges(): Promise<Change[]> { return this.commerce.pendingChanges(); }
+  /** Returns the token that proves ownership of a new e-mail address, when one is asked for. */
+  async requestChange(userId: string, current: Record<string, string>, proposed: Record<string, string>): Promise<{ id: string; token?: string }> {
+    const id = randomToken(12); this.commerce.addChange(id, userId, current, proposed); this.audit("change_requested", userId);
+    this.sql.exec("DELETE FROM tokens WHERE user_id=? AND purpose='email'", userId);
+    return { id, token: proposed.email ? await this.issue(userId, "email", VERIFY_TTL) : undefined };
+  }
+  async confirmNewEmail(token: string): Promise<Change | null> {
+    const t = this.sql.exec("SELECT * FROM tokens WHERE hash=? AND purpose='email'", await sha256(token)).toArray()[0];
+    if (!t || Number(t.expires_at) < now()) return null;
+    const open = this.commerce.changesOf(String(t.user_id)).find((c) => c.status === "pending" && c.proposed.email);
+    if (!open) return null;
+    this.commerce.markEmailVerified(open.id); this.sql.exec("DELETE FROM tokens WHERE user_id=? AND purpose='email'", String(t.user_id)); this.audit("new_email_confirmed", open.userId);
+    return this.commerce.change(open.id);
+  }
+  /** Applies or refuses a pending request, once. */
+  async decideChange(id: string, approve: boolean, reason: string): Promise<Result<{ change: Change }>> {
+    const change = this.commerce.change(id);
+    if (!change || change.status !== "pending") return { ok: false, error: "This request is no longer open.", status: 409 };
+    if (approve) {
+      const { email, ...details } = change.proposed;
+      if (email) {
+        if (!change.emailVerified) return { ok: false, error: "The customer has not confirmed the new email address yet.", status: 409 };
+        if (this.sql.exec("SELECT 1 FROM users WHERE email=? AND id<>?", email, change.userId).toArray().length) return { ok: false, error: "That email address belongs to another account.", status: 409 };
+        this.sql.exec("UPDATE users SET email=? WHERE id=?", email, change.userId); this.sql.exec("DELETE FROM tokens WHERE user_id=?", change.userId);
+      }
+      const current = this.commerce.business(change.userId);
+      if (current && Object.keys(details).length) this.commerce.setBusiness(change.userId, { ...current, ...details, name: current.name });
+    }
+    this.commerce.close(id, approve ? "approved" : "rejected", reason); this.audit(approve ? "change_approved" : "change_rejected", change.userId);
+    return { ok: true, change: this.commerce.change(id)! };
+  }
   // ---- test-mode mail outbox (only reachable when the Worker runs with MAIL_MODE=outbox) ----
   async outboxPut(to: string, subject: string, body: string, providerId?: string): Promise<void> { this.sql.exec("INSERT INTO outbox(at,to_email,subject,body,provider_id) VALUES(?,?,?,?,?)", now(), to, subject, body, providerId ?? null); this.sql.exec("DELETE FROM outbox WHERE id < (SELECT MAX(id) FROM outbox) - 200"); }
   async outboxList(to: string): Promise<{ subject: string; body: string; providerId: string | null }[]> { return this.sql.exec("SELECT subject, body, provider_id FROM outbox WHERE to_email=? ORDER BY id DESC LIMIT 5", to.toLowerCase()).toArray().map((r) => ({ subject: String(r.subject), body: String(r.body), providerId: r.provider_id === null ? null : String(r.provider_id) })); }
   /** Test mode only: make every one-time link and session expired, to test expiry handling. */
   /** Test modes only: forget every fictional account so a remote test run starts clean. */
-  async testReset(): Promise<void> { for (const t of ["users", "tokens", "sessions", "rate", "audit", "admin_audit", "outbox"]) this.sql.exec(`DELETE FROM ${t}`); this.sql.exec("DELETE FROM meta WHERE k<>'budget'"); }
+  async testReset(): Promise<void> { for (const t of ["users", "tokens", "sessions", "rate", "audit", "admin_audit", "outbox"]) this.sql.exec(`DELETE FROM ${t}`); this.sql.exec("DELETE FROM meta WHERE k<>'budget'"); this.commerce.reset(); }
   async testExpire(): Promise<void> { this.sql.exec("UPDATE tokens SET expires_at=1"); this.sql.exec("UPDATE sessions SET expires_at=1"); }
 }

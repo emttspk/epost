@@ -36,7 +36,7 @@ try {
     await cta.click(); await page.waitForURL("**/register/");
     ok(`${name}-J1 homepage -> Create free account opens registration`);
     // J2 register + verify + sign in
-    await page.locator('[name="type"]').selectOption("business");
+    await page.locator('[name="type"]').selectOption("individual");
     await page.locator('[name="name"]').fill("Journey Traders");
     await page.locator('[name="email"]').fill(email); await page.locator('[name="password"]').fill(PW); await page.locator('[name="confirm"]').fill(PW);
     await page.locator('[name="terms"]').check(); await page.locator("button[type=submit]").click();

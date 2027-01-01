@@ -85,6 +85,13 @@ async function run(label, viewport) {
   const moFile = async (button) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator(button).click()]); const bytes = readFileSync(await d.path()); return { bytes, doc: await PDFDocument.load(bytes) }; };
   const all = await moFile("#moPdf"); assert.equal(all.doc.getPageCount(), 2 * sides, "3 forms, 2 per A4"); assert.ok(Math.abs(all.doc.getPage(0).getWidth() - 297 * 72 / 25.4) < 0.01 && Math.abs(all.doc.getPage(0).getHeight() - 210 * 72 / 25.4) < 0.01); assert.ok(all.bytes.length < (ART ? 1_000_000 : 200_000), `${all.bytes.length} bytes`);
   await page.locator("#moLayout").selectOption("1"); assert.equal((await moFile("#moPdf")).doc.getPageCount(), 3 * sides);
+  // EPOST-MO-005: whole forms ask for long-edge duplex at actual size; front-only output has one page per sheet, odd counts included.
+  if (ART) {
+    const prefs = all.doc.catalog.getViewerPreferences(); assert.equal(String(prefs.getDuplex()), "DuplexFlipLongEdge"); assert.equal(String(prefs.getPrintScaling()), "None");
+    await page.locator("#moStock").check(); assert.equal((await moFile("#moPdf")).doc.getPageCount(), 3, "one form per page, fronts only");
+    await page.locator("#moLayout").selectOption("2"); const fronts = await moFile("#moPdf"); assert.equal(fronts.doc.getPageCount(), 2, "3 forms, 2 per A4, fronts only"); assert.ok(fronts.bytes.length < 200_000);
+    await page.locator("#moStock").uncheck(); await page.locator("#moLayout").selectOption("1");
+  }
   assert.equal((await moFile("#moOnePdf")).doc.getPageCount(), sides);
   for (const [name, value] of [["remitter.name", "Demo Sender Person"], ["remitter.address", "Street 1, Lahore"], ["remitter.phone", "03000000001"], ["payee.name", "Demo Receiver Person"], ["payee.address", "Street 2, Multan"], ["payee.phone", "03000000002"], ["amount", "5000"]]) await page.locator(`#mobForm [name="${name}"]`).fill(value);
   assert.doesNotMatch(await page.locator("#mobForm").innerText(), /buyer|seller/iu);

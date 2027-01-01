@@ -14,7 +14,7 @@ const PW = "Correct-horse-9", RUN = Math.random().toString(36).slice(2, 7);
 const day = (offset) => new Date(Date.now() + 5 * 3600000 - offset * 86400000).toISOString().slice(0, 10);
 async function login(email, name = "Test Person") {
   const c = NewClient();
-  assert.equal((await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "business", name, terms: true } })).status, 200);
+  assert.equal((await c.req("/api/auth/register", { method: "POST", body: { email, password: PW, type: "individual", name, terms: true } })).status, 200);
   const msgs = (await c.req(`/api/_test/outbox?to=${encodeURIComponent(email)}`)).data.messages;
   assert.equal((await c.req("/api/auth/verify", { method: "POST", body: { token: /token=([\w-]+)/.exec(msgs[0].body)[1] } })).status, 200);
   assert.equal((await c.req("/api/auth/login", { method: "POST", body: { email, password: PW } })).status, 200);

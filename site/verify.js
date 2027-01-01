@@ -3,6 +3,7 @@
 import { $, api, setStatus } from "./api.js";
 
 const note = $("#verifyStatus"), title = $("#verifyTitle"), again = $("#verifyAgain"), retry = $("#verifyRetry");
+const initial = location.search;
 const token = new URLSearchParams(location.search).get("token") ?? history.state?.verify ?? "";
 // Keep the one-time link out of the address bar, screenshots and history; a reload still finds it.
 if (location.search) history.replaceState({ verify: token }, "", location.pathname);
@@ -32,5 +33,11 @@ again.addEventListener("submit", async (event) => {
   setTimeout(() => { send.disabled = false; }, result.ok ? 30_000 : 1000);
 });
 send.disabled = false;
-if (token) void confirmAddress();
+const change = new URLSearchParams(location.search).get("change") ?? new URLSearchParams(initial).get("change") ?? history.state?.change ?? "";
+if (change) {
+  history.replaceState({ change }, "", location.pathname);
+  await shown();
+  const result = await api("auth/email-change", "POST", { token: change });
+  title.textContent = result.ok ? "Email address confirmed" : "Email not confirmed"; setStatus(note, result.ok ? result.data.message : result.data.error, result.ok);
+} else if (token) void confirmAddress();
 else { title.textContent = "Email not confirmed"; setStatus(note, "This link is incomplete. Open the link from your email again, or request a new one."); again.hidden = false; }

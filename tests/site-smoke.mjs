@@ -20,6 +20,7 @@ const serve = (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
   // Stand-ins for the Worker API when serving the static build locally: a signed-out visitor and closed registration.
   if (path === "/api/me") { res.writeHead(200, { "content-type": "application/json" }).end('{"user":null}'); return; }
+  if (path === "/api/plans") { res.writeHead(200, { "content-type": "application/json" }).end('{"plans":[],"billing":false}'); return; }
   if (path === "/api/config") { res.writeHead(200, { "content-type": "application/json" }).end('{"registration":false}'); return; }
   let file = join(dist, path);
   if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }

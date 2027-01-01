@@ -1,5 +1,6 @@
 // Administrator console: platform and per-customer usage COUNTS (no customer business records), support tools, early-access list and the administrator log.
 import { $, api, el } from "./api.js";
+import { adminCommerce } from "./admin-plans.js";
 
 const me = await api("me");
 if (!me.ok || me.data.user?.role !== "admin") location.replace("/login/?next=/admin/");
@@ -11,6 +12,7 @@ else {
   $("#adminStats").replaceChildren(...[["Registered customers", s.users], ["Confirmed", s.verified], ["Suspended", s.suspended], ["From early access", s.earlyLinked], ["Active sessions", s.sessions], ["Active in last 30 days", u.active30d]].map(card));
   $("#adminUsage").replaceChildren(...[["Customers with shipments", u.withShipments], ["Shipments recorded", u.shipments], ["Labels prepared", u.labelsPrepared], ["Money Orders prepared", u.moneyOrdersPrepared], ["Complaints prepared", u.complaintsPrepared], ["Complaints recorded as submitted", u.complaintsSubmitted]].map(card));
   const body = $("#userRows");
+  const commerce = adminCommerce(async () => { await load(); await audit(); });
   async function act(user, action, body, confirmText) {
     if (confirmText && !confirm(confirmText)) return;
     const r = await api(`admin/users/${user.id}/${action}`, "POST", body ?? {});
@@ -23,7 +25,10 @@ else {
     for (const c of data.users ?? []) {
       const tr = el("tr");
       for (const text of [c.email, c.name, c.type, c.status, c.verified ? "Yes" : "No", new Date(c.createdAt * 1000).toLocaleDateString("en-PK"), c.usage.shipments, c.usage.labels, c.usage.moneyOrders, c.usage.complaints, c.layouts.includes("CUSTOM") ? "A4 + custom" : "A4"]) tr.append(el("td", { textContent: String(text) }));
+      tr.append(el("td", { textContent: c.plan ? `${c.plan.name}${c.plan.trial ? " (trial)" : ""}${c.plan.expires ? ` to ${c.plan.expires}` : ""}${c.plan.expired ? " (ended)" : ""}` : "—" }));
       const tools = el("div", { className: "row-actions" });
+      const planButton = el("button", { type: "button", className: "small-btn", textContent: "Plan and usage" });
+      planButton.addEventListener("click", () => commerce.open(c)); tools.append(planButton);
       const custom = c.layouts.includes("CUSTOM"), size = el("button", { type: "button", className: "small-btn", textContent: custom ? "Remove custom size" : "Allow custom size" });
       size.addEventListener("click", () => act(c, "layouts", { layouts: custom ? [] : ["CUSTOM"] })); tools.append(size);
       if (c.id === me.data.user.id) tools.append("(you)");
@@ -41,7 +46,7 @@ else {
   }
   async function audit() {
     const entries = (await api("admin/audit")).data.entries ?? [];
-    $("#auditRows").replaceChildren(...entries.map((e) => el("tr", {}, ...[new Date(e.at * 1000).toLocaleString("en-PK"), e.admin ?? "—", e.action, e.target ?? "—"].map((t) => el("td", { textContent: t })))));
+    $("#auditRows").replaceChildren(...entries.map((e) => el("tr", {}, ...[new Date(e.at * 1000).toLocaleString("en-PK"), e.admin ?? "—", e.action, e.target ?? "—", (e.detail ?? "").slice(0, 160)].map((t) => el("td", { textContent: t })))));
   }
   $("#search").addEventListener("submit", (e) => { e.preventDefault(); load(); });
   await load();
@@ -49,5 +54,6 @@ else {
   const er = $("#earlyRows");
   for (const e of early) { const tr = el("tr"); for (const t of [e.email, e.business || "—", e.interest || "—", e.consentAt?.slice(0, 10) ?? "", e.registered ? "Registered" : "Not registered"]) tr.append(el("td", { textContent: t })); er.append(tr); }
   if (!early.length) er.append(el("tr", {}, el("td", { colSpan: 5, textContent: "No early-access sign-ups." })));
+  await commerce.load();
   await audit();
 }

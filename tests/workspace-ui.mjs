@@ -169,11 +169,11 @@ try {
   assert.ok(scripts("dist/workspace/labels/index.html").some((s) => /\/assets\/workspace-labels-/.test(s)));
   assert.equal(existsSync("dist/app/index.html"), false, "the development harness is not deployed");
   const assets = readdirSync("dist/assets"); assert.equal(assets.filter((f) => /^label-output-.*\.js$/u.test(f)).length, 1); assert.ok(!assets.some((f) => /^(boot|main)-/u.test(f)));
-  // The retired engine never ships. The approved form artwork (owner, 2027-01-01) sits only in the lazy Money Order chunk.
+  // The retired engine never ships. The approved form artwork is in no public script: it is one file that needs a session (EPOST-MO-005).
   const holds = (pattern) => assets.filter((f) => f.endsWith(".js") && pattern.test(readFileSync(`dist/assets/${f}`, "utf8")));
   assert.deepEqual(holds(/moLayoutEditor|formHtml/u), []);
-  assert.ok(holds(/POSTAL MONEY ORDER/iu).every((f) => /^mo-output-/u.test(f)), "form artwork only in the Money Order chunk");
-  ok("W10 one printing engine in the build; the earlier label application is not deployed; form artwork loads only with Money Orders");
+  assert.deepEqual(holds(/POSTAL MONEY ORDER/iu), [], "no form artwork in a public script");
+  ok("W10 one printing engine in the build; the earlier label application is not deployed; form artwork is not in any public script");
 
   console.log(`WORKSPACE UI: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } catch (error) { console.error(error); console.error(w.log().slice(-800)); process.exitCode = 1; }

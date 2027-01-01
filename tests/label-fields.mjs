@@ -71,7 +71,7 @@ async function comparePdf(page, bytes, list, start = 1) {
 let browser, n = 0; const ok = (id) => console.log(`PASS ${id}`) || n++;
 async function customer(sender = true) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1100 }, acceptDownloads: true, deviceScaleFactor: 1 });
-  await ctx.addInitScript(() => { window.print = () => { window.__printed = true; }; const real = window.fetch; window.fetch = (url, init) => (String(url).startsWith("/api/") ? Promise.resolve(new Response(JSON.stringify(String(url) === "/api/me" ? { user: { id: "fields-user", email: "fields@example.com", name: "Fields", layouts: ["A4", "CUSTOM"] } } : {}), { status: String(url) === "/api/me" ? 200 : 404 })) : real(url, init)); });
+  await ctx.addInitScript(() => { window.print = () => { window.__printed = true; }; const real = window.fetch; window.fetch = (url, init) => (String(url).startsWith("/api/") ? Promise.resolve(new Response(JSON.stringify(String(url) === "/api/me" ? { user: { id: "fields-user", email: "fields@example.com", name: "Fields", layouts: ["A4", "CUSTOM"] } } : {}), { status: ["/api/me", "/api/usage/claim"].includes(String(url)) ? 200 : 404 })) : real(url, init)); });
   if (sender) await seedSenderProfile(ctx); const page = await ctx.newPage(); page.errors = []; page.on("pageerror", (e) => page.errors.push(e.message)); return page;
 }
 const importFile = async (page, name, list) => { await page.goto(`${BASE}/workspace/`); await page.locator("#batchFile:not([disabled])").waitFor({ state: "attached" }); await page.locator("#batchFile").setInputFiles({ name, mimeType: "text/csv", buffer: csv(cells(list)) }); await confirmImport(page); await page.locator("#importStatus", { hasText: `${list.length} record` }).waitFor(); };

@@ -1,5 +1,5 @@
 /** Sender choice shared by Labels and Money Orders: one of the customer's saved sender profiles. Never the file, no built-in sender. */
-import { $, el } from "../../site/api.js";
+import { $, api, el } from "../../site/api.js";
 import { DEFAULT_CAPTIONS, LAST_MAPPING_STORAGE_KEY, PROFILE_FIELDS, defaultBinding, emptyProfile, holdsContact, labelSenderAddress, localProfileStore, profileContainsCnic, resolveSender, type LabelCaptions, type ProfileState, type SenderBinding, type SenderProfile } from "../sender";
 import { detectMapping, getPaperPreset } from "../engine";
 import { TEXT_FIT, fitTextMm, labelBoxes } from "../layout";
@@ -75,6 +75,14 @@ export class SenderPicker {
       dialog.close(); this.render(); this.changed();
     });
     dialog.addEventListener("close", () => dialog.remove());
+    // A registered business prints its registered identity (EPOST-MO-005). The server enforces the same on what is stored.
+    void api("me/business").then(({ ok, data }) => {
+      const b = ok ? data.business : null; if (!b) return;
+      const fixed: Record<string, string> = { businessName: b.name, senderName: b.name, address: b.address, city: b.city, district: "", province: b.province, postalCode: b.postalCode, telephone: b.phone };
+      for (const [name, value] of Object.entries(fixed)) { const input = form.elements.namedItem(name) as HTMLInputElement | null; if (input) { input.value = value; input.readOnly = true; } }
+      form.querySelector(".ws-note")!.textContent = "These are your registered business details. To change them, use Request profile change in Settings.";
+      draw();
+    });
     document.body.append(dialog); dialog.showModal(); ($('[name="title"]', form) as HTMLInputElement).focus();
   }
 }

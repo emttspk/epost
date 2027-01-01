@@ -32,6 +32,22 @@ document.querySelector("#wsSignout")?.addEventListener("click", async () => {
   location.assign("/");
 });
 
+// Paid modules stay visible, with a lock. This only explains: the server refuses their data whatever a page shows.
+const MODULE_FEATURE = { tracking: "tracking", complaints: "complaints", shipments: "tracking", payments: "payments" };
+function lockModules(locked) {
+  for (const [module, feature] of Object.entries(MODULE_FEATURE)) {
+    if (!locked.includes(feature)) continue;
+    for (const link of document.querySelectorAll(`[data-ws="${module}"], [data-service="${module}"]`)) { link.classList.add("ws-locked-link"); link.title = "Available on paid plans."; link.append(Object.assign(document.createElement("span"), { className: "ws-lock", textContent: "🔒", ariaLabel: "Locked: available on paid plans.", role: "img" })); }
+  }
+  const feature = MODULE_FEATURE[body.dataset.workspace], main = document.querySelector("#ws-main");
+  if (!feature || !locked.includes(feature) || !main) return;
+  const box = document.createElement("section");
+  box.className = "ws-panel ws-lockbox";
+  box.innerHTML = '<h2><span aria-hidden="true">🔒</span> Available on paid plans.</h2><p>This module is not part of your current plan. Records you saved earlier are kept and come back when a plan includes it.</p><p class="ws-actions"><a class="ws-btn primary" href="/workspace/plan/">Compare plans and request upgrade</a></p>';
+  main.prepend(box);
+  main.classList.add("ws-module-locked");
+}
+
 (async () => {
   try {
     const response = await fetch("/api/me", { credentials: "same-origin" });
@@ -43,5 +59,7 @@ document.querySelector("#wsSignout")?.addEventListener("click", async () => {
     document.querySelector(".ws-avatar").textContent = (label.trim()[0] ?? "?").toUpperCase();
     document.querySelector("#wsEmail").textContent = user.email;
     if (user.role === "admin") document.querySelector("#wsAdmin").hidden = false;
+    const plan = await fetch("/api/me/plan", { credentials: "same-origin" });
+    if (plan.ok) lockModules((await plan.json()).locked ?? []);
   } catch { /* the label engine also runs locally without the account API */ }
 })();

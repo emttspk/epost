@@ -115,11 +115,11 @@ describe("unified workspace protocols (EPOST-006A)", () => {
 describe("project isolation and ownership protocols (EPOST-006B)", () => {
   it("records independence, the boundary documents and the pre-deployment ownership check in AGENTS.md and rules.md", () => {
     const rules = read("AGENTS.md"), pointer = read("rules.md");
-    for (const phrase of ["ePost.pk is a completely independent project", "docs/PROJECT_ISOLATION.md", "scripts/epost-isolation-audit.ps1", "Exactly one administrator", "garden-shop-label-printer-staging.pages.dev", "No legacy runtime dependency"]) expect(rules).toContain(phrase);
+    for (const phrase of ["ePost.pk is a completely independent project", "docs/PROJECT_ISOLATION.md", "scripts/epost-isolation-audit.ps1", "Administrators: only the owner's own addresses", "garden-shop-label-printer-staging.pages.dev", "No legacy runtime dependency"]) expect(rules).toContain(phrase);
     expect(pointer).toContain("docs/PROJECT_ISOLATION.md");
     expect(pointer).toContain("epost-isolation-audit.ps1");
     const doc = read("docs/PROJECT_ISOLATION.md");
-    for (const phrase of ["dd397cd2f671b5ece7e36218146efc98", "emttspk/epost", "Administrator transfer procedure", "Staging and production never share a data store"]) expect(doc).toContain(phrase);
+    for (const phrase of ["dd397cd2f671b5ece7e36218146efc98", "emttspk/epost", "Administrator change procedure", "Staging and production never share a data store"]) expect(doc).toContain(phrase);
     expect(doc).not.toMatch(/@gmail\.com/i);
   });
   it("keeps the isolation guards owner-reviewed", () => {
