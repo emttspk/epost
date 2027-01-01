@@ -102,5 +102,15 @@ try {
   assert.deepEqual(shop.errors, []);
   ok("U05 the administrator approves the change and activates Business; the customer's modules unlock");
 
+  { // U6 the administrator's "Clear my records" button (customers never see it)
+    const boss = await open(); await boss.page.goto("/login/"); await boss.page.locator('[name="email"]').fill("admin@example.com"); await boss.page.locator('[name="password"]').fill(PW); await boss.page.locator("button[type=submit]").click(); await boss.page.waitForURL("**/workspace/**");
+    await boss.page.goto("/workspace/settings/"); await boss.page.locator("#clearBox").waitFor(); await audit(boss.page, "clear records");
+    await boss.page.locator('#clearForm [name="password"]').fill(PW); await boss.page.locator("#clearForm button").click(); await boss.page.locator("#clearForm .form-status", { hasText: "tick the box" }).waitFor();
+    await boss.page.locator('#clearForm [name="sure"]').check(); await boss.page.locator("#clearForm button").click(); await boss.page.locator("#clearForm .form-status.ok", { hasText: "records were cleared" }).waitFor();
+    assert.deepEqual(boss.errors, []); await boss.ctx.close();
+    const plain = await open(); await register(plain.page, `free-clear-${RUN}@example.com`); await plain.page.goto("/workspace/settings/"); await plain.page.waitForFunction(() => document.querySelector("#acctEmail")?.textContent); await plain.page.waitForTimeout(800); assert.equal(await plain.page.locator("#clearBox").isVisible(), false); await plain.ctx.close();
+    ok("U6 the administrator clears their own records from Settings after ticking and entering the password; customers do not see the button");
+  }
+
   console.log(`COMMERCE UI: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } finally { await browser.close(); w.stop(); }

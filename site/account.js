@@ -98,3 +98,21 @@ const showActivity = async () => {
 };
 activityBox?.addEventListener("toggle", showActivity);
 if (activityBox?.open) showActivity(); // opened before this script was listening
+
+// Clear my records (administrators, own account). The Worker decides who may; this only shows the form to them.
+const clearForm = document.querySelector("#clearForm");
+clearForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = $(".form-status", clearForm);
+  if (!clearForm.elements.sure.checked) return setStatus(status, "Please tick the box to confirm.");
+  const r = await api("me/clear-records", "POST", { password: clearForm.elements.password.value });
+  if (!r.ok) return setStatus(status, r.data.error);
+  // this browser's copy of imported batches goes too; the sender profiles stay
+  localStorage.removeItem("epost-shipment-notebook-v1");
+  await new Promise((done) => { const x = indexedDB.deleteDatabase("epost-workspace"); x.onsuccess = x.onerror = x.onblocked = () => done(); });
+  clearForm.reset(); setStatus(status, r.data.message, true);
+});
+if (clearForm) api("me").then((me) => {
+  if (me.data?.user?.role !== "admin") return;
+  $("button[type=submit]", clearForm).disabled = false; $("#clearBox").hidden = false;
+});

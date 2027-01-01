@@ -173,6 +173,16 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     const result = await dir.changePassword(user.id, typeof b.current === "string" ? b.current : "", typeof b.next === "string" ? b.next : "", session.token);
     return result.ok ? json({ message: "Password changed. Other devices were signed out." }) : json({ error: result.error }, result.status ?? 400);
   }
+  // An administrator may clear the records of their own account, never another's; the password is asked again.
+  if (path === "me/clear-records" && method === "POST") {
+    if (user.role !== "admin" || !user.verified) return json({ error: "Not found." }, 404);
+    const b = await body(request); if (isResponse(b)) return b;
+    if (!(await dir.allow(`clear:${user.id}`, 5, 900))) return json({ error: "Too many attempts. Please try again later." }, 429);
+    if (!(await dir.passwordMatches(user.id, typeof b.password === "string" ? b.password : ""))) return json({ error: "Your password is not correct." }, 403);
+    await account.clearRecords();
+    await dir.adminLog(user.id, "clear_own_records");
+    return json({ message: "Your records were cleared. Your account, sender profiles and column matches are kept." });
+  }
   if (path === "me/delete" && method === "POST") {
     const b = await body(request); if (isResponse(b)) return b;
     if (!(await dir.allow(`del:${user.id}`, 5, 900))) return json({ error: "Too many attempts. Please try again later." }, 429);

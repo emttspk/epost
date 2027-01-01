@@ -150,6 +150,10 @@ export class Directory extends DurableObject {
     this.audit("reset", String(t.user_id));
     return { ok: true };
   }
+  async passwordMatches(userId: string, password: string): Promise<boolean> {
+    const r = this.sql.exec("SELECT pw FROM users WHERE id=?", userId).toArray()[0];
+    return Boolean(r) && verifyPassword(password, String(r!.pw));
+  }
   async changePassword(userId: string, current: string, next: string, keepToken: string): Promise<Result> {
     const r = this.sql.exec("SELECT * FROM users WHERE id=?", userId).toArray()[0];
     if (!r || !(await verifyPassword(current, String(r.pw)))) return { ok: false, error: "Your current password is not correct.", status: 403 };

@@ -146,6 +146,15 @@ export class Account extends DurableObject {
     const last = this.sql.exec("SELECT MAX(at) at FROM activity").toArray()[0]?.at;
     return { shipments: this.store.count(), shipmentsImported: n(["shipments_imported"]), labelsPrepared: n(["labels_printed", "labels_pdf"]), moneyOrdersPrepared: n(["money_orders_printed", "money_orders_pdf"]), complaints: this.store.complaintCounts(), complaintsPrepared: n(["complaint_prepared"]), summariesEmailed: n(["summary_emailed"]), lastActivityAt: last === null || last === undefined ? null : Number(last) };
   }
+  /** Clears the records and keeps the account: shipments, payment history, complaints, saved batches, uploaded-file names and activity go;
+   *  sender profiles, column matches, settings and the monthly usage counts stay. All or nothing. */
+  async clearRecords(): Promise<void> {
+    this.ensure();
+    this.ctx.storage.transactionSync(() => {
+      this.store.clear();
+      for (const table of ["batch_chunks", "batches", "files", "activity"]) this.sql.exec(`DELETE FROM ${table}`);
+    });
+  }
   /** Account deletion: removes every stored row of this customer. */
   async wipe(): Promise<void> { await this.ctx.storage.deleteAll(); }
   /** Data export (the customer's own copy). */

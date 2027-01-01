@@ -221,7 +221,7 @@ Owner instruction 2026-12-28. Rules, storage and the published tariff: [docs/PAY
 - **Net remittance (owner, 2026-12-31, EPOST-MO-003):** a new VPL/VPP dispatch stores gross (`amount`) and `commission` separately and expects gross less commission; COD expects the full amount. Records from before this rule keep their gross expectation until the customer chooses "Expect the net amount" (reversible, in the history). Nothing is rewritten silently and nothing is deducted twice.
 - **VPL and VPP commission (owner, 2026-12-28):** the published Money Order table, Rs. 75 up to and including Rs. 10,000 and Rs. 100 above that up to Rs. 20,000; larger amounts per Rs. 20,000. One source: `calculateCommission`. COD has none.
 - **Records only:** no money is moved and no postal deduction is assumed. One position rule: `moneyOf`.
-- **Append-only history:** entries are never changed or deleted; a mistake is reversed by a new entry.
+- **Append-only history:** entries are never changed or deleted; a mistake is reversed by a new entry. One exception (owner, 2027-01-02): an administrator may erase all records of their own account (Settings → Clear my records, password required, logged). Customers cannot.
 - **Conflicts** (paid and returned, paid and cancelled, more than expected) always wait for the customer.
 - **Payments file:** the same receipt is never counted twice; a plain "Amount" column is never taken as received; re-forwarded dispatches stay separate.
 
@@ -232,3 +232,11 @@ Owner instruction 2026-12-28. Rules, storage and the published tariff: [docs/PAY
 - Registered business names never change; contact details change only with administrator approval. Duplicate files are refused. See [docs/BUSINESS_IDENTITY.md](docs/BUSINESS_IDENTITY.md).
 - Labels and Money Order output are frozen: [docs/PRINTING_SPECIFICATION.md](docs/PRINTING_SPECIFICATION.md).
 - Merge first, deploy second: `scripts/epost-deploy.ps1` refuses a production deployment unless the checkout is clean and equals `origin/main`.
+
+## Dashboard (EPOST-DASHBOARD-001) — protected protocols
+
+Owner instruction 2027-01-01. Layout: [docs/DASHBOARD_SPECIFICATION.md](docs/DASHBOARD_SPECIFICATION.md). Change only with the owner; `tests/workspace-ui.mjs`, `tests/account-ui.mjs`, `tests/commerce-ui.mjs` guard it.
+
+- Three sections in this order: four figures that stay in view, four service cards with monthly usage, Import shipments with the batch below it.
+- No other panels on the dashboard. Details live in their modules; account activity is in Settings. The records themselves are never removed by a layout change.
+- A figure the plan does not include shows a lock, never a zero.

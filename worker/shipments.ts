@@ -36,6 +36,12 @@ export class ShipStore {
       CREATE TRIGGER IF NOT EXISTS payment_events_fixed BEFORE UPDATE ON payment_events BEGIN SELECT RAISE(ABORT,'payment history is append-only'); END;
       CREATE TRIGGER IF NOT EXISTS payment_events_kept BEFORE DELETE ON payment_events BEGIN SELECT RAISE(ABORT,'payment history is append-only'); END;`);
   }
+  /** The one exception to the append-only history (owner, 2027-01-02): an administrator erases every record of their own account. */
+  clear(): void {
+    this.sql.exec(`DROP TRIGGER IF EXISTS payment_events_kept;
+      DELETE FROM payment_events; DELETE FROM complaints; DELETE FROM shipments;
+      CREATE TRIGGER payment_events_kept BEFORE DELETE ON payment_events BEGIN SELECT RAISE(ABORT,'payment history is append-only'); END;`);
+  }
   all(): Rec[] { return this.sql.exec("SELECT * FROM shipments").toArray().map(toRec); }
   count(): number { return Number(this.sql.exec("SELECT COUNT(*) n FROM shipments").one().n); }
   byId(id: string): Rec | null { const r = this.sql.exec("SELECT * FROM shipments WHERE id=?", id).toArray()[0]; return r ? toRec(r) : null; }

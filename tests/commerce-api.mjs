@@ -176,5 +176,28 @@ try {
   const signed = await other.req(artwork, { raw: true }); if (signed.status === 200) assert.match(signed.headers.get("cache-control"), /private/u);
   ok(`C13 the form artwork is not given to a signed-out visitor (signed in: ${signed.status})`);
 
+  { // C14 an administrator clears their own records; nobody else can, and other accounts are untouched
+    const mine = async () => (await get(admin, "shipments")).data.summary.total;
+    const add = (c, article) => post(c, "shipments", { article, booked: day(3), amount: "1000" });
+    const first = await add(admin, "VPL00009001"); assert.equal(first.status, 201, JSON.stringify(first.data));
+    const other = await account(`clear-${RUN}@example.com`); await setPlan(other, "business"); assert.equal((await add(other, "VPL00009002")).status, 201);
+    assert.equal((await post(admin, `payments/${first.data.record.id}`, { type: "receive", amount: 500, day: day(1), key: `k-${RUN}-clear1` })).status, 200);
+    await admin.req("/api/data/profiles", { method: "PUT", body: { value: { activeId: "p1", profiles: [{ id: "p1", title: "Main", senderName: "Sender", address: "1 Road", city: "Lahore", telephone: "0300-0000000", businessName: "", district: "", province: "", postalCode: "", email: "", custom: [] }] } } });
+    const usage = (await get(admin, "me/plan")).data.usage, before = await mine();
+    assert.ok(before >= 1);
+    assert.equal((await post(other, "me/clear-records", { password: PW })).status, 404);
+    assert.equal((await post(client(), "me/clear-records", { password: PW })).status, 401);
+    assert.equal((await post(admin, "me/clear-records", { password: "wrong-password-1" })).status, 403); assert.equal(await mine(), before);
+    const done = await post(admin, "me/clear-records", { password: PW }); assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.equal(await mine(), 0);
+    assert.equal((await get(admin, "dashboard")).data.dashboard.recent.filter((x) => x.type !== "login").length, 0);
+    assert.equal((await get(admin, "data/profiles")).data.value.profiles.length, 1);
+    assert.deepEqual((await get(admin, "me/plan")).data.usage, usage);
+    assert.equal((await get(other, "shipments")).data.summary.total, 1);
+    const again = await add(admin, "VPL00009001"); assert.equal(again.status, 201); // and the payment history is protected again
+    assert.ok((await get(admin, "admin/audit")).data.entries.some((e) => e.action === "clear_own_records"));
+    ok("C14 an administrator clears only their own records; account, sender profile and usage counts stay");
+  }
+
   console.log(`COMMERCE: ${n} checks passed${REMOTE ? " (remote)" : ""}`);
 } finally { w.stop(); }
