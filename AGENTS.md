@@ -7,7 +7,7 @@ Authoritative instructions for every person or AI agent working in this reposito
 | Item | Value |
 |---|---|
 | Brand | ePost.pk (independent software; not affiliated with Pakistan Post) |
-| Products | Labels, Money Orders, Tracking, Complaints — always in this order (EPOST-006A). Public information site + one private unified customer workspace (`/workspace/`). Labels (early access), Money Orders (early access, values printed on official stock), Tracking and Complaints (early access: customer-entered records / drafts + official-channel handoff) |
+| Products | Labels, Money Orders, Tracking, Complaints — always in this order (EPOST-006A). Public information site + one private unified customer workspace (`/workspace/`). Labels (early access), Money Orders (early access, complete forms printed), Tracking and Complaints (early access: customer-entered records / drafts + official-channel handoff) |
 | Workspace | `D:\ePost\` — application `D:\ePost\epost-app\` |
 | GitHub owner / repository | `emttspk` — `https://github.com/emttspk/epost.git` (visibility: see *Repository visibility*) |
 | Cloudflare account | `dd397cd2f671b5ece7e36218146efc98` |
@@ -60,7 +60,7 @@ Owner authorization for EPOST-003 (2026-12-25): manage the ePost.pk repository, 
 - Preserve the approved sizes, offsets, 18-up imposition, calibration and money-order front/back alignment (`test-evidence/approved-label-layout.png` and the audits in `tests/`). Change geometry only with owner approval.
 - No CNIC in label fields or sender profiles; the money-order CNIC stays session-only.
 - Uploaded files are untrusted data: never execute macros or formulas.
-- Money-order output is released for the registered workspace (EPOST-MO-004), values only; physical validation is pending.
+- Money-order output is released for the registered workspace (EPOST-MO-004), complete forms; physical validation is pending.
 
 ## Testing and output
 
@@ -93,7 +93,7 @@ Owner decisions 2026-12-31. The three forms are final and Money Orders are relea
 - **Several forms:** above Rs. 20,000 VPL/VPP prints several forms (`src/mo-forms/split.ts`), commission per form, total = sum. Basis: established local practice reported by the owner, which is operational evidence, not a regulatory authorization; no official rule was found, and the screen says so. A form not larger than its commission is manual review. COD and M.O.B above their limit are blocked. Never split to get round a limit or a due-diligence rule.
 - **COD class:** below 2,000 g letter, 2,000 to 30,000 g parcel (owner's working rule). VPL is a letter, VPP a parcel. A missing COD weight waits for correction.
 - **Left for postal staff:** relationship, source of income and purpose (DG Circular 09/2024) are never filled or fabricated.
-- **Artwork:** reproduction rights are unconfirmed. No build ships it and it is never committed. Released builds print the values only, onto official stock; the development server, or an explicit private `EPOST_MO_ARTWORK=include` build, reads it from outside the repository. Never deploy an artwork build to production.
+- **Artwork (owner, 2027-01-01):** released builds include the three form backgrounds and print the complete form on plain A4. The owner was told that the artwork is then publicly downloadable from the site, that reproduction rights are unconfirmed and that postal acceptance is unproven. It is still never committed to Git: builds read it from `../Money_Order_Forms_Source/` (`html/`, and `pdf/` made by `scripts/render-mo-artwork.mjs`). A machine without it, or `EPOST_MO_ARTWORK=exclude`, builds the values-only app.
 - **Physical output:** A4, two per sheet, 148.5 × 210 mm halves, scale 0.954545, 3.6 mm offset; or one form per page. A side with nothing to print gets no page. The first-sheet calibration warning stays until the owner records physical evidence.
 - **PDF:** direct download (`src/mo-forms/pdf.ts`): vector Latin text, Urdu shaped by the browser and embedded as reused images. CNICs are used for one rendering and never stored, logged or used in samples.
 
@@ -112,7 +112,7 @@ The approved master design (`design/master/`, 46 verified assets; reference imag
 - Demonstration data is always labelled as demonstration data. Unfinished services are marked Early access or Coming soon.
 - Free early access only: no subscription, no payment collection, no billing code active (`EPOST_BILLING_ENABLED` stays false). Usage/subscription architecture may be prepared but not activated.
 - Signed-out visitors get no cookies, analytics or third-party requests. Signing in sets one strictly necessary HttpOnly session cookie (see docs/ACCOUNT_ARCHITECTURE.md). Forms post only to same-origin Worker endpoints; customer records and credentials never enter Git.
-- Money Orders are released in the registered workspace (EPOST-MO-004): values only, no official artwork, physical validation pending; public pages claim no postal approval.
+- Money Orders are released in the registered workspace (EPOST-MO-004): complete forms (see Artwork), physical validation pending; public pages claim no postal approval.
 - Printing services may be described as working only after the applicable privacy, form-use, isolation and print-validation gates pass. Physical printing is never reported as verified without physical evidence (owner-supplied photos/scans of real prints on the named printers).
 
 ## Label mappings

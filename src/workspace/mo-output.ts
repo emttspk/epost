@@ -1,5 +1,5 @@
-/** Money Order previews, printing and PDF for the three forms. Released builds carry no form artwork (unconfirmed reproduction rights): they print the
- *  values only, onto official stock (EPOST-MO-004). The development server and a private build with artwork draw the whole form. */
+/** Money Order previews, printing and PDF for the three forms. A build with the form artwork (owner decision 2027-01-01) draws the whole form; a build
+ *  without it prints the values only, onto official stock (EPOST-MO-004). */
 import "./mo-output.css";
 import artworkHtml from "virtual:mo-artwork";
 import nastaliq400 from "@fontsource/noto-nastaliq-urdu/files/noto-nastaliq-urdu-arabic-400-normal.woff2?url";
@@ -20,7 +20,9 @@ const PART = 100; // shipments per print job: every page carries its whole form
 const overprint = !artworkHtml, NONE = ["", ""] as const;
 const artwork = artworkHtml ? { vp: artworkPages(artworkHtml.vp), cod: artworkPages(artworkHtml.cod), mob: artworkPages(artworkHtml.mob) } : { vp: NONE, cod: NONE, mob: NONE };
 const ROWS = 50; // records per page of the list
-export const CALIBRATION_WARNING = "Check the first sheet: print one on plain paper at Actual size (100%), hold it against the official form and confirm every line matches before using real forms. Physical printing is not yet verified.";
+export const CALIBRATION_WARNING = overprint
+  ? "Check the first sheet: print one on plain paper at Actual size (100%), hold it against the official form and confirm every line matches before using real forms. Physical printing is not yet verified."
+  : "Check the first sheet: print one at Actual size (100%), on both sides, flipped on the long edge, and confirm your post office accepts it before printing a batch. Physical printing is not yet verified.";
 // The same faces in this document, where the PDF measures and draws Urdu.
 for (const [weight, url] of [["400", naskh400], ["700", naskh700]] as const) document.fonts.add(new FontFace("MoValueUrdu", `url(${url})`, { weight }));
 const face = (family: string, weight: number, url: string) => `@font-face{font-family:'${family}';font-weight:${weight};src:url(${new URL(url, location.href).href}) format('woff2')}`;
@@ -60,15 +62,15 @@ async function print(sheets: readonly (readonly (MoFormData | null)[])[], forms:
   popup.document.open(); popup.document.write(printDocument(sheets, artwork, fontCss(), overprint)); popup.document.close();
   if (!(await lay(popup.document))) { popup.close(); return say("Some text is too long for its line on a form. Shorten the name or address, then try again.", true); }
   popup.focus(); popup.print();
-  say(`Print window opened. Use Actual size (100%). ${sheets.some((halves) => halves.some((data) => data?.form === "mob")) ? "Print on both sides." : "Print one side."}`); void logActivity("money_orders_printed", forms);
+  say(`Print window opened. Use Actual size (100%). ${!overprint || sheets.some((halves) => halves.some((data) => data?.form === "mob")) ? "Print on both sides, flipped on the long edge." : "Print one side."}`); void logActivity("money_orders_printed", forms);
 }
 /** Direct download: no print dialog and no "Save as PDF". */
 async function download(sheets: readonly (readonly (MoFormData | null)[])[], forms: number, name: string, say: Say): Promise<void> {
   try {
-    const blob = await moPdf(sheets, (done, total) => say(`Preparing PDF… sheet ${count(done + 1)} of ${count(total)}`));
+    const blob = await moPdf(sheets, (done, total) => say(`Preparing PDF… sheet ${count(done + 1)} of ${count(total)}`), artworkHtml?.pdf);
     const url = URL.createObjectURL(blob), link = el("a", { href: url, download: name });
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    say(`PDF created: ${count(forms)} form${forms === 1 ? "" : "s"}. It holds the values only, for official stock; print it at Actual size (100%).`); void logActivity("money_orders_pdf", forms);
+    say(`PDF created: ${count(forms)} form${forms === 1 ? "" : "s"}. ${overprint ? "It holds the values only, for official stock; print it" : "It holds the complete form; print it on both sides, flipped on the long edge,"} at Actual size (100%).`); void logActivity("money_orders_pdf", forms);
   } catch { say("The PDF could not be created. Your batch is unchanged.", true); }
 }
 /** Two forms to an A4 sheet, cut-and-stack order: the left halves run first, then the right halves. */
@@ -137,7 +139,7 @@ export function mountMoOutput(root: HTMLElement, correct: (index: number) => voi
   const rebuild = () => { built = sellerCnic.value; list = input.selected.map((index) => prepare(index)); draw(); if (shown >= 0 && input.selected.includes(shown)) open(shown); else { detail.hidden = true; shown = -1; } };
 
   root.replaceChildren(
-    el("p", { className: "ws-note", id: "moMode", textContent: overprint ? "Only your details are printed: use official money order forms. The form itself is not drawn or supplied." : "Private preview with the form drawn." }),
+    el("p", { className: "ws-note", id: "moMode", textContent: overprint ? "Only your details are printed: use official money order forms. The form itself is not drawn or supplied." : "The complete form is printed with your details, on plain A4." }),
     el("p", { className: "notice", id: "moCalibration", textContent: CALIBRATION_WARNING }),
     el("div", { className: "ws-fields" }, el("label", {}, "Seller CNIC", sellerCnic), el("label", {}, "Paper", layout), partLabel), el("div", { className: "ws-actions" }, bulk, bulkPdf), status,
     el("div", { className: "ws-table", tabIndex: 0 }, el("table", { id: "moForms" }, el("thead", {}, el("tr", {}, ...["Article", "Type", "Gross", "Commission", "Net remittance", "Forms", "Status", ""].map((textContent) => el("th", { scope: "col", textContent })))), body)), pager, detail);

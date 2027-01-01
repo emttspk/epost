@@ -8,16 +8,18 @@ import { defineConfig } from "vitest/config";
 const workspace = ["workspace", ...["labels", "money-orders", "tracking", "complaints", "shipments", "payments", "settings"].map((m) => `workspace/${m}`)];
 const pages = ["index", "404", ...["tracking", "complaints", "labels", "money-orders", "early-access", "login", "register", "forgot", "reset", "verify", "admin", "help", "privacy", "terms", ...workspace].map((name) => `${name}/index`)];
 
-// Official Money Order artwork is not in this public repository and its reproduction rights are unconfirmed, so no build ships it: the app prints the
-// values only, onto official stock (EPOST-MO-004). The development server, or an explicit private EPOST_MO_ARTWORK=include build, reads it from outside.
+// Official Money Order artwork is never committed to this public repository. Owner decision 2027-01-01: builds on the owner's machine include it, read
+// from outside the repository; a machine without it builds the values-only app, and EPOST_MO_ARTWORK=exclude does so on purpose.
+// The PDF pages come from scripts/render-mo-artwork.mjs.
 function moArtwork(): Plugin {
   const id = "virtual:mo-artwork", files = { vp: "VP Money Order Form A5 Final.html", cod: "COD Money Order Form UMO-1a.html", mob: "Money Order Form M.O.B.html" };
-  let on = process.env.EPOST_MO_ARTWORK === "include";
-  return { name: "epost-mo-artwork", config: (_, { command }) => { on ||= command === "serve"; }, resolveId: (source) => (source === id ? `\0${id}` : undefined), load(source) {
+  return { name: "epost-mo-artwork", resolveId: (source) => (source === id ? `\0${id}` : undefined), load(source) {
     if (source !== `\0${id}`) return undefined;
     const dir = resolve(process.env.EPOST_MO_ARTWORK_DIR ?? resolve(__dirname, "../Money_Order_Forms_Source/html"));
-    if (!on || !Object.values(files).every((name) => existsSync(resolve(dir, name)))) return "export default null;";
-    return `export default ${JSON.stringify(Object.fromEntries(Object.entries(files).map(([key, name]) => [key, readFileSync(resolve(dir, name), "utf8")])))};`;
+    if (process.env.EPOST_MO_ARTWORK === "exclude" || !Object.values(files).every((name) => existsSync(resolve(dir, name)))) return "export default null;";
+    const entries = Object.entries(files), pdfFile = (key: string) => resolve(dir, "../pdf", `${key}.pdf`);
+    if (!entries.every(([key]) => existsSync(pdfFile(key)))) throw new Error("MO form PDFs are missing: run node scripts/render-mo-artwork.mjs");
+    return `export default ${JSON.stringify({ ...Object.fromEntries(entries.map(([key, name]) => [key, readFileSync(resolve(dir, name), "utf8")])), pdf: Object.fromEntries(entries.map(([key]) => [key, readFileSync(pdfFile(key), "base64")])) })};`;
   } };
 }
 

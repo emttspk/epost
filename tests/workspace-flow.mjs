@@ -6,7 +6,7 @@ import { PW, createAccount, signIn } from "./lib/account.mjs";
 import { Client, startWorker } from "./lib/local-worker.mjs";
 import { confirmImport, evidenceFor } from "./lib/workspace.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
 
@@ -76,20 +76,21 @@ async function run(label, viewport) {
   await page.goto("/workspace/money-orders/"); await page.locator("#moWork").waitFor(); await page.waitForFunction(() => document.querySelector("#moEligible").textContent === "3");
   assert.equal(await page.locator("#moAmount").innerText(), "Rs. 6,600"); assert.equal(await page.locator("#moCount").innerText(), "3"); assert.equal(await page.locator("#moFix").innerText(), "0"); assert.equal(await page.locator("input[type=file]").count(), 0);
   assert.match(await page.locator("#moRecords").innerText(), /VPL00000001/u); assert.doesNotMatch(await page.locator("#moRecords").innerText(), /RGL00000003|UMS00000004/u);
-  // EPOST-MO-004: released. Values only (no artwork in a build), first-sheet warning, direct PDF, independent transfer.
+  // EPOST-MO-004: released. Whole form when this machine has the artwork (else values only), first-sheet warning, direct PDF, independent transfer.
+  const ART = existsSync("../Money_Order_Forms_Source/pdf/vp.pdf"), sides = ART ? 2 : 1;
   assert.equal(await page.locator("#moGated").count(), 0); assert.doesNotMatch(await page.locator("body").innerText(), /MO[\s-]?51/iu);
-  assert.match(await page.locator("#moCalibration").innerText(), /first sheet[\s\S]*not yet verified/u); assert.match(await page.locator("#moMode").innerText(), /official money order forms/u);
+  assert.match(await page.locator("#moCalibration").innerText(), /first sheet[\s\S]*not yet verified/u); assert.match(await page.locator("#moMode").innerText(),  ART ? /complete form/u : /official money order forms/u);
   await page.locator("#moForms tbody button", { hasText: "Preview" }).first().click(); await page.frameLocator(".ws-mo-face iframe >> nth=0").locator(".mo-line").first().waitFor({ state: "attached" });
-  assert.equal(await page.frameLocator(".ws-mo-face iframe >> nth=0").locator("section.page").count(), 0, "no official artwork");
+  assert.equal(await page.frameLocator(".ws-mo-face iframe >> nth=0").locator("section.page").count(), ART ? 1 : 0, "form drawn only with the artwork");
   const moFile = async (button) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator(button).click()]); const bytes = readFileSync(await d.path()); return { bytes, doc: await PDFDocument.load(bytes) }; };
-  const all = await moFile("#moPdf"); assert.equal(all.doc.getPageCount(), 2, "3 forms, 2 per A4, front only"); assert.ok(Math.abs(all.doc.getPage(0).getWidth() - 297 * 72 / 25.4) < 0.01 && Math.abs(all.doc.getPage(0).getHeight() - 210 * 72 / 25.4) < 0.01); assert.ok(all.bytes.length < 200_000, `${all.bytes.length} bytes`);
-  await page.locator("#moLayout").selectOption("1"); assert.equal((await moFile("#moPdf")).doc.getPageCount(), 3);
-  assert.equal((await moFile("#moOnePdf")).doc.getPageCount(), 1);
+  const all = await moFile("#moPdf"); assert.equal(all.doc.getPageCount(), 2 * sides, "3 forms, 2 per A4"); assert.ok(Math.abs(all.doc.getPage(0).getWidth() - 297 * 72 / 25.4) < 0.01 && Math.abs(all.doc.getPage(0).getHeight() - 210 * 72 / 25.4) < 0.01); assert.ok(all.bytes.length < (ART ? 1_000_000 : 200_000), `${all.bytes.length} bytes`);
+  await page.locator("#moLayout").selectOption("1"); assert.equal((await moFile("#moPdf")).doc.getPageCount(), 3 * sides);
+  assert.equal((await moFile("#moOnePdf")).doc.getPageCount(), sides);
   for (const [name, value] of [["remitter.name", "Demo Sender Person"], ["remitter.address", "Street 1, Lahore"], ["remitter.phone", "03000000001"], ["payee.name", "Demo Receiver Person"], ["payee.address", "Street 2, Multan"], ["payee.phone", "03000000002"], ["amount", "5000"]]) await page.locator(`#mobForm [name="${name}"]`).fill(value);
   assert.doesNotMatch(await page.locator("#mobForm").innerText(), /buyer|seller/iu);
   await page.locator("#mobForm button[type=submit]").click(); const mob = await moFile("#mobPdf"); assert.equal(mob.doc.getPageCount(), 2, "M.O.B front and back");
   await audit(page, `${label} money orders`); await page.screenshot({ path: `${evidence}/${label}-3-money-orders.png`, fullPage: true });
-  ok(`${label}-F03 Money Orders: same batch and sender, VPL, VPP and COD records, net remittance Rs. 6,600, 3 forms, preview and printing still gated`);
+  ok(`${label}-F03 Money Orders: same batch and sender, VPL, VPP and COD records, net remittance Rs. 6,600, 3 forms, preview, print and PDF`);
 
   // F04 Tracking: only a confirmed dispatch creates shipments
   await page.goto("/workspace/tracking/"); await page.locator("#dispatchCount", { hasText: "0 dispatched · 6 not dispatched yet" }).waitFor(); assert.equal(await page.locator("#dispatchGo").isDisabled(), true); assert.equal(await shipments(page), 0);
