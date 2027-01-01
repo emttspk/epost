@@ -15,7 +15,7 @@ async function render(locked) {
   metric("mRecv", money(t.received.amount), t.received.count ? `${t.received.count} payment(s)` : "None recorded yet");
   metric("mPend", money(t.outstanding.amount), t.conflict.count ? `${t.conflict.count} need your decision` : t.outstanding.count ? `${t.outstanding.count} outstanding` : "Nothing outstanding");
   metric("mFollow", String(t.alerts + t.followUpsDue), t.alerts || t.followUpsDue ? `${t.alerts} aging · ${t.followUpsDue} complaint(s)` : "Nothing due");
-  if (t.conflict.count) $("#mPend").href = "/workspace/payments/#decide";
+  if (t.conflict.count) { $("#mPend").href = "/workspace/payments/#decide"; $("#mPend").classList.add("ws-attention"); } // shown on phones too
   if (!t.alerts && t.followUpsDue) { $("#mFollow").href = "/workspace/complaints/"; $("#mFollow").dataset.ws = "complaints"; }
   // A figure the plan does not include is not shown as zero.
   for (const card of document.querySelectorAll(".ws-status [data-ws]")) if (locked.includes(MODULE[card.dataset.ws])) { $("strong", card).textContent = "—"; $("small", card).textContent = "Paid plans"; }
