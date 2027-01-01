@@ -68,6 +68,7 @@ review.append(document.createElement("p"), useNet); $("#paySummary").after(revie
 $("#payClose").addEventListener("click", () => dialog.close());
 
 if (location.hash === "#decide") form.elements.money.value = "conflict";
+if (location.hash === "#received") form.elements.money.value = "received";
 let timer;
 form.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { page = 1; load(); }, 250); });
 form.addEventListener("submit", (e) => { e.preventDefault(); page = 1; load(); });

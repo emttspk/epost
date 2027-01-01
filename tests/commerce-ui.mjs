@@ -46,7 +46,8 @@ const upload = async (page, name, buffer) => { await page.goto("/workspace/"); a
 try {
   const free = await open(), page = free.page;
   await register(page, `free-ui-${RUN}@example.com`);
-  await page.locator("#usageGrid a").first().waitFor(); assert.match(await page.locator("#usageGrid").innerText(), /0 \/ 1,000[\s\S]*Labels[\s\S]*Available on paid plans/iu);
+  await page.locator("#mShip small", { hasText: "Paid plans" }).waitFor({ state: "attached" }); assert.match(await page.locator(".ws-services").innerText(), /0 \/ 1,000 this month[\s\S]*Paid plans only/u);
+  assert.deepEqual(await page.locator(".ws-status > a").evaluateAll((a) => a.map((x) => [x.id, x.classList.contains("ws-locked-link")])), [["mShip", true], ["mRecv", true], ["mPend", true], ["mFollow", true]]);
   assert.deepEqual(await page.locator(".ws-nav a").evaluateAll((a) => a.map((x) => [x.dataset.ws, x.classList.contains("ws-locked-link")])), [["dashboard", false], ["labels", false], ["money-orders", false], ["tracking", true], ["complaints", true], ["shipments", true], ["payments", true], ["settings", false]]);
   await audit(page, "free dashboard"); await page.screenshot({ path: `${evidence}/free-dashboard.png`, fullPage: true });
   for (const module of ["tracking", "complaints", "shipments", "payments"]) { await page.goto(`/workspace/${module}/`); await page.locator(".ws-lockbox").waitFor(); assert.match(await page.locator("#ws-main").innerText(), /Available on paid plans\./u); assert.equal(await page.locator("#ws-main > :not(.ws-lockbox):visible").count(), 0, module); }

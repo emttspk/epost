@@ -331,10 +331,10 @@ const wsPages = [];
 const ws = (path, page) => wsPages.push([path, workspaceLayout({ path, ...page })]);
 const wsTitle = (name) => `${name} | ePost.pk workspace`;
 const wsServices = `<nav class="ws-services" aria-label="Services" data-service-order>
-<a class="ws-service" data-service="labels" href="/workspace/labels/"><img src="/assets/icons/printer-navy.png" alt="" width="28" height="28"><span>Labels<small>Single and bulk printing</small></span></a>
-<a class="ws-service" data-service="money-orders" href="/workspace/money-orders/"><img src="/assets/icons/coins-amber.png" alt="" width="28" height="28"><span>Money Orders<small>${MO_ENABLED ? "Prepare and print details" : "Opens after validation"}</small></span></a>
-<a class="ws-service" data-service="tracking" href="/workspace/tracking/"><img src="/assets/icons/map-pin-navy.png" alt="" width="28" height="28"><span>Tracking<small>Bulk shipment follow-up</small></span></a>
-<a class="ws-service" data-service="complaints" href="/workspace/complaints/"><img src="/assets/icons/message-square-navy.png" alt="" width="28" height="28"><span>Complaints<small>Pending deliveries only</small></span></a>
+<a class="ws-service" data-service="labels" href="/workspace/labels/"><img src="/assets/icons/printer-navy.png" alt="" width="28" height="28"><span>Labels<small>Single and bulk printing</small><em class="ws-usage" data-usage="labels"></em></span></a>
+<a class="ws-service" data-service="money-orders" href="/workspace/money-orders/"><img src="/assets/icons/coins-amber.png" alt="" width="28" height="28"><span>Money Orders<small>${MO_ENABLED ? "Prepare and print details" : "Opens after validation"}</small><em class="ws-usage" data-usage="money-orders"></em></span></a>
+<a class="ws-service" data-service="tracking" href="/workspace/tracking/"><img src="/assets/icons/map-pin-navy.png" alt="" width="28" height="28"><span>Tracking<small>Bulk shipment follow-up</small><em class="ws-usage" data-usage="tracking"></em></span></a>
+<a class="ws-service" data-service="complaints" href="/workspace/complaints/"><img src="/assets/icons/message-square-navy.png" alt="" width="28" height="28"><span>Complaints<small>Pending deliveries only</small><em class="ws-usage" data-usage="complaints"></em></span></a>
 </nav>`;
 const mini = (id, tint, caption) => `<article class="ws-metric ${tint}"><div><span>${caption}</span><strong id="${id}">0</strong></div></article>`;
 /** A part of the public Tracking page markup, reused so both pages share one definition of the shipment list. */
@@ -353,29 +353,16 @@ const importCard = `<section class="ws-panel ws-import" aria-labelledby="importT
 <div id="labelIssues" class="ws-ask" role="status" hidden></div>
 <label class="ws-check"><input type="checkbox" id="saveBatch"><span>Save this batch in my account: names, addresses, phone numbers, articles and amounts. <small id="saveNote"></small></span></label>
 </div>
-${wsServices}
 <div class="ws-batch-body" id="batchDetail" hidden><div id="batchRecords"></div><div class="ws-first-label"><div id="labelPreview"></div><p class="ws-note" id="previewNote"></p></div></div>
 </section>`;
 
-ws("/workspace/", { title: wsTitle("Dashboard"), active: "dashboard", heading: "Dashboard", extraScripts: ["/src/workspace/importer.ts", "/site/dashboard.js"], body: `<p class="ws-note"><b id="hello">Welcome</b> · <span id="acctType"></span></p>
-${importCard}
-<div class="dash-grid" id="usageGrid" aria-live="polite"></div>
-<div class="ws-metrics" aria-live="polite">${metric("mShip", "ws-t-green", "package-green", "Shipments")}${metric("mRecv", "ws-t-green", "coins-navy", "Payments received")}${metric("mPend", "ws-t-gold", "file-text-navy", "Money orders pending")}${metric("mFollow", "ws-t-red", "triangle-alert-red", "Needs follow-up")}</div>
-<div class="ws-lower">
-  <section class="ws-panel" aria-labelledby="recentShip"><h2 id="recentShip"><img src="/assets/icons/package-navy.png" alt="" width="22" height="22">Latest shipments</h2>
-    <div class="ws-table" tabindex="0" role="region" aria-label="Latest shipments"><table><thead><tr><th scope="col">Article number</th><th scope="col">Age</th><th scope="col">Shipment status</th><th scope="col">Payment status</th><th scope="col" class="num">Amount (PKR)</th></tr></thead><tbody id="dashRows"></tbody></table></div>
-    <div class="ws-empty" id="dashEmpty" hidden>No shipments yet. Import a file above, then confirm its dispatch in <a href="/workspace/tracking/">Tracking</a>.</div>
-    <p><a href="/workspace/shipments/" style="color:#0d4e38;font-weight:700;text-decoration:underline">All shipments</a></p></section>
-  <div class="ws-side-panels">
-    <article class="ws-panel" id="pAging"><h3><img src="/assets/icons/clock-navy.png" alt="" width="22" height="22">Shipment aging</h3><strong>No open shipments</strong><div class="ws-warn" hidden><img src="/assets/icons/triangle-alert-amber.png" alt="" width="16" height="16"><span></span></div><p>Your own reminder levels, not official delivery times.</p></article>
-    <article class="ws-panel" id="pCmp"><h3><img src="/assets/icons/message-square-navy.png" alt="" width="22" height="22">Complaint management</h3><strong>No complaints yet</strong><p>Prepare a draft, review it, then submit it yourself through the official channel.</p></article>
-    <article class="ws-panel" id="pRecon"><h3><img src="/assets/icons/coins-navy.png" alt="" width="22" height="22">Money order reconciliation</h3><dl><dt>Received</dt><dd id="rRecv">Rs. 0</dd><dt>Outstanding</dt><dd id="rOut">Rs. 0</dd><dt>Returned shipments</dt><dd id="rRet">0</dd></dl><p id="rDecide" hidden><a href="/workspace/payments/#decide" style="color:#8c2b25;font-weight:700;text-decoration:underline"></a></p><p><a href="/workspace/payments/" style="color:#0d4e38;font-weight:700;text-decoration:underline">Open payments</a></p></article>
-  </div>
-</div>
-<div id="trackDash" aria-live="polite"></div>
-<h2>Labels and profiles</h2>
-<div class="dash-grid" aria-live="polite"><div class="stat" id="sLabels"></div><div class="stat" id="sProfiles"></div><div class="stat" id="sTotal"></div></div>
-<h2>Recent activity</h2><ul id="recent" class="activity"></ul>` });
+// EPOST-DASHBOARD-001: three sections only (figures, services, import). Details live in their modules.
+const figure = (id, tint, ic, caption, module, href) => `<a class="ws-metric ${tint}" id="${id}" data-ws="${module}" href="${href}"><img src="/assets/icons/${ic}.png" alt="" width="40" height="40"><div><span>${caption}</span><strong>0</strong><small></small></div></a>`;
+ws("/workspace/", { title: wsTitle("Dashboard"), active: "dashboard", heading: "Dashboard", extraScripts: ["/src/workspace/importer.ts", "/site/dashboard.js"], body: `<p class="ws-note ws-hello"><b id="hello">Welcome</b> · <span id="acctType"></span></p>
+<nav class="ws-status" aria-label="Your figures">${figure("mShip", "ws-t-green", "package-navy", "Shipments", "shipments", "/workspace/shipments/")}${figure("mRecv", "ws-t-green", "coins-navy", "Payments received", "payments", "/workspace/payments/#received")}${figure("mPend", "ws-t-gold", "file-text-navy", "Money Orders pending", "payments", "/workspace/payments/")}${figure("mFollow", "ws-t-red", "triangle-alert-red", "Needs follow-up", "tracking", "/workspace/tracking/")}</nav>
+${wsServices}
+${importCard}` });
+
 
 const batchBar = `<div id="batchBar" class="ws-batchbar"><span class="ws-note" role="status">Opening your batch…</span></div>`;
 ws("/workspace/labels/", { title: wsTitle("Labels"), active: "labels", heading: "Labels", extraScripts: ["/src/workspace/labels.ts", "/site/calibration.js"], body: `${batchBar}
@@ -483,6 +470,7 @@ ws("/workspace/settings/", { title: wsTitle("Settings"), active: "settings", hea
 <div id="senderBox" class="ws-sender"></div><p class="form-status ok" id="senderStatus" role="status"></p>
 <h2>Change password</h2>
 <form class="form" id="pwForm" aria-label="Change password"><label>Current password<input type="password" name="current" required autocomplete="current-password"></label><label>New password<input type="password" name="next_password" required minlength="10" maxlength="128" autocomplete="new-password"></label><label>Repeat the new password<input type="password" name="again" required minlength="10" maxlength="128" autocomplete="new-password"></label><button class="button btn-green" type="submit">Change password</button><p class="form-status" role="status"></p></form>
+<details class="card" id="activityBox"><summary>Account activity</summary><div class="dash-grid" aria-live="polite"><div class="stat" id="sLabels"></div><div class="stat" id="sProfiles"></div><div class="stat" id="sTotal"></div></div><h3>Recent activity</h3><ul id="recent" class="activity"></ul></details>
 <h2>Your data</h2><p>Download everything stored in your account, or delete the account and all of its data.</p><div class="cta-row"><button class="button btn-line" type="button" id="exportBtn">Download my data</button></div>
 <form class="form" id="deleteForm" aria-label="Delete account"><label>Password<input type="password" name="password" required autocomplete="current-password"></label><label class="check"><input type="checkbox" name="sure"><span>Delete my account and all its data permanently.</span></label><button class="button" style="background:#a52e2d;color:#fff" type="submit">Delete my account</button><p class="form-status" role="status"></p></form></div>` });
 add("/admin/", { title: "Administration | ePost.pk", description: "ePost.pk administration.", extraScripts: ["/site/admin.js"], body: `<div class="page wide"><h1>Administration</h1><p class="lede">Customer accounts and usage counts only. Shipment records, complaint text, profiles and mappings are never shown here. Every view and action on this page is recorded in the administrator log. Online payment is not enabled.</p>

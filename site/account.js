@@ -81,3 +81,20 @@ else {
   });
   $("button[type=submit]", delForm).disabled = false;
 }
+
+// Account activity (moved from the dashboard by EPOST-DASHBOARD-001): read only when the customer opens it.
+const ACTIVITY = { labels_printed: "Labels printed", labels_pdf: "Label PDF created", profile_saved: "Sender profiles saved", mapping_saved: "Column mapping saved", shipment_added: "Shipment added", shipment_removed: "Shipment removed", business_saved: "Business profile saved", shipments_imported: "Shipments imported", shipments_exported: "Shipments exported", money_orders_printed: "Money orders printed", money_orders_pdf: "Money order PDF created", payments_recorded: "Payments recorded from a file" };
+const activityBox = document.querySelector("#activityBox");
+const showActivity = async () => {
+  if (!activityBox.open) return;
+  const r = await fetch("/api/dashboard", { credentials: "same-origin" });
+  if (!r.ok) return;
+  const d = (await r.json()).dashboard, item = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  const stat = (id, value, caption) => document.querySelector(id).replaceChildren(item("b", value), item("span", caption));
+  stat("#sLabels", String(d.labels.printedTotal), d.hasData.labels ? `labels prepared (${d.labels.printedLast30Days} in 30 days)` : "No label batches yet");
+  stat("#sProfiles", String(d.senderProfiles), d.senderProfiles ? "sender profile(s) saved" : "No sender profile yet");
+  stat("#sTotal", String(d.savedMappings), d.savedMappings ? "saved column mapping(s)" : "No saved column mapping yet");
+  document.querySelector("#recent").replaceChildren(...(d.recent.length ? d.recent.map((x) => item("li", `${new Date(x.at * 1000).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" })} · ${ACTIVITY[x.type] ?? x.type}${x.count ? ` (${x.count})` : ""}`)) : [item("li", "No activity yet. Actions you take will appear here.")]));
+};
+activityBox?.addEventListener("toggle", showActivity);
+if (activityBox?.open) showActivity(); // opened before this script was listening

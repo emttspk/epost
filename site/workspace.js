@@ -48,6 +48,17 @@ function lockModules(locked) {
   main.classList.add("ws-module-locked");
 }
 
+/** EPOST-DASHBOARD-001: each module shows its own monthly allowance (the dashboard shows it on the service cards). */
+function usageLine({ plan, usage }) {
+  const [kind, key, what] = { labels: ["labels", "labelsMonth", "labels"], "money-orders": ["money", "moneyMonth", "Money Orders"], tracking: ["tracked", "trackedMonth", "tracked articles"], complaints: ["complaints", "complaintsMonth", "complaints"] }[body.dataset.workspace] ?? [];
+  const main = document.querySelector("#ws-main"), limit = plan?.[key];
+  if (!kind || !main || limit === 0 || limit === undefined) return;
+  const line = document.createElement("p"), link = Object.assign(document.createElement("a"), { href: "/workspace/plan/", textContent: "Plan and usage" });
+  line.className = "ws-note ws-usage-line";
+  line.append(`Used this month: ${usage[kind].toLocaleString("en-PK")}${limit === null ? "" : ` of ${limit.toLocaleString("en-PK")}`} ${what}. `, link);
+  main.prepend(line);
+}
+
 (async () => {
   try {
     const response = await fetch("/api/me", { credentials: "same-origin" });
@@ -60,6 +71,9 @@ function lockModules(locked) {
     document.querySelector("#wsEmail").textContent = user.email;
     if (user.role === "admin") document.querySelector("#wsAdmin").hidden = false;
     const plan = await fetch("/api/me/plan", { credentials: "same-origin" });
-    if (plan.ok) lockModules((await plan.json()).locked ?? []);
+    if (!plan.ok) return;
+    const data = await plan.json();
+    lockModules(data.locked ?? []);
+    usageLine(data);
   } catch { /* the label engine also runs locally without the account API */ }
 })();
