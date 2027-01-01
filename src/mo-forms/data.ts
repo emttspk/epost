@@ -70,9 +70,10 @@ export function shipmentForm(row: Readonly<Order>, seller: SenderProfile | undef
   const weightKg = inputs.weightKg ?? (row.weight ? Number(row.weight) / 1000 : undefined);
 
   let kind: ArticleClass | "" = prefix === "VPL" ? "letter" : prefix === "VPP" ? "parcel" : "";
-  if (prefix === "COD") {
+  if (prefix === "COD" && weightKg === undefined) review.push("No weight: strike out Letter or Parcel by hand.");
+  else if (prefix === "COD") {
     const byWeight = classifyCodWeight(weightKg);
-    if (byWeight === "review") blocked.push("COD weight is missing or above 30,000 g: review this record.");
+    if (byWeight === "review") blocked.push("COD weight is 0 or above 30,000 g: review this record.");
     else {
       kind = byWeight;
     }
@@ -96,8 +97,8 @@ export function shipmentForm(row: Readonly<Order>, seller: SenderProfile | undef
     declDate: karachiDate(now), intDate: karachiDate(now),
     intRs: figures, intPs: "00", intKind: figures, intItem: row.tracking, intTo: row.name.trim(), intToPhone: buyerPhone,
   });
-  // The class that does NOT apply is struck out.
-  return Object.freeze({ form, values, strike: kind === "letter" ? "parcel" : "letter", gross, commission, net, blocked: Object.freeze([]), review: Object.freeze(review) });
+  // The class that does NOT apply is struck out; with no weight, neither is.
+  return Object.freeze({ form, values, strike: kind === "letter" ? "parcel" : kind === "parcel" ? "letter" : "", gross, commission, net, blocked: Object.freeze([]), review: Object.freeze(review) });
 }
 
 /** All forms of one shipment. The plan's totals equal the shipment's; the shipment itself stays one record. */

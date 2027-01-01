@@ -13,8 +13,8 @@ import { SenderPicker } from "./sender";
 const GATE_OPEN = import.meta.env.VITE_ENABLE_MONEY_ORDERS !== "false";
 await startSync(["profiles", "templates", "lastMapping"]).catch(() => null);
 const work = $("#moWork"); let rows: BatchRow[] = [], picker: SenderPicker, table: RecordsTable, open: OpenBatch;
-let show: ((rows: readonly BatchRow[], selected: readonly number[], seller: SenderPicker["profile"]) => void) | undefined;
-const problem = (row: BatchRow) => rowProblem(row) ?? (labelPrefix(row.tracking) === "COD" && !row.weight ? "COD weight is missing: add it to choose Letter or Parcel." : !row.senderName ? "Sender name is missing: choose a sender." : !row.senderAddress ? "Sender address is missing: choose a sender." : undefined);
+let show: ((rows: readonly BatchRow[], selected: readonly number[], seller: SenderPicker["profile"], left: readonly string[]) => void) | undefined;
+const problem = (row: BatchRow) => rowProblem(row) ?? (!row.senderName ? "Sender name is missing: choose a sender." : !row.senderAddress ? "Sender address is missing: choose a sender." : undefined);
 const gross = (row: BatchRow) => { const result = calculateCommission(row.cod); return result.ok ? result.declaredAmount : 0; };
 const amount = (row: BatchRow) => (gross(row) ? `Rs. ${count(gross(row))}` : row.cod || "—");
 function refresh(): void {
@@ -24,7 +24,7 @@ function refresh(): void {
   const forms = ready.reduce((sum, i) => sum + planForms(labelPrefix(rows[i].tracking) === "COD" ? "cod" : "vp", gross(rows[i])).portions.length, 0);
   $("#moEligible").textContent = count(ready.length); $("#moAmount").textContent = `Rs. ${count(net)}`; $("#moCount").textContent = count(forms); $("#moFix").textContent = count(payable.filter((i) => problem(rows[i])).length);
   $("#moNone").hidden = payable.length > 0; $("#moRecords").hidden = payable.length === 0;
-  table.render(); show?.(rows, ready, picker.profile);
+  table.render(); show?.(rows, ready, picker.profile, payable.filter((i) => open.selection.has(open.rows[i]) && problem(rows[i])).map((i) => `${rows[i].tracking}: ${problem(rows[i])}`));
 }
 const correct = (i: number) => editRecord(open.store, open.info, open.rows, i, refresh, problem(rows[i]));
 async function use(next: OpenBatch): Promise<void> {

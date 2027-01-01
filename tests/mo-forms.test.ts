@@ -77,7 +77,7 @@ describe("COD: no commission, class by weight", () => {
     expect(data.values).toMatchObject({ amountBox: "10,000", figuresRs: "10,000", intRs: "10,000", intKind: "10,000", wordsEn: "Ten thousand only", wordsUr: "دس ہزار روپے", articleNo: "COD26000001" });
     expect(data.values.figuresPs).toBeUndefined();
   });
-  it("blocks a missing weight instead of inventing one", () => expect(form("COD26000001", "10000").blocked.join()).toContain("weight"));
+  it("makes the money order without a weight, striking out neither class", () => expect(form("COD26000001", "10000")).toMatchObject({ blocked: [], strike: "", net: 10_000, review: ["No weight: strike out Letter or Parcel by hand."] }));
   it("puts no weight on the Money Order screen: exactly 2 kg is simply a parcel", () => expect(form("COD26000001", "10000", { weightKg: 2 })).toMatchObject({ review: [], strike: "letter" }));
   it("needs no review above Rs. 20,000: one urgent money order carries up to Rs. 100,000", () => expect(form("COD26000001", "20001", { weightKg: 1 }).review).toEqual([]));
 });
@@ -161,7 +161,7 @@ describe("several money orders for one shipment (EPOST-MO-003)", () => {
     expect(forms.map((f) => f.values.figuresRs)).toEqual(["19,900", "19,900", "5,425"]);
     expect(plan.net).toBe(45225);
     expect(shipmentForms(row("COD26000001", "45500", { weight: "3" }), seller, {}, now).forms).toHaveLength(1);
-    expect(shipmentForms(row("COD26000001", "45500"), seller, {}, now).forms[0].blocked.join()).toContain("weight");
+    expect(shipmentForms(row("COD26000001", "45500"), seller, {}, now).forms[0]).toMatchObject({ blocked: [], strike: "" });
   });
   it("keeps the physical output equal to the established engine", () => {
     for (const key of ["halfWidthMm", "sheetHeightMm", "uniformScale"] as const) expect(MO_FORM_GEOMETRY[key]).toBe(OLD_GEOMETRY[key]);

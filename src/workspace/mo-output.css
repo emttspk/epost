@@ -7,3 +7,4 @@ body > div > img[width="1"][height="1"] { display: inline; max-width: none; heig
 .ws-mo-faces figure > div { overflow: hidden; border: 1px solid #ccc; background: #fff; }
 .ws-mo-faces iframe { width: 562px; height: 794px; border: 0; transform-origin: top left; }
 #mobForm fieldset { border: 1px solid #ddd; margin: 0 0 12px; padding: 12px; }
+.ws-popup { width: min(460px, calc(100vw - 24px)); overflow-wrap: anywhere; }
