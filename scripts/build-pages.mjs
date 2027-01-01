@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 const OFFICIAL_TRACK = "https://ep.gov.pk/track.asp";
 const OFFICIAL_COMPLAINTS = "https://ep.gov.pk/complaints.asp";
-const logo = (cls = "", w = 211, h = 70) => `<picture><source type="image/webp" srcset="/assets/brand/epost-logo-640.webp 640w, /assets/brand/epost-logo-1086.webp 1086w" sizes="${w}px"><img ${cls ? `class="${cls}" ` : ""}src="/assets/brand/epost-logo.png" alt="ePost.pk" width="${w}" height="${h}"></picture>`;
+const logo = (cls = "", w = 211, h = 70) => `<picture><source type="image/webp" srcset="/assets/brand/epost-logo-navy-640.webp 640w, /assets/brand/epost-logo-navy-1086.webp 1086w" sizes="${w}px"><img ${cls ? `class="${cls}" ` : ""}src="/assets/brand/epost-logo-navy.png" alt="ePost.pk" width="${w}" height="${h}"></picture>`;
 const icon = (name) => `<img src="/assets/icons/${name}.png" alt="" width="48" height="48">`;
 
 // EPOST-006A permanent owner-approved service sequence (protected protocol): Labels, Money Orders, Tracking, Complaints — everywhere.
@@ -25,7 +25,7 @@ export const WORKSPACE_NAV = [
 
 /** The one shell every workspace module shares: dark green sidebar, golden active item, account menu, ivory canvas. */
 export function workspaceShell({ active, heading, body, flush = false }) {
-  const items = WORKSPACE_NAV.map(([id, href, label, ic]) => `<a href="${href}" data-ws="${id}" title="${label}"${id === active ? ' aria-current="page"' : ""}><img class="ws-ic-off" src="/assets/icons/${ic}-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/${ic}-green.png" alt="" width="22" height="22">${label}${id === "money-orders" && !MO_ENABLED ? '<span class="ws-soon">Soon</span>' : ""}</a>`).join("");
+  const items = WORKSPACE_NAV.map(([id, href, label, ic]) => `<a href="${href}" data-ws="${id}" title="${label}"${id === active ? ' aria-current="page"' : ""}><img class="ws-ic-off" src="/assets/icons/${ic}-white.png" alt="" width="22" height="22"><img class="ws-ic-on" src="/assets/icons/${ic}-navy.png" alt="" width="22" height="22">${label}${id === "money-orders" && !MO_ENABLED ? '<span class="ws-soon">Soon</span>' : ""}</a>`).join("");
   return `<a class="ws-skip" href="#ws-main">Skip to content</a>
 <aside class="ws-side" id="ws-side" aria-label="Workspace">
   <a class="ws-brand" href="/workspace/" aria-label="ePost.pk workspace dashboard">${logo("brand-logo", 170, 56)}</a>
@@ -54,8 +54,8 @@ function workspaceLayout({ path, title, active, heading, body, extraScripts = []
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#062e23">
-<link rel="icon" type="image/png" href="/assets/icons/package-green.png">
+<meta name="theme-color" content="#0a284e">
+<link rel="icon" type="image/png" href="/assets/icons/package-navy.png">
 ${siteCss ? '<link rel="stylesheet" href="/site/site.css">\n' : ""}<link rel="stylesheet" href="/site/workspace.css">${extraCss.map((href) => `\n<link rel="stylesheet" href="${href}">`).join("")}
 </head>
 <body class="ws" data-workspace="${active}">
@@ -67,7 +67,7 @@ ${extraScripts.map((src) => `<script type="module" src="${src}"></script>`).join
 `;
 }
 
-function layout({ path, title, description, body, extraScripts = [], mainClass = "" }) {
+function layout({ path, title, description, body, extraScripts = [], extraCss = [], mainClass = "" }) {
   const nav = [["/#services", "Products"], ["/#how", "How it works"], ["/early-access/", "Early access"], ["/help/", "Help"]]
     .map(([href, label]) => `<a href="${href}">${label}</a>`).join("");
   return `<!doctype html>
@@ -77,11 +77,11 @@ function layout({ path, title, description, body, extraScripts = [], mainClass =
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="description" content="${description}">
-<meta name="theme-color" content="#062e23">
+<meta name="theme-color" content="#0a284e">
 <link rel="canonical" href="https://epost.pk${path}">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:type" content="website"><meta property="og:url" content="https://epost.pk${path}">
-<link rel="icon" type="image/png" href="/assets/icons/package-green.png">
-<link rel="stylesheet" href="/site/site.css">
+<link rel="icon" type="image/png" href="/assets/icons/package-navy.png">
+<link rel="stylesheet" href="/site/site.css">${extraCss.map((href) => `\n<link rel="stylesheet" href="${href}">`).join("")}
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -107,7 +107,7 @@ ${extraScripts.map((src) => `<script type="module" src="${src}"></script>`).join
 }
 
 const badge = (kind, text) => `<span class="badge ${kind}">${text}</span>`;
-const service = (id, cls, href, ic, name, line, status) => `<a class="service ${cls}" id="${id}" data-service="${id}" href="${href}"><div><div class="service-title">${icon(ic)}<h2>${name}</h2></div>${status}</div><div class="service-bottom"><p>${line}</p><img class="round-arrow" src="/assets/icons/arrow-right-green.png" alt="" width="34" height="34"></div></a>`;
+const service = (id, cls, href, ic, name, line, status) => `<a class="service ${cls}" id="${id}" data-service="${id}" href="${href}"><div><div class="service-title">${icon(ic)}<h2>${name}</h2></div>${status}</div><div class="service-bottom"><p>${line}</p><img class="round-arrow" src="/assets/icons/arrow-right-navy.png" alt="" width="34" height="34"></div></a>`;
 const status = (cls, label, kind) => `<span class="status ${cls}">${kind ? `<img src="/assets/icons/${kind}.png" alt="" width="14" height="14">` : ""}${label}</span>`;
 
 const home = `
@@ -117,18 +117,28 @@ const home = `
     <p class="hero-label">Built for businesses using Pakistan Post.</p>
     <p class="hero-description">Print your labels, prepare money orders, track shipments and manage complaints in one workspace. Follow up on delays and reconcile payments.</p>
     <div class="hero-actions hero-account">
-      <a class="button hero-primary" href="/register/" data-journey="register">Create free account<img src="/assets/icons/arrow-right-green.png" alt="" width="20" height="20"></a>
+      <a class="button hero-primary" href="/register/" data-journey="register">Create free account<img src="/assets/icons/arrow-right-white.png" alt="" width="20" height="20"></a>
       <a class="button hero-secondary hero-signin" href="/login/" data-journey="signin">Sign in</a>
     </div>
     <p class="independence">Independent software, not affiliated with Pakistan Post.</p>
   </div>
-  <div class="hero-image"><picture><source type="image/webp" srcset="/assets/hero/dispatch-workspace-640.webp 640w, /assets/hero/dispatch-workspace-960.webp 960w, /assets/hero/dispatch-workspace-1536.webp 1536w" sizes="(max-width:760px) 100vw, 61vw"><img src="/assets/hero/dispatch-workspace-960.webp" alt="Illustration of a Pakistani dispatch shop with a laptop, a normal A4 laser printer, a thermal barcode printer, parcels and a prepared shipping sheet." width="1536" height="1024" fetchpriority="high"></picture></div>
+  <div class="hero-scene">
+    <div class="scene" role="img" aria-label="Illustration: a label printer prints a sample shipping label, the label goes onto a parcel, and the parcel is dispatched.">
+      <div class="printer"><span class="printer-name">ePost<b>.pk</b></span><i class="printer-light"></i><i class="printer-slot"></i></div>
+      <div class="feed"><div class="slip"><b>VPL00000001</b><i class="bars"></i><span>Sample Customer<br>Lahore</span><em>SAMPLE</em></div></div>
+      <div class="track"><div class="parcel"><div class="parcel-label">VPL00000001<i class="bars"></i></div></div></div>
+      <svg class="van" viewBox="0 0 128 84" aria-hidden="true" focusable="false"><rect x="0" y="4" width="82" height="64" rx="8" fill="#c22237"/><path d="M82 22h22l20 24v22H82z" fill="#e9eef8"/><path d="M88 28h14l13 17H88z" fill="#1f5aa6"/><path d="M12 24h58v30H12z" fill="#fff"/><path d="M12 24l29 18 29-18" fill="none" stroke="#1f5aa6" stroke-width="4"/><circle cx="24" cy="70" r="12" fill="#14213d"/><circle cx="24" cy="70" r="4" fill="#e9eef8"/><circle cx="102" cy="70" r="12" fill="#14213d"/><circle cx="102" cy="70" r="4" fill="#e9eef8"/></svg>
+      <div class="belt"></div>
+    </div>
+    <ol class="scene-steps" aria-label="The work, step by step"><li>Upload file</li><li>Print labels</li><li>Prepare Money Orders</li><li>Dispatch shipment</li><li>Track shipment</li></ol>
+    <label class="scene-pause"><input type="checkbox"> Pause animation</label>
+  </div>
 </section>
 <section id="services" class="services container" aria-label="Four postal business tools" data-service-order>
-  ${service("labels", "entry", "/labels/", "printer-green", "Labels", "Print shipping labels", badge("early", "Early access · single and bulk printing"))}
+  ${service("labels", "entry", "/labels/", "printer-navy", "Labels", "Print shipping labels", badge("early", "Early access · single and bulk printing"))}
   ${service("money-orders", "entry", "/money-orders/", "coins-amber", "Money Orders", "Prepare Money Orders", badge(MO_ENABLED ? "early" : "soon", MO_ENABLED ? "Early access" : "Coming soon"))}
-  ${service("tracking", "premium", "/tracking/", "map-pin-green", "Tracking", "Track shipments", badge("early", "Early access · your own records"))}
-  ${service("complaints", "premium", "/complaints/", "message-square-green", "Complaints", "Lodge complaints", badge("early", "Early access · draft and handoff"))}
+  ${service("tracking", "premium", "/tracking/", "map-pin-navy", "Tracking", "Track shipments", badge("early", "Early access · your own records"))}
+  ${service("complaints", "premium", "/complaints/", "message-square-navy", "Complaints", "Lodge complaints", badge("early", "Early access · draft and handoff"))}
 </section>
 <section class="container" aria-labelledby="print-title" style="margin-block:10px 40px">
   <div class="card-grid">
@@ -142,37 +152,37 @@ const home = `
   <div class="dashboard-frame">
     <aside class="dash-sidebar" aria-label="Illustrative workspace navigation">
       <div class="dash-brand">${logo("", 155, 52)}</div>
-      <div class="dash-nav" data-sidebar-order>${WORKSPACE_NAV.map(([id, , label, ic], i) => `<div data-ws="${id}"${i === 0 ? ' class="nav-active"' : ""}><img src="/assets/icons/${ic}-${i === 0 ? "green" : "white"}.png" alt="" width="22" height="22">${label}</div>`).join("")}</div>
+      <div class="dash-nav" data-sidebar-order tabindex="0" role="region" aria-label="Demonstration workspace menu; scroll horizontally on small screens">${WORKSPACE_NAV.map(([id, , label, ic], i) => `<div data-ws="${id}"${i === 0 ? ' class="nav-active"' : ""}><img src="/assets/icons/${ic}-${i === 0 ? "navy" : "white"}.png" alt="" width="22" height="22">${label}</div>`).join("")}</div>
     </aside>
     <div class="dashboard-main">
       <p class="sample-note"><b>Demonstration data</b> · not real shipments, payments or customers</p>
       <div class="metrics">
-        <article class="metric tint-green"><img src="/assets/icons/package-green.png" alt="" width="37" height="37"><div><span>Shipments</span><strong>248</strong></div></article>
-        <article class="metric tint-green"><img src="/assets/icons/coins-green.png" alt="" width="37" height="37"><div><span>Payments received</span><strong>Rs. 82,450</strong></div></article>
-        <article class="metric tint-gold"><img src="/assets/icons/file-text-green.png" alt="" width="37" height="37"><div><span>Money orders pending</span><strong>Rs. 31,200</strong></div></article>
+        <article class="metric tint-green"><img src="/assets/icons/package-navy.png" alt="" width="37" height="37"><div><span>Shipments</span><strong>248</strong></div></article>
+        <article class="metric tint-green"><img src="/assets/icons/coins-navy.png" alt="" width="37" height="37"><div><span>Payments received</span><strong>Rs. 82,450</strong></div></article>
+        <article class="metric tint-gold"><img src="/assets/icons/file-text-navy.png" alt="" width="37" height="37"><div><span>Money orders pending</span><strong>Rs. 31,200</strong></div></article>
         <article class="metric tint-red"><img src="/assets/icons/triangle-alert-red.png" alt="" width="37" height="37"><div><span>Needs follow-up</span><strong>12</strong></div></article>
       </div>
       <div class="dashboard-lower">
         <div class="table-panel" tabindex="0" role="region" aria-label="Demonstration shipments table; scroll horizontally on small screens">
           <table><thead><tr><th scope="col">Article reference</th><th scope="col">Age</th><th scope="col">Shipment status</th><th scope="col">Payment status</th><th scope="col" class="amount">Amount (PKR)</th></tr></thead><tbody>
-          <tr><td>VPL-DEMO-01</td><td>3 days</td><td>${status("received", "Delivered", "check-green")}</td><td>${status("received", "Received", "check-green")}</td><td class="amount">Rs. 550</td></tr>
+          <tr><td>VPL-DEMO-01</td><td>3 days</td><td>${status("received", "Delivered", "check-navy")}</td><td>${status("received", "Received", "check-navy")}</td><td class="amount">Rs. 550</td></tr>
           <tr><td>VPP-DEMO-02</td><td>9 days</td><td>${status("transit", "In transit", "truck-blue")}</td><td>${status("pending", "Pending")}</td><td class="amount">Rs. 1,250</td></tr>
           <tr><td>VPL-DEMO-03</td><td>15 days</td><td>${status("returned", "Returned", "undo-red")}</td><td>${status("returned", "Returned")}</td><td class="amount">Rs. 850</td></tr>
-          <tr><td>RL-DEMO-04</td><td>5 days</td><td>${status("received", "Delivered", "check-green")}</td><td>${status("pending", "Pending")}</td><td class="amount">Rs. 2,400</td></tr>
+          <tr><td>RL-DEMO-04</td><td>5 days</td><td>${status("received", "Delivered", "check-navy")}</td><td>${status("pending", "Pending")}</td><td class="amount">Rs. 2,400</td></tr>
           </tbody></table>
           <p class="table-caption">Four demonstration rows; the summary values above are not totals of these rows.</p>
         </div>
         <div class="side-panels">
-          <article class="mini-panel"><h3><img src="/assets/icons/package-green.png" alt="" width="23" height="23">Shipment aging</h3><strong>Review shipments aged 15 days</strong><div class="warning"><img src="/assets/icons/triangle-alert-amber.png" alt="" width="17" height="17">Example reminder, set by you</div></article>
-          <article class="mini-panel"><h3><img src="/assets/icons/message-square-green.png" alt="" width="23" height="23">Complaint management</h3><strong>1 draft for review</strong><p>Review it, then submit through the official channel.</p></article>
-          <article class="mini-panel"><h3><img src="/assets/icons/coins-green.png" alt="" width="23" height="23">Money order reconciliation</h3><dl><dt>Received</dt><dd>Rs. 82,450</dd><dt>Outstanding</dt><dd>Rs. 31,200</dd><dt>Returned</dt><dd>Rs. 850</dd></dl></article>
+          <article class="mini-panel"><h3><img src="/assets/icons/package-navy.png" alt="" width="23" height="23">Shipment aging</h3><strong>Review shipments aged 15 days</strong><div class="warning"><img src="/assets/icons/triangle-alert-amber.png" alt="" width="17" height="17">Example reminder, set by you</div></article>
+          <article class="mini-panel"><h3><img src="/assets/icons/message-square-navy.png" alt="" width="23" height="23">Complaint management</h3><strong>1 draft for review</strong><p>Review it, then submit through the official channel.</p></article>
+          <article class="mini-panel"><h3><img src="/assets/icons/coins-navy.png" alt="" width="23" height="23">Money order reconciliation</h3><dl><dt>Received</dt><dd>Rs. 82,450</dd><dt>Outstanding</dt><dd>Rs. 31,200</dd><dt>Returned</dt><dd>Rs. 850</dd></dl></article>
         </div>
       </div>
     </div>
   </div>
   <p class="capability-note">This dashboard is a demonstration. Statuses and payments will come only from records you enter or authorised sources. No live postal integration is shown or implied.</p>
 </section>
-<section id="how" class="container how"><h2>Prepare, print, book and follow up</h2><div class="flow"><div><img src="/assets/icons/file-text-green.png" alt="" width="31" height="31"><b>Import shipments</b><span>Enter or import your own records.</span></div><div><img src="/assets/icons/printer-green.png" alt="" width="31" height="31"><b>Prepare &amp; print</b><span>Prepare shipping labels on your own printer.</span></div><div><img src="/assets/icons/package-green.png" alt="" width="31" height="31"><b>Book at the post office</b><span>Booking stays with the postal operator.</span></div><div><img src="/assets/icons/map-pin-green.png" alt="" width="31" height="31"><b>Follow up</b><span>Review shipment and payment records.</span></div></div></section>
+<section id="how" class="container how"><h2>Prepare, print, book and follow up</h2><div class="flow"><div><img src="/assets/icons/file-text-navy.png" alt="" width="31" height="31"><b>Import shipments</b><span>Enter or import your own records.</span></div><div><img src="/assets/icons/printer-navy.png" alt="" width="31" height="31"><b>Prepare &amp; print</b><span>Prepare shipping labels on your own printer.</span></div><div><img src="/assets/icons/package-navy.png" alt="" width="31" height="31"><b>Book at the post office</b><span>Booking stays with the postal operator.</span></div><div><img src="/assets/icons/map-pin-navy.png" alt="" width="31" height="31"><b>Follow up</b><span>Review shipment and payment records.</span></div></div></section>
 <section id="early-access" class="container early"><div><h2>Start managing your postal business.</h2><p>Free early access. No payment details are asked for and no subscription is active. <a href="/register/" style="text-decoration:underline;font-weight:700">Create your free account</a> to save sender profiles and shipment records, or just leave your email to hear about new tools.</p><form class="early-form" data-api="/api/early-access" aria-label="Join early access"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><input type="email" name="email" required maxlength="160" autocomplete="email" placeholder="Your email address" aria-label="Email address"><input type="hidden" name="source" value="home"><label class="check"><input type="checkbox" name="consent" required><span>I agree to be contacted about early access (see the <a href="/privacy/">privacy policy</a>).</span></label><button class="button hero-primary" type="submit">Join free early access</button><p class="form-status" role="status" aria-live="polite"></p></form></div><div class="early-note">Free early access. One free account opens one workspace with Labels, Money Orders, Tracking and Complaints.</div></section>
 `;
 
@@ -183,7 +193,7 @@ export const safeForms = (html) => html.replace(/<form(?![^>]*\bmethod=)/gu, '<f
   /type="password"|name="token"|data-auth=/u.test(form) ? form.replace(/type="submit"(?! disabled)/gu, 'type="submit" disabled') : form);
 const add = (path, page) => pages.push([path, layout({ path, ...page })]);
 
-add("/", { title: "ePost.pk | Labels, Money Orders, Tracking & Complaints", description: "Independent software for businesses using Pakistan Post: print shipping labels, prepare money orders, follow up shipments and prepare complaints. Free early access.", body: home });
+add("/", { title: "ePost.pk | Labels, Money Orders, Tracking & Complaints", description: "Independent software for businesses using Pakistan Post: print shipping labels, prepare money orders, follow up shipments and prepare complaints. Free early access.", body: home, extraCss: ["/site/scene.css"] });
 
 const product = (name, lead, availability, sections, cta) => `<div class="page"><p>${availability}</p><h1>${name}</h1><p class="lede">${lead}</p>${sections}<div class="cta-row">${cta}</div></div>`;
 
@@ -321,10 +331,10 @@ const wsPages = [];
 const ws = (path, page) => wsPages.push([path, workspaceLayout({ path, ...page })]);
 const wsTitle = (name) => `${name} | ePost.pk workspace`;
 const wsServices = `<nav class="ws-services" aria-label="Services" data-service-order>
-<a class="ws-service" data-service="labels" href="/workspace/labels/"><img src="/assets/icons/printer-green.png" alt="" width="28" height="28"><span>Labels<small>Single and bulk printing</small></span></a>
+<a class="ws-service" data-service="labels" href="/workspace/labels/"><img src="/assets/icons/printer-navy.png" alt="" width="28" height="28"><span>Labels<small>Single and bulk printing</small></span></a>
 <a class="ws-service" data-service="money-orders" href="/workspace/money-orders/"><img src="/assets/icons/coins-amber.png" alt="" width="28" height="28"><span>Money Orders<small>${MO_ENABLED ? "Prepare and print details" : "Opens after validation"}</small></span></a>
-<a class="ws-service" data-service="tracking" href="/workspace/tracking/"><img src="/assets/icons/map-pin-green.png" alt="" width="28" height="28"><span>Tracking<small>Bulk shipment follow-up</small></span></a>
-<a class="ws-service" data-service="complaints" href="/workspace/complaints/"><img src="/assets/icons/message-square-green.png" alt="" width="28" height="28"><span>Complaints<small>Pending deliveries only</small></span></a>
+<a class="ws-service" data-service="tracking" href="/workspace/tracking/"><img src="/assets/icons/map-pin-navy.png" alt="" width="28" height="28"><span>Tracking<small>Bulk shipment follow-up</small></span></a>
+<a class="ws-service" data-service="complaints" href="/workspace/complaints/"><img src="/assets/icons/message-square-navy.png" alt="" width="28" height="28"><span>Complaints<small>Pending deliveries only</small></span></a>
 </nav>`;
 const mini = (id, tint, caption) => `<article class="ws-metric ${tint}"><div><span>${caption}</span><strong id="${id}">0</strong></div></article>`;
 /** A part of the public Tracking page markup, reused so both pages share one definition of the shipment list. */
@@ -350,16 +360,16 @@ ${wsServices}
 ws("/workspace/", { title: wsTitle("Dashboard"), active: "dashboard", heading: "Dashboard", extraScripts: ["/src/workspace/importer.ts", "/site/dashboard.js"], body: `<p class="ws-note"><b id="hello">Welcome</b> · <span id="acctType"></span></p>
 ${importCard}
 <div class="dash-grid" id="usageGrid" aria-live="polite"></div>
-<div class="ws-metrics" aria-live="polite">${metric("mShip", "ws-t-green", "package-green", "Shipments")}${metric("mRecv", "ws-t-green", "coins-green", "Payments received")}${metric("mPend", "ws-t-gold", "file-text-green", "Money orders pending")}${metric("mFollow", "ws-t-red", "triangle-alert-red", "Needs follow-up")}</div>
+<div class="ws-metrics" aria-live="polite">${metric("mShip", "ws-t-green", "package-green", "Shipments")}${metric("mRecv", "ws-t-green", "coins-navy", "Payments received")}${metric("mPend", "ws-t-gold", "file-text-navy", "Money orders pending")}${metric("mFollow", "ws-t-red", "triangle-alert-red", "Needs follow-up")}</div>
 <div class="ws-lower">
-  <section class="ws-panel" aria-labelledby="recentShip"><h2 id="recentShip"><img src="/assets/icons/package-green.png" alt="" width="22" height="22">Latest shipments</h2>
+  <section class="ws-panel" aria-labelledby="recentShip"><h2 id="recentShip"><img src="/assets/icons/package-navy.png" alt="" width="22" height="22">Latest shipments</h2>
     <div class="ws-table" tabindex="0" role="region" aria-label="Latest shipments"><table><thead><tr><th scope="col">Article number</th><th scope="col">Age</th><th scope="col">Shipment status</th><th scope="col">Payment status</th><th scope="col" class="num">Amount (PKR)</th></tr></thead><tbody id="dashRows"></tbody></table></div>
     <div class="ws-empty" id="dashEmpty" hidden>No shipments yet. Import a file above, then confirm its dispatch in <a href="/workspace/tracking/">Tracking</a>.</div>
     <p><a href="/workspace/shipments/" style="color:#0d4e38;font-weight:700;text-decoration:underline">All shipments</a></p></section>
   <div class="ws-side-panels">
-    <article class="ws-panel" id="pAging"><h3><img src="/assets/icons/clock-green.png" alt="" width="22" height="22">Shipment aging</h3><strong>No open shipments</strong><div class="ws-warn" hidden><img src="/assets/icons/triangle-alert-amber.png" alt="" width="16" height="16"><span></span></div><p>Your own reminder levels, not official delivery times.</p></article>
-    <article class="ws-panel" id="pCmp"><h3><img src="/assets/icons/message-square-green.png" alt="" width="22" height="22">Complaint management</h3><strong>No complaints yet</strong><p>Prepare a draft, review it, then submit it yourself through the official channel.</p></article>
-    <article class="ws-panel" id="pRecon"><h3><img src="/assets/icons/coins-green.png" alt="" width="22" height="22">Money order reconciliation</h3><dl><dt>Received</dt><dd id="rRecv">Rs. 0</dd><dt>Outstanding</dt><dd id="rOut">Rs. 0</dd><dt>Returned shipments</dt><dd id="rRet">0</dd></dl><p id="rDecide" hidden><a href="/workspace/payments/#decide" style="color:#8c2b25;font-weight:700;text-decoration:underline"></a></p><p><a href="/workspace/payments/" style="color:#0d4e38;font-weight:700;text-decoration:underline">Open payments</a></p></article>
+    <article class="ws-panel" id="pAging"><h3><img src="/assets/icons/clock-navy.png" alt="" width="22" height="22">Shipment aging</h3><strong>No open shipments</strong><div class="ws-warn" hidden><img src="/assets/icons/triangle-alert-amber.png" alt="" width="16" height="16"><span></span></div><p>Your own reminder levels, not official delivery times.</p></article>
+    <article class="ws-panel" id="pCmp"><h3><img src="/assets/icons/message-square-navy.png" alt="" width="22" height="22">Complaint management</h3><strong>No complaints yet</strong><p>Prepare a draft, review it, then submit it yourself through the official channel.</p></article>
+    <article class="ws-panel" id="pRecon"><h3><img src="/assets/icons/coins-navy.png" alt="" width="22" height="22">Money order reconciliation</h3><dl><dt>Received</dt><dd id="rRecv">Rs. 0</dd><dt>Outstanding</dt><dd id="rOut">Rs. 0</dd><dt>Returned shipments</dt><dd id="rRet">0</dd></dl><p id="rDecide" hidden><a href="/workspace/payments/#decide" style="color:#8c2b25;font-weight:700;text-decoration:underline"></a></p><p><a href="/workspace/payments/" style="color:#0d4e38;font-weight:700;text-decoration:underline">Open payments</a></p></article>
   </div>
 </div>
 <div id="trackDash" aria-live="polite"></div>
@@ -442,12 +452,12 @@ const shipFilters = (id, payment = true) => `<form id="${id}" class="ws-filters"
 const shipTable = (id, label) => `<div class="ws-panel"><div class="ws-table" tabindex="0" role="region" aria-label="${label}"><table><thead><tr><th scope="col">Article number</th><th scope="col">Dispatched</th><th scope="col">Age / level</th><th scope="col">Shipment status</th><th scope="col">Payment status</th><th scope="col">Recipient / destination</th><th scope="col" class="num">Amount (PKR)</th><th scope="col">Official tracking</th></tr></thead><tbody id="${id}"></tbody></table></div><div class="ws-empty" id="${id}Empty" hidden></div><div class="ws-pager"><button class="small-btn" type="button" data-pager="prev">Previous</button><span role="status" data-pager="info"></span><button class="small-btn" type="button" data-pager="next">Next</button></div></div>`;
 
 ws("/workspace/shipments/", { title: wsTitle("Shipments"), active: "shipments", heading: "Shipments", extraScripts: ["/site/registers.js"], body: `<p class="ws-note">Every shipment you recorded or imported, with the status you recorded and its age. Add, import and update shipments in <a href="/workspace/tracking/" style="text-decoration:underline">Tracking</a>.</p>
-<div class="ws-metrics" id="shipStats">${metric("kTotal", "ws-t-green", "package-green", "Shipments")}${metric("kTransit", "ws-t-blue", "truck-blue", "Awaiting delivery")}${metric("kDelivered", "ws-t-green", "check-green", "Delivered")}${metric("kReturned", "ws-t-red", "undo-red", "Returned")}</div>
+<div class="ws-metrics" id="shipStats">${metric("kTotal", "ws-t-green", "package-navy", "Shipments")}${metric("kTransit", "ws-t-blue", "truck-blue", "Awaiting delivery")}${metric("kDelivered", "ws-t-green", "check-navy", "Delivered")}${metric("kReturned", "ws-t-red", "undo-red", "Returned")}</div>
 ${shipFilters("shipFilters")}${shipTable("shipRows", "Your shipments")}
 <div class="ws-actions"><a class="ws-btn" id="shipExport" href="/api/shipments/export">Export as CSV</a></div>` });
 
 ws("/workspace/payments/", { title: wsTitle("Payments"), active: "payments", heading: "Payments", extraScripts: ["/site/payments.js"], body: `<p class="ws-note">Record what you received for each shipment. ePost.pk keeps the record only; it moves no money.</p>
-<div class="ws-metrics" id="payStats">${metric("kOut", "ws-t-gold", "file-text-green", "Open")}${metric("kRecv", "ws-t-green", "coins-green", "Received")}${metric("kRet", "ws-t-blue", "undo-red", "Closed by return")}${metric("kDecide", "ws-t-red", "triangle-alert-amber", "Needs your decision")}</div>
+<div class="ws-metrics" id="payStats">${metric("kOut", "ws-t-gold", "file-text-navy", "Open")}${metric("kRecv", "ws-t-green", "coins-navy", "Received")}${metric("kRet", "ws-t-blue", "undo-red", "Closed by return")}${metric("kDecide", "ws-t-red", "triangle-alert-amber", "Needs your decision")}</div>
 <form id="payFilters" class="ws-filters"><label>Search<input type="search" name="q" placeholder="Article, name, city" maxlength="60"></label><label>Show<select name="money"><option value="due" selected>Open</option><option value="conflict">Needs your decision</option><option value="received">Received</option><option value="returned">Closed by return</option><option value="any">All with an amount</option></select></label><label>Dispatched from<input type="date" name="from"></label><label>to<input type="date" name="to"></label></form>
 <div class="ws-panel"><div class="ws-table" tabindex="0" role="region" aria-label="Payments by shipment"><table><thead><tr><th scope="col">Article number</th><th scope="col">Dispatched</th><th scope="col">Shipment</th><th scope="col">Payment</th><th scope="col" class="num">Expected</th><th scope="col" class="num">Received</th><th scope="col" class="num">Open</th><th scope="col">Action</th></tr></thead><tbody id="payRows"></tbody></table></div><div class="ws-empty" id="payRowsEmpty" hidden></div><div class="ws-pager"><button class="small-btn" type="button" data-pager="prev">Previous</button><span role="status" data-pager="info"></span><button class="small-btn" type="button" data-pager="next">Next</button></div></div>
 <div class="ws-actions"><a class="ws-btn" href="/workspace/tracking/#statusBox">Use a payments file</a><a class="ws-btn" id="payExport" href="/api/payments/export">Export payment history</a></div>

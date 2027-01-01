@@ -206,6 +206,22 @@ try {
   assert.match(await kb.evaluate(() => document.activeElement.textContent), /skip/i);
   pass("S14 skip link is the first focusable element");
 
+  // EPOST-THEME-002: the airmail home page on phones: the animation runs, can be paused, stops for reduced motion, and nothing is clipped
+  for (const width of [320, 390]) {
+    const c = await browser.newContext({ viewport: { width, height: 700 }, extraHTTPHeaders: stage }), p = await c.newPage();
+    await p.goto(base + "/", { waitUntil: "networkidle" });
+    const running = () => p.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
+    assert.ok((await running()) >= 5, "the hero animation runs");
+    const edges = await p.evaluate(() => Object.fromEntries([".scene", ".parcel", ".van", ".dashboard-main", ".metrics"].map((s) => [s, Math.round(document.querySelector(s).getBoundingClientRect()[s === ".parcel" ? "width" : "right"])])));
+    for (const part of [".scene", ".van", ".dashboard-main", ".metrics"]) assert.ok(edges[part] <= width, `${part} is clipped at ${width}px (${edges[part]})`);
+    assert.ok((await p.locator(".hero a.hero-primary").boundingBox()).y < 700, "the main action is on the first screen");
+    await p.locator(".scene-pause input").check(); await p.waitForTimeout(300); assert.equal(await running(), 0, "pause stops the animation");
+    await p.emulateMedia({ reducedMotion: "reduce" }); await p.reload({ waitUntil: "networkidle" });
+    assert.equal(await running(), 0, "reduced motion"); assert.ok(await p.locator(".parcel").isVisible() && await p.locator(".van").isVisible() && await p.locator(".printer").isVisible(), "still picture");
+    await c.close();
+  }
+  pass("S17 airmail hero on phones: animation, pause, reduced motion, nothing clipped");
+
   // 10. headers file, robots, security configuration
   const headers = readFileSync(join(project, "public/_headers"), "utf8");
   for (const needle of ["Content-Security-Policy", "default-src 'self'", "X-Content-Type-Options: nosniff", "Strict-Transport-Security", "frame-ancestors"]) assert.ok(headers.includes(needle) || headers.includes(needle.replace("frame-ancestors", "X-Frame-Options")), `_headers missing ${needle}`);
