@@ -4,7 +4,7 @@ The single authoritative rule file is [AGENTS.md](AGENTS.md). This page only lis
 
 - **Accounts:** GitHub `emttspk/epost`, Cloudflare account `dd397cd2f671b5ece7e36218146efc98`, zone `epost.pk`. Never use Garden Shop, Free Seeds, Hoja, Meta, WhatsApp or any other project's resources. No fallback account.
 - **Secrets:** never in Git, logs, screenshots or chat. Tokens live in Windows Credential Manager, entered through `scripts/epost-set-credential.ps1`.
-- **Design:** the approved master design in `design/master/` is locked.
+- **Design (EPOST-THEME-002, owner 2027-01-01):** the airmail theme (navy, red, blue, white) with the label-roll and parcel-conveyor home hero replaces the green master design; logo shape unchanged. Change only with the owner. See [docs/THEME_SPECIFICATION.md](docs/THEME_SPECIFICATION.md).
 - **Public wording:** independent service; no Pakistan Post affiliation or integration claim; no "MO-51" text; demonstration data labelled.
 - **Printing:** every label and Money Order value comes from the customer's file or profile. Physical printing is reported only with physical evidence. Money Orders use the three approved forms (the earlier reference record `docs/MONEY_ORDER_PARITY.json` covers the retired engine); Builds made on the owner's machine draw the complete form (owner, 2027-01-01); physical validation is pending.
 - **Launch:** free access; no billing; Money Orders are available in the registered workspace (owner, EPOST-MO-004). Customer accounts: see [docs/ACCOUNT_ARCHITECTURE.md](docs/ACCOUNT_ARCHITECTURE.md). See [docs/LAUNCH_CONFIGURATION.md](docs/LAUNCH_CONFIGURATION.md).

@@ -12,3 +12,7 @@ Change label or Money Order output only with the owner's approval and new eviden
 - The official artwork is never committed. A build puts it in one file, `/workspace/mo-artwork.json`, which needs a signed-in session. A signed-in
   customer can still obtain it.
 - Unresolved until there is evidence: physical printing, the right to use the forms, postal acceptance.
+
+## Owner report (2027-01-01)
+
+The owner reports using their own printed forms for three years, and that the article barcodes are tracked in the postal system; the owner does not treat form use or barcodes as a launch issue. This is the owner's operating experience, not a print test of this software recorded here.

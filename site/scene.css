@@ -1,0 +1,53 @@
+/* EPOST-THEME-002 home page hero: A's label-roll layout with C's parcel conveyor. CSS only, no script, no image requests.
+   The rules outside the motion query are the complete still picture; motion is added only when the visitor allows it. */
+.hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:min(1480px,calc(100% - 32px));margin:12px auto 0;border-radius:28px;min-height:520px;background:linear-gradient(160deg,#0f3363,#0a284e 55%,#08203f)}
+.hero-copy{padding:clamp(34px,4.5vw,66px) 24px 44px clamp(22px,4vw,64px)}.hero-copy::after{display:none}
+.hero h1 span{color:#ff8a96}.hero-label{background:#fff;color:#0a284e}.hero-description{color:#dfe8f8}
+.hero-scene{position:relative;min-width:0;align-self:end;padding:26px 16px 16px;display:grid;gap:12px}
+.scene{--belt:16px;--parcel-w:118px;--parcel-h:86px;--mid:36%;--drop:104px;position:relative;height:292px;overflow:hidden}
+.scene i,.scene b,.scene em{font-style:normal}
+.printer{position:absolute;z-index:3;top:0;left:calc(var(--mid) - 105px);width:210px;height:96px;border-radius:22px 22px 14px 14px;background:linear-gradient(180deg,#f7f9fd,#cfd8ea);box-shadow:0 12px 26px #0006;color:#0a284e}
+.printer-name{position:absolute;left:18px;top:16px;font:800 20px/1 Georgia,serif}.printer-name b{color:#c22237}
+.printer-light{position:absolute;right:18px;top:20px;width:12px;height:12px;border-radius:50%;background:#2f8f5b}
+.printer-slot{position:absolute;left:28px;right:28px;bottom:12px;height:10px;border-radius:6px;background:#08203f}
+.feed{position:absolute;z-index:4;top:79px;left:calc(var(--mid) - 72px);width:144px;height:150px;overflow:hidden;pointer-events:none}
+.slip{width:144px;background:#fff;color:#14213d;border-radius:0 0 8px 8px;padding:10px 10px 8px;display:grid;gap:5px;box-shadow:0 6px 14px #0004;font:700 11px/1.25 Arial,sans-serif}
+.slip span{font-weight:400}.slip em{justify-self:start;background:#fdecef;color:#a81c30;border-radius:4px;padding:1px 6px;font-size:10px}
+.bars{display:block;height:26px;background:repeating-linear-gradient(90deg,#111 0 2px,#fff 2px 4px,#111 4px 5px,#fff 5px 8px,#111 8px 11px,#fff 11px 13px)}
+.track{position:absolute;z-index:2;left:0;right:0;bottom:var(--belt);height:var(--parcel-h)}
+.parcel{position:absolute;bottom:0;left:calc(var(--mid) - var(--parcel-w) / 2);width:var(--parcel-w);height:var(--parcel-h);border-radius:8px;background:linear-gradient(180deg,#d6a86c,#bd8a4f)}
+.parcel::before{content:"";position:absolute;top:0;bottom:0;left:calc(50% - 9px);width:18px;background:#a8743d}
+.parcel-label{position:absolute;left:12%;right:12%;top:26%;background:#fff;border-radius:3px;padding:4px 5px;color:#111;font:700 8px/1.2 Arial,sans-serif}.parcel-label .bars{height:16px;margin-top:2px}
+.van{position:absolute;z-index:3;right:0;bottom:var(--belt);width:128px;height:auto;display:block}
+.belt{position:absolute;left:0;right:0;bottom:0;height:var(--belt);border-radius:10px;background:repeating-linear-gradient(90deg,#33425f 0 24px,#49597a 24px 48px)}
+.scene-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;counter-reset:step}
+.scene-steps li{counter-increment:step;border:1px solid #ffffff59;border-radius:99px;padding:5px 11px;color:#fff;font-size:12px;line-height:1.3}
+.scene-steps li::before{content:counter(step) ". "}
+.scene-pause{display:none}
+@media (prefers-reduced-motion:no-preference){
+  .slip{animation:slip 10s linear infinite}.track{animation:ride 10s ease-in-out infinite}.parcel-label{animation:stick 10s linear infinite}
+  .van{animation:van 10s ease-in infinite}.belt{animation:belt 1.2s linear infinite}.printer-light{animation:blink 1s steps(2,start) infinite}
+  .scene-steps li{animation:step 10s linear infinite}.scene-steps li:nth-child(2){animation-delay:2s}.scene-steps li:nth-child(3){animation-delay:4s}.scene-steps li:nth-child(4){animation-delay:6s}.scene-steps li:nth-child(5){animation-delay:8s}
+  .scene-pause{display:inline-flex;align-items:center;gap:8px;justify-self:center;min-height:44px;color:#dfe8f8;font-size:13px;cursor:pointer}
+  .scene-pause input{width:24px;height:24px;margin:0;accent-color:#c22237}
+  .hero-scene:has(.scene-pause input:checked) .scene *,.hero-scene:has(.scene-pause input:checked) li{animation-play-state:paused}
+}
+@keyframes slip{0%,14%{transform:translateY(-102%);opacity:1}36%{transform:translateY(0);opacity:1}40%{transform:translateY(0);opacity:1}50%{transform:translateY(var(--drop)) scale(.72);opacity:1}54%,100%{transform:translateY(var(--drop)) scale(.72);opacity:0}}
+@keyframes ride{0%{transform:translateX(-55%);opacity:1}16%,56%{transform:translateX(0);opacity:1}76%{transform:translateX(calc(64% - 70px));opacity:1}78%,100%{transform:translateX(calc(64% - 70px));opacity:0}}
+@keyframes stick{0%,50%{opacity:0}54%,100%{opacity:1}}
+@keyframes van{0%,78%{transform:translateX(0);opacity:1}90%,92%{transform:translateX(130%);opacity:1}93%{transform:translateX(130%);opacity:0}94%{transform:translateX(0);opacity:0}100%{transform:translateX(0);opacity:1}}
+@keyframes belt{to{background-position:48px 0}}
+@keyframes blink{to{opacity:.25}}
+@keyframes step{0%,19%{background:#fff;color:#0a284e;border-color:#fff}20%,100%{background:transparent;color:#fff;border-color:#ffffff59}}
+@media(max-width:760px){
+  .hero{width:calc(100% - 16px);margin-top:8px;border-radius:20px;min-height:0}
+  .hero-copy{padding:22px 16px 6px}
+  .hero-scene{align-self:stretch;padding:14px 10px 12px;gap:10px}
+  .scene{--belt:12px;--parcel-w:88px;--parcel-h:64px;--mid:34%;--drop:74px;height:212px}
+  .printer{left:calc(var(--mid) - 76px);width:152px;height:68px;border-radius:16px 16px 10px 10px}.printer-name{left:12px;top:11px;font-size:15px}.printer-light{right:12px;top:13px;width:9px;height:9px}.printer-slot{left:20px;right:20px;bottom:9px;height:8px}
+  .feed{top:55px;left:calc(var(--mid) - 56px);width:112px;height:110px}.slip{width:112px;font-size:9px;padding:7px 7px 6px;gap:3px}.slip em{font-size:8px}.slip .bars{height:18px}
+  .parcel-label{font-size:6.5px;padding:3px}.parcel-label .bars{height:11px}
+  .van{width:90px}
+  .scene-steps li{font-size:11px;padding:4px 9px}
+}
+@media(max-width:480px){.hero-copy{padding-top:18px}.hero h1{font-size:34px;margin-bottom:10px}.hero-label{font-size:13px;padding:6px 9px;margin-bottom:9px}.hero-description{font-size:15px;line-height:1.4;margin-bottom:12px}}
