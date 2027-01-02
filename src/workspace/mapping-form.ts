@@ -6,7 +6,7 @@ import type { ImportMapping } from "../types";
 import { IMPORT_FIELDS } from "./match";
 
 /** The order and names the customer reads; the engine's own field list stays as it is. */
-const SHOWN: ReadonlyArray<[keyof ImportMapping, string]> = [["tracking", "Article number"], ["name", "Receiver name"], ["phone", "Mobile 1"], ["mobile2", "Mobile 2"], ["whatsapp", "WhatsApp"], ["address", "Full address"], ["city", "City"], ["province", "Province"], ["cod", "Amount (VPL, VPP, COD)"], ["orderId", "Order ID"], ["product", "Product"], ["weight", "Weight (g)"], ["landmark", "Nearby landmark"], ["serial", "Sr. no"], ["orderDate", "Order date"], ["email", "Email"], ["facebookName", "Facebook name"]];
+const SHOWN: ReadonlyArray<[keyof ImportMapping, string]> = [["tracking", "Article number"], ["name", "Receiver name"], ["phone", "Mobile 1"], ["mobile2", "Mobile 2"], ["whatsapp", "WhatsApp"], ["address", "Full address"], ["city", "City"], ["province", "Province"], ["cod", "Amount (VPL, VPP, COD)"], ["orderId", "Order ID"], ["product", "Product"], ["weight", "Weight (g)"], ["landmark", "Nearby landmark"], ["reforward", "Reforward (yes/no)"], ["serial", "Sr. no"], ["orderDate", "Order date"], ["email", "Email"], ["facebookName", "Facebook name"]];
 export const SHOWN_FIELDS = [...SHOWN, ...IMPORT_FIELDS.filter(({ key }) => !SHOWN.some(([shown]) => shown === key)).map(({ key, label }) => [key, label] as [keyof ImportMapping, string])].map(([key, label]) => ({ key, label }));
 const RARE = new Set<keyof ImportMapping>(["serial", "orderDate", "email", "facebookName"]);
 const REQUIRED = new Set<keyof ImportMapping>(["tracking", "name", "address", "city", "province"]);

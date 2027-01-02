@@ -1,4 +1,7 @@
 /** Field-level tests for the three approved Money Order forms (EPOST-MO-002, EPOST-MO-003). All data is fictional. */
+import { hasValues } from "../src/mo-forms/render";
+import { EMPTY_ORDER } from "../src/types";
+import { requestText } from "../src/mo-forms/request";
 import { validateBlob } from "../worker/validate";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -176,5 +179,24 @@ describe("the saved Seller/Sender CNIC (owner, 2027-01-02)", () => {
   it("stores a formatted number per sender and nothing else", () => {
     expect(validateBlob("moCnic", { byProfile: { "test-profile": "35202-1234567-1" }, note: "x" })).toEqual({ byProfile: { "test-profile": "35202-1234567-1" } });
     for (const bad of [null, {}, { byProfile: { a: "123" } }, { byProfile: { "a b": "35202-1234567-1" } }, { byProfile: { a: 3520212345671 } }]) expect(() => validateBlob("moCnic", bad)).toThrow();
+  });
+});
+
+describe("the sender's re-delivery request (owner, 2027-01-02)", () => {
+  const seller = { id: "s", title: "S", custom: [], businessName: "", senderName: "Sample Seller", address: "Shop 1", city: "Lahore", district: "", province: "", postalCode: "", telephone: "03110000000", email: "" };
+  const make = (tracking: string, reforward: string) => shipmentForm({ ...EMPTY_ORDER(), name: "Sample Buyer", phone: "03000000000", address: "House 1", tracking, cod: "1000", reforward }, seller, {}, new Date("2026-03-09T06:00:00Z"));
+  it("is added only when the record says yes, on VPL, VPP and COD", () => {
+    for (const tracking of ["VPL26000001", "VPP26000001", "COD26000001"]) {
+      expect(make(tracking, " Yes ").request).toMatchObject({ article: tracking, date: "09-03-2026", seller: "Sample Seller" });
+      for (const no of ["", "no", "yes please"]) expect(make(tracking, no).request).toBeUndefined();
+      expect(hasValues(make(tracking, "yes"), "back")).toBe(true);
+      expect(hasValues(make(tracking, ""), "back")).toBe(false);
+    }
+  });
+  it("is the sender's: signed with the seller's name, never as a post office", () => {
+    const text = requestText(make("COD26000001", "yes").request!).lines.map((l) => l.text).join("\n");
+    expect(text).toContain("Sample Seller");
+    expect(text).toContain("سی او ڈی");
+    expect(text).not.toMatch(/OFFICE OF|GPO|سینئر پوسٹ ماسٹر|اسسٹنٹ/u);
   });
 });

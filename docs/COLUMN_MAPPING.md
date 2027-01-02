@@ -39,6 +39,7 @@ A column is suggested only when its header is one of these, and only one column 
 | City (`city`) | `City`, `Destination City` | `deliverycity`, `destination`, `receivercity`, `recipientcity` |
 | Province (`province`) | `Province`, `State` |  |
 | Near by (`landmark`) | `Nearby Landmark`, `Near by`, `Landmark`, `Nearby Famous Place` |  |
+| Reforward (`reforward`) | `Reforward`, `Re-forward` | A value of yes prints the sender's re-delivery request on the back of that record's VPL, VPP or COD money order |
 | Dispatch date | | `dispatchdate`, `datedispatched`, `dispatchedon`, `bookingdate`, `datebooked`, `bookedon`, `shipdate` |
 
 Weight is stored in grams. The unit must be in the column name or in the value; a plain Weight column chosen by hand is not converted and the record says so.

@@ -4,6 +4,7 @@
  */
 import { layoutArtwork } from "./artwork-layout.js";
 import type { MoFormData } from "./data";
+import { REQUEST_BOX, REQUEST_TYPE, requestText } from "./request";
 import { MO_FORM_FIELDS, MO_STRIKES, type Field } from "./fields";
 
 /** The established physical output, equal to the earlier engine's (tests/mo-forms.test.ts holds them equal). */
@@ -23,7 +24,7 @@ export function artworkPages(html: string): readonly [string, string] {
   return [own[0], own[1]];
 }
 
-export const hasValues = (data: MoFormData, face: Face): boolean => MO_FORM_FIELDS[data.form].some((field: Field) => field.side === face && data.values[field.id]);
+export const hasValues = (data: MoFormData, face: Face): boolean => (face === "back" && Boolean(data.request)) || MO_FORM_FIELDS[data.form].some((field: Field) => field.side === face && data.values[field.id]);
 
 function values(data: MoFormData, face: Face): string {
   const fields = MO_FORM_FIELDS[data.form].filter((field: Field) => field.side === face);
@@ -31,7 +32,18 @@ function values(data: MoFormData, face: Face): string {
     `<div class="mo-value" data-field="${field.id}" data-kind="${field.kind}" data-pt="${field.pt}" data-align="${field.align}" data-bold="${field.bold ? 700 : 400}" data-slots="${escape(JSON.stringify(field.slots))}" data-text="${escape(data.values[field.id])}"></div>`);
   const strikes = face === "front" && data.form !== "mob" && data.strike
     ? MO_STRIKES[data.form][data.strike].map(([x, y, w]) => `<div class="mo-strike" style="left:${x}mm;top:${y}mm;width:${w}mm"></div>`) : [];
-  return boxes.join("") + strikes.join("");
+  return boxes.join("") + strikes.join("") + (face === "back" && data.request ? requestBlock(data.request) : "");
+}
+
+/** The re-delivery request as page text; the PDF draws the same lines (pdf.ts). */
+function requestBlock(request: NonNullable<MoFormData["request"]>): string {
+  const { date, lines } = requestText(request);
+  const line = ({ role, text }: (typeof lines)[number]) => {
+    const type = REQUEST_TYPE[role], style = `margin:0 0 ${type.after}mm;font-size:${type.mm}mm;line-height:${type.line};font-weight:${role === "body" ? 400 : 700}`;
+    if (role === "heading") return `<p style="${style};display:flex;justify-content:space-between;align-items:center"><b style="-webkit-text-stroke:0.09mm #000">${escape(text)}</b><span style="font-size:${REQUEST_TYPE.body.mm}mm;font-weight:400">${escape(date)}</span></p>`;
+    return `<p style="${style};text-align:${role === "from" ? "end" : "justify"}">${escape(text)}</p>`;
+  };
+  return `<div class="mo-request" dir="rtl" style="position:absolute;left:${REQUEST_BOX.left}mm;width:${REQUEST_BOX.width}mm;top:${REQUEST_BOX.top[request.form]}mm;color:#000;font-family:'MoValueUrdu',Arial,sans-serif">${lines.map(line).join("")}</div>`;
 }
 
 /** One half sheet (or a whole individual page): the artwork and its values share one scaled coordinate system. */

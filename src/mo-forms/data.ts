@@ -5,6 +5,7 @@
  * keeps the Seller/Sender number (workspace/mo-cnic.ts).
  */
 import { formatSenderCnic } from "./cnic";
+import { wantsRequest, type RedeliveryRequest } from "./request";
 import type { SenderProfile } from "../sender";
 import { calculateCommission, labelPrefix, moneyOrderCommission, normalizeTrackingReference } from "../tracking-rules";
 import type { Order } from "../types";
@@ -15,7 +16,7 @@ import { englishWords, urduWords } from "./words";
 export type FormKey = "vp" | "cod" | "mob";
 export type ArticleClass = "letter" | "parcel";
 /** `values` is keyed by field id (see fields.ts). `blocked` stops the form; `review` prints with the reason shown to the customer. */
-export type MoFormData = Readonly<{ form: FormKey; values: Readonly<Record<string, string>>; strike: ArticleClass | ""; gross: number; commission: number; net: number; blocked: readonly string[]; review: readonly string[] }>;
+export type MoFormData = Readonly<{ form: FormKey; values: Readonly<Record<string, string>>; strike: ArticleClass | ""; gross: number; commission: number; net: number; blocked: readonly string[]; review: readonly string[]; request?: RedeliveryRequest }>;
 
 /** `portion` is one form of a shipment that needs several (split.ts); the weight defaults to the record's own. */
 export type ShipmentInputs = Readonly<{ buyerCnic?: string; sellerCnic?: string; weightKg?: number; portion?: Portion }>;
@@ -101,7 +102,8 @@ export function shipmentForm(row: Readonly<Order>, seller: SenderProfile | undef
     intRs: figures, intPs: "00", intKind: figures, intItem: row.tracking, intTo: row.name.trim(), intToPhone: buyerPhone,
   });
   // The class that does NOT apply is struck out; with no weight, neither is.
-  return Object.freeze({ form, values, strike: kind === "letter" ? "parcel" : kind === "parcel" ? "letter" : "", gross, commission, net, blocked: Object.freeze([]), review: Object.freeze(review) });
+  const request: RedeliveryRequest | undefined = wantsRequest(row.reforward) ? Object.freeze({ form, article: row.tracking, date: karachiDate(now), seller: sellerName }) : undefined;
+  return Object.freeze({ form, values, request, strike: kind === "letter" ? "parcel" : kind === "parcel" ? "letter" : "", gross, commission, net, blocked: Object.freeze([]), review: Object.freeze(review) });
 }
 
 /** All forms of one shipment. The plan's totals equal the shipment's; the shipment itself stays one record. */

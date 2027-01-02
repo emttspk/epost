@@ -196,7 +196,7 @@ export function normalizeRows(headers: string[], rows: unknown[][], mapping: Imp
     const order: Order = {
       rowNumber: index + 2, serial: value("serial"), orderId: value("orderId"), orderDate: sourceIsCsv ? value("orderDate") : monthStamp(cells[headerIndex.get(mapping.orderDate) ?? -1], date1904), name: value("name"), email: value("email"), phone: value("phone"), mobile2: value("mobile2"), whatsapp: value("whatsapp"),
       address: normalizeAddressText(value("address")), sourceAddress: value("address"), facebookName: value("facebookName"), tracking: value("tracking"), cod: value("cod"),
-      product: value("product"), weight: normalizeWeight(value("weight"), mapping.weight), city: value("city"), province: value("province"), landmark: value("landmark"),
+      product: value("product"), weight: normalizeWeight(value("weight"), mapping.weight), city: value("city"), province: value("province"), landmark: value("landmark"), reforward: value("reforward"),
       senderName: value("senderName"), senderAddress: value("senderAddress"), warnings: [],
     };
     if (value("weight") && !order.weight) order.warnings.push("Weight was not used: give it in grams or kg, with the unit in the value or the column name.");

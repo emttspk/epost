@@ -20,6 +20,8 @@ export type Order = {
   city: string;
   province: string;
   landmark: string;
+  /** «yes» prints the sender's re-delivery request on the back of this record's money order (owner, 2027-01-02). */
+  reforward: string;
   senderName: string;
   senderAddress: string;
   warnings: string[];
@@ -53,10 +55,11 @@ export const FIELDS: Array<{ key: keyof ImportMapping; label: string; aliases: s
   { key: "city", label: "City", aliases: ["City", "Destination City"], required: true },
   { key: "province", label: "Province", aliases: ["Province", "State"], required: true },
   { key: "landmark", label: "Near by", aliases: ["Nearby Landmark", "Near by", "Landmark", "Nearby Famous Place"], required: false },
+  { key: "reforward", label: "Reforward (yes prints a re-delivery request)", aliases: ["Reforward", "Re-forward"], required: false },
   { key: "senderName", label: "Sender Name", aliases: ["Sender Name", "Sender"], required: false },
   { key: "senderAddress", label: "Sender Address", aliases: ["Sender Address", "S.Address"], required: false },
 ];
 
 export const EMPTY_ORDER = (): Order => ({
-  rowNumber: 0, serial: "", orderId: "", orderDate: "", name: "", email: "", phone: "", mobile2: "", whatsapp: "", address: "", sourceAddress: "", facebookName: "", tracking: "", cod: "", product: "", weight: "", city: "", province: "", landmark: "", senderName: "", senderAddress: "", warnings: [],
+  rowNumber: 0, serial: "", orderId: "", orderDate: "", name: "", email: "", phone: "", mobile2: "", whatsapp: "", address: "", sourceAddress: "", facebookName: "", tracking: "", cod: "", product: "", weight: "", city: "", province: "", landmark: "", reforward: "", senderName: "", senderAddress: "", warnings: [],
 });

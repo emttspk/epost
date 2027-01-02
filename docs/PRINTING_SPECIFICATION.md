@@ -16,3 +16,7 @@ Change label or Money Order output only with the owner's approval and new eviden
 ## Owner report (2027-01-01)
 
 The owner reports using their own printed forms for three years, and that the article barcodes are tracked in the postal system; the owner does not treat form use or barcodes as a launch issue. This is the owner's operating experience, not a print test of this software recorded here.
+
+## Re-delivery request on the back (owner, 2027-01-02)
+
+A VPL, VPP or COD record whose Reforward column says yes prints the sender's re-delivery request below the fold line of that money order's back page, also in front-side-only mode. It is the sender's own letter, signed with the seller's name and dated on the day of printing; it must never carry a post office's heading, reference number or official's signature. Text and position: `src/mo-forms/request.ts`. M.O.B never has it.

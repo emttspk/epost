@@ -7,6 +7,7 @@
 import type { PDFEmbeddedPage, PDFImage } from "pdf-lib";
 import type { MoFormData } from "./data";
 import { MO_FORM_FIELDS, MO_STRIKES, type Field } from "./fields";
+import { REQUEST_BOX, REQUEST_TYPE, requestText, type RedeliveryRequest } from "./request";
 import { ARTWORK_PAGE_MM } from "./artwork-layout.js";
 import { fitValue, hasValues, MO_ARTWORK, MO_FORM_GEOMETRY, MO_OFFSET_MM, MO_SCALE, type Placed } from "./render";
 
@@ -21,6 +22,15 @@ export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[],
   const measure = document.createElement("canvas").getContext("2d")!, images = new Map<string, PDFImage>();
   const font = (weight: boolean, pt: number) => `${weight ? 700 : 400} ${pt * PT_MM * PX_MM}px Arial, MoValueUrdu`;
   const pageHeight = MO_FORM_GEOMETRY.sheetHeightMm * MM_PT;
+
+  /** The re-delivery request drawn once by the browser (Urdu shaping and direction) and reused for the parts of one shipment. */
+  const requests = new Map<string, PDFImage>(), boxHeight = (r: RedeliveryRequest) => REQUEST_BOX.bottom - REQUEST_BOX.top[r.form];
+  const requestImage = async (request: RedeliveryRequest) => {
+    const key = JSON.stringify(request);
+    let image = requests.get(key);
+    if (!image) requests.set(key, image = await pdf.embedPng(drawRequest(request, boxHeight(request))));
+    return image;
+  };
 
   const backgrounds = new Map<string, PDFEmbeddedPage[]>();
   const background = async (form: MoFormData["form"]) => {
@@ -73,6 +83,10 @@ export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[],
           const { placed } = fitValue({ text: data.values[field.id], slots: field.slots, pt: field.pt, align: field.align, kind: field.kind }, (value, pt) => { measure.font = font(isBold, pt); return measure.measureText(value).width / PX_MM; });
           for (const at of placed) await draw(at, isBold);
         }
+        if (side === "back" && data.request) {
+          const height = boxHeight(data.request);
+          page.drawImage(await requestImage(data.request), { x: (originMm + REQUEST_BOX.left * MO_SCALE) * MM_PT, y: pageHeight - (REQUEST_BOX.top[data.request.form] + height) * MO_SCALE * MM_PT, width: REQUEST_BOX.width * MO_SCALE * MM_PT, height: height * MO_SCALE * MM_PT });
+        }
         if (side === "front" && data.form !== "mob" && data.strike) {
           for (const [x, y, w] of MO_STRIKES[data.form][data.strike]) {
             const lineY = pageHeight - y * MO_SCALE * MM_PT;
@@ -86,4 +100,38 @@ export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[],
   if (forms) { const prefs = pdf.catalog.getOrCreateViewerPreferences(); prefs.setDuplex(Duplex.DuplexFlipLongEdge); prefs.setPrintScaling(PrintScaling.None); }
   const bytes = await pdf.save();
   return new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: "application/pdf" });
+}
+
+/** Right-to-left paragraphs, justified by word spacing, on a canvas of the request's box. */
+function drawRequest(request: RedeliveryRequest, heightMm: number): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(REQUEST_BOX.width * MO_SCALE * DPI_MM); canvas.height = Math.ceil(heightMm * MO_SCALE * DPI_MM);
+  const context = canvas.getContext("2d")!, width = REQUEST_BOX.width * PX_MM;
+  context.scale(canvas.width / width, canvas.height / (heightMm * PX_MM));
+  context.direction = "rtl"; context.textAlign = "right"; context.fillStyle = context.strokeStyle = "#000";
+  const font = (bold: boolean, mm: number) => `${bold ? 700 : 400} ${mm * PX_MM}px MoValueUrdu, Arial`;
+  const { date, lines } = requestText(request);
+  let top = 0;
+  for (const { role, text } of lines) {
+    const type = REQUEST_TYPE[role], step = type.mm * type.line * PX_MM;
+    context.font = font(role !== "body", type.mm);
+    const rows: string[] = [];
+    for (const word of text.split(" ")) {
+      const joined = rows.length ? `${rows[rows.length - 1]} ${word}` : word;
+      if (rows.length && context.measureText(joined).width <= width) rows[rows.length - 1] = joined; else rows.push(word);
+    }
+    rows.forEach((row, i) => {
+      const y = top + step * 0.72, gaps = row.split(" ").length - 1;
+      context.wordSpacing = role === "body" && i < rows.length - 1 && gaps ? `${(width - context.measureText(row).width) / gaps}px` : "0px";
+      if (role === "from") { context.textAlign = "left"; context.fillText(row, 0, y); context.textAlign = "right"; }
+      else context.fillText(row, width, y);
+      if (role === "heading") { context.lineWidth = 0.09 * PX_MM; context.strokeText(row, width, y); }
+      context.wordSpacing = "0px";
+      if (role === "heading" && i === 0) { context.font = font(false, REQUEST_TYPE.body.mm); context.textAlign = "left"; context.fillText(date, 0, y); context.textAlign = "right"; context.font = font(true, type.mm); }
+      top += step;
+    });
+    top += type.after * PX_MM;
+  }
+  const url = canvas.toDataURL("image/png"); canvas.width = canvas.height = 0;
+  return url;
 }

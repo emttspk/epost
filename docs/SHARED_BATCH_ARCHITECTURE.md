@@ -17,7 +17,7 @@ A batch record is a **draft**. Importing a file, printing a label or creating a 
 
 `site/batch-schema.js` is the one definition used by the browser, the Worker and the tests. A stored record is an array of text values in this fixed order (append only, never reorder):
 
-`orderId, orderDate, serial, name, phone, address, tracking, cod, product, city, province, landmark, senderName, senderAddress, dispatchDate, mobile2, whatsapp, weight`
+`orderId, orderDate, serial, name, phone, address, tracking, cod, product, city, province, landmark, senderName, senderAddress, dispatchDate, mobile2, whatsapp, weight, reforward`
 
 `senderName` and `senderAddress` stay in the order for older batches but are always written empty and ignored when read.
 

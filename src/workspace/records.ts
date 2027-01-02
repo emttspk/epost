@@ -107,7 +107,7 @@ export class RecordsTable {
   }
 }
 
-const EDIT_FIELDS: ReadonlyArray<[keyof OrderText, string, number, string?]> = [["tracking", "Article / tracking number", 60, "VPL12345678"], ["name", "Receiver name", 160], ["phone", "Mobile 1", 40, "03XX-XXXXXXX"], ["mobile2", "Mobile 2", 40, "03XX-XXXXXXX"], ["whatsapp", "WhatsApp number", 40, "03XX-XXXXXXX"], ["address", "Full address", 500], ["city", "City", 80], ["province", "Province", 80], ["cod", "Amount (VPL, VPP, COD)", 40], ["orderId", "Order ID", 80], ["product", "Product", 300], ["weight", "Weight (g)", 20, "500 or 1.5 kg"], ["landmark", "Near by", 200]];
+const EDIT_FIELDS: ReadonlyArray<[keyof OrderText, string, number, string?]> = [["tracking", "Article / tracking number", 60, "VPL12345678"], ["name", "Receiver name", 160], ["phone", "Mobile 1", 40, "03XX-XXXXXXX"], ["mobile2", "Mobile 2", 40, "03XX-XXXXXXX"], ["whatsapp", "WhatsApp number", 40, "03XX-XXXXXXX"], ["address", "Full address", 500], ["city", "City", 80], ["province", "Province", 80], ["cod", "Amount (VPL, VPP, COD)", 40], ["orderId", "Order ID", 80], ["product", "Product", 300], ["weight", "Weight (g)", 20, "500 or 1.5 kg"], ["landmark", "Near by", 200], ["reforward", "Reforward (yes prints a re-delivery request)", 10]];
 /** Opens the correction form for one record; the corrected batch is stored for every module. */
 export function editRecord(store: Batches, info: BatchInfo, rows: BatchRow[], index: number, saved: () => void, problem?: string): void {
   const row = rows[index], why = problem ?? rowProblem(row), status = el("p", { className: "form-status err", role: "status", textContent: why ?? "" });
