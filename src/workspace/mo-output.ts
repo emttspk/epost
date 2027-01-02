@@ -14,7 +14,9 @@ import { artworkPages, hasValues, layoutMoValues, previewDocument, printDocument
 import type { FormPlan } from "../mo-forms/split";
 import type { SenderProfile } from "../sender";
 import type { BatchRow } from "./batch";
+import { formatSenderCnic } from "../mo-forms/cnic";
 import { count } from "./batch-bar";
+import { askCnic, saveCnic, savedCnics, TRANSFER_KEY } from "./mo-cnic";
 import { popup } from "./popup";
 import { claimUsage } from "./usage";
 
@@ -104,6 +106,8 @@ export type Prepared = Readonly<{ row: BatchRow; index: number; plan: FormPlan; 
 export function mountMoOutput(root: HTMLElement, correct: (index: number) => void): (rows: readonly BatchRow[], selected: readonly number[], seller: SenderProfile | undefined, left: readonly string[]) => void {
   const cnic = (id: string) => el("input", { id, autocomplete: "off", inputMode: "numeric", maxLength: 15, placeholder: "Optional · not stored" }) as HTMLInputElement;
   const sellerCnic = cnic("moSellerCnic"), buyerCnic = cnic("moBuyerCnic");
+  sellerCnic.placeholder = "Required · saved in your account";
+  let cnicOf: string | undefined; // the sender profile whose number is in the field
   const status = el("p", { className: "form-status", id: "moStatus", role: "status" }) as HTMLElement;
   const say = sayIn(status);
   const body = el("tbody") as HTMLTableSectionElement, preview = previewBox();
@@ -134,15 +138,23 @@ export function mountMoOutput(root: HTMLElement, correct: (index: number) => voi
   };
   const one = el("button", { type: "button", className: "ws-btn", id: "moOne", textContent: "Print this record" }) as HTMLButtonElement;
   const onePdf = el("button", { type: "button", className: "ws-btn", id: "moOnePdf", textContent: "Download PDF" }) as HTMLButtonElement;
-  one.addEventListener("click", () => { const item = prepare(shown, buyerCnic.value); if (item.state === "ready") void print(item.forms.map((f) => [f]), item.forms.length, say, plain()); });
-  onePdf.addEventListener("click", () => { const item = prepare(shown, buyerCnic.value); if (item.state === "ready") void download(item.forms.map((f) => [f]), item.forms.length, `epost-money-order-${item.row.tracking}.pdf`, say, plain()); });
+  /** Keeps a complete number for the sender in use. */
+  const keepCnic = () => { const id = input.seller?.id; if (id) void saveCnic(id, sellerCnic.value); };
+  /** Nothing is printed or downloaded without the Seller CNIC: a missing or unfinished one is asked for first. */
+  const withCnic = (run: () => void) => {
+    const number = formatSenderCnic(sellerCnic.value);
+    if (number.status === "valid") { keepCnic(); run(); return; }
+    askCnic("Seller", sellerCnic.value, (value) => { sellerCnic.value = value; keepCnic(); rebuild(); run(); });
+  };
+  one.addEventListener("click", () => withCnic(() => { const item = prepare(shown, buyerCnic.value); if (item.state === "ready") void print(item.forms.map((f) => [f]), item.forms.length, say, plain()); }));
+  onePdf.addEventListener("click", () => withCnic(() => { const item = prepare(shown, buyerCnic.value); if (item.state === "ready") void download(item.forms.map((f) => [f]), item.forms.length, `epost-money-order-${item.row.tracking}.pdf`, say, plain()); }));
   const detail = el("div", { className: "ws-mo-detail", hidden: true }, el("h3"), el("p", { className: "ws-note", id: "moDetailNote" }), el("div", { className: "ws-fields" }, el("label", {}, "Buyer CNIC (this record)", buyerCnic)), el("div", { className: "ws-actions" }, one, onePdf), preview.root) as HTMLElement;
-  bulk.addEventListener("click", () => { const start = (Number(part.value) || 0) * PART, forms = ready().slice(start, start + PART).flatMap((item) => item.forms); if (forms.length) void print(sheetsOf(forms), forms.length, say, plain()).then((done) => { if (done) reportLeftOut(notIncluded()); }); });
-  bulkPdf.addEventListener("click", async () => {
+  bulk.addEventListener("click", () => withCnic(() => { const start = (Number(part.value) || 0) * PART, forms = ready().slice(start, start + PART).flatMap((item) => item.forms); if (forms.length) void print(sheetsOf(forms), forms.length, say, plain()).then((done) => { if (done) reportLeftOut(notIncluded()); }); }));
+  bulkPdf.addEventListener("click", () => withCnic(() => void (async () => {
     const forms = ready().flatMap((item) => item.forms); if (!forms.length) return;
     bulk.disabled = bulkPdf.disabled = true;
     try { if (await download(sheetsOf(forms), forms.length, "epost-money-orders.pdf", say, plain())) reportLeftOut(notIncluded()); } finally { bulk.disabled = bulkPdf.disabled = false; }
-  });
+  })()));
 
   const draw = () => {
     const pages = Math.max(1, Math.ceil(list.length / ROWS)); listPage = Math.min(listPage, pages - 1);
@@ -171,11 +183,17 @@ export function mountMoOutput(root: HTMLElement, correct: (index: number) => voi
     el("div", { className: "ws-fields" }, el("label", {}, "Seller CNIC", sellerCnic), el("label", {}, "Paper", layout), partLabel), stockLabel, el("div", { className: "ws-actions" }, bulk, bulkPdf), status,
     el("div", { className: "ws-table", tabIndex: 0 }, el("table", { id: "moForms" }, el("thead", {}, el("tr", {}, ...["Article", "Type", "Gross", "Commission", "Net remittance", "Forms", "Status", ""].map((textContent) => el("th", { scope: "col", textContent })))), body)), pager, detail);
   // Rebuild as soon as the number is complete. A rebuild on leaving the field would replace the button being clicked and lose that click.
-  sellerCnic.addEventListener("input", () => { if (/^$|^\d{13}$|^\d{5}-\d{7}-\d$/u.test(sellerCnic.value)) rebuild(); }); sellerCnic.addEventListener("change", () => { if (sellerCnic.value !== built) rebuild(); }); buyerCnic.addEventListener("change", () => { if (shown >= 0) open(shown); });
-  return (rows, selected, seller, left) => { input = { rows, selected, seller }; leftOut = left; rebuild(); };
+  sellerCnic.addEventListener("input", () => { if (/^$|^\d{13}$|^\d{5}-\d{7}-\d$/u.test(sellerCnic.value)) rebuild(); }); sellerCnic.addEventListener("change", () => { keepCnic(); if (sellerCnic.value !== built) rebuild(); }); buyerCnic.addEventListener("change", () => { if (shown >= 0) open(shown); });
+  /** Fills the saved number of the sender in use; a number typed for the same sender is left as it is. */
+  const fill = () => void savedCnics().then((all) => {
+    const id = input.seller?.id ?? "", stored = all[id] ?? "";
+    if (id === cnicOf && (sellerCnic.value || !stored)) return;
+    cnicOf = id; if (sellerCnic.value !== stored) { sellerCnic.value = stored; rebuild(); }
+  });
+  return (rows, selected, seller, left) => { input = { rows, selected, seller }; leftOut = left; rebuild(); fill(); };
 }
 
-/** Independent money transfer on M.O.B: its own entry, no shipment, no article number. Nothing typed here is stored. */
+/** Independent money transfer on M.O.B: its own entry, no shipment, no article number. Nothing typed here is stored, except the money sender's CNIC. */
 export function mountMoTransfer(root: HTMLElement): void {
   const field = (name: string, label: string, max = 160, required = true) => el("label", {}, required ? `${label} *` : label, el("input", { name, maxLength: max, dir: "auto", autocomplete: "off" }));
   const party = (who: string, legend: string) => el("fieldset", { className: "ws-fields" }, el("legend", { textContent: legend }), field(`${who}.name`, "Name"), field(`${who}.address`, "Address", 300), field(`${who}.phone`, "Telephone", 20), field(`${who}.cnic`, "CNIC", 15, false), field(`${who}.postcode`, "Postcode", 5, false));
@@ -186,6 +204,9 @@ export function mountMoTransfer(root: HTMLElement): void {
   const form = el("form", { id: "mobForm", method: "post" }, party("remitter", "Money sender"), party("payee", "Money receiver"), el("div", { className: "ws-fields" }, field("amount", "Amount (Rs.)", 7), field("message", "Message", 80, false)),
     el("div", { className: "ws-actions" }, el("button", { type: "submit", className: "ws-btn primary", textContent: "Preview" }), printButton, pdfButton), status) as HTMLFormElement;
   let data: MoFormData | undefined;
+  const senderCnic = form.elements.namedItem("remitter.cnic") as HTMLInputElement;
+  senderCnic.placeholder = "Required · saved in your account";
+  void savedCnics().then((all) => { if (!senderCnic.value) senderCnic.value = all[TRANSFER_KEY] ?? ""; });
   form.addEventListener("input", () => { data = undefined; printButton.hidden = pdfButton.hidden = true; });
   form.addEventListener("submit", (event) => {
     event.preventDefault(); const f = new FormData(form), get = (name: string) => String(f.get(name) ?? "");
@@ -194,7 +215,13 @@ export function mountMoTransfer(root: HTMLElement): void {
     if (made.blocked.length) { preview.show([]); data = undefined; printButton.hidden = pdfButton.hidden = true; return say(made.blocked.join(" "), true); }
     data = made; printButton.hidden = pdfButton.hidden = false; say(`Money order commission is paid by the sender at the counter, in addition to ${rs(made.net)}.`); preview.show([made]);
   });
-  printButton.addEventListener("click", () => { if (data) void print([[data]], 1, say); });
-  pdfButton.addEventListener("click", () => { if (data) void download([[data]], 1, "epost-money-transfer.pdf", say); });
+  /** The money sender's CNIC is required: when it is missing it is asked for, and the form is made again with it. */
+  const withSenderCnic = (run: (made: MoFormData) => void) => {
+    if (!data) return;
+    if (data.values.remitter3) { void saveCnic(TRANSFER_KEY, senderCnic.value); run(data); return; }
+    askCnic("Sender", senderCnic.value, (value) => { senderCnic.value = value; void saveCnic(TRANSFER_KEY, value); form.requestSubmit(); if (data) run(data); });
+  };
+  printButton.addEventListener("click", () => withSenderCnic((made) => void print([[made]], 1, say)));
+  pdfButton.addEventListener("click", () => withSenderCnic((made) => void download([[made]], 1, "epost-money-transfer.pdf", say)));
   root.replaceChildren(el("p", { className: "ws-note", textContent: CALIBRATION_WARNING }), form, preview.root); root.hidden = false;
 }

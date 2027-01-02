@@ -2,7 +2,7 @@
 import { COD_LIMIT, DEFAULT_BANDS, MAX_COD_AMOUNT, isCod, validBands } from "../site/ship-core.js";
 import { clean } from "./util";
 
-export const BLOB_NAMES = ["business", "profiles", "templates", "lastMapping", "shipments", "settings", "labelPrefs"] as const;
+export const BLOB_NAMES = ["business", "profiles", "templates", "lastMapping", "shipments", "settings", "labelPrefs", "moCnic"] as const;
 /** Label layouts: A4 is open to everybody; the others need a permission set by the administrator for that customer. */
 export const STANDARD_LAYOUT = "A4", EXTRA_LAYOUTS = ["CUSTOM"] as const;
 export type BlobName = (typeof BLOB_NAMES)[number];
@@ -33,6 +33,13 @@ function plainJson(value: unknown, depth = 0): unknown {
 
 export function validateBlob(name: BlobName, input: unknown): unknown {
   switch (name) {
+    // The Money Order Seller/Sender CNIC (owner, 2027-01-02): the only stored document that may hold one, and nothing else.
+    case "moCnic": {
+      if (!isObject(input) || !isObject(input.byProfile)) return fail("Invalid CNIC.");
+      const entries = Object.entries(input.byProfile);
+      if (entries.length > 40 || entries.some(([key, value]) => !/^[A-Za-z0-9_-]{1,64}$/u.test(key) || typeof value !== "string" || !/^\d{5}-\d{7}-\d$/u.test(value))) return fail("The CNIC has 13 digits.");
+      return { byProfile: Object.fromEntries(entries) };
+    }
     case "business": {
       if (!isObject(input)) return fail("Invalid business profile.");
       const out = { businessName: clean(input.businessName, 120), contactName: clean(input.contactName, 80), phone: clean(input.phone, 30), city: clean(input.city, 60), province: clean(input.province, 60), website: clean(input.website, 120) };

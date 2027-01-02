@@ -83,6 +83,13 @@ async function run(label, viewport) {
   await page.locator("#moForms tbody button", { hasText: "Preview" }).first().click(); await page.frameLocator(".ws-mo-face iframe >> nth=0").locator(".mo-line").first().waitFor({ state: "attached" });
   assert.equal(await page.frameLocator(".ws-mo-face iframe >> nth=0").locator("section.page").count(), ART ? 1 : 0, "form drawn only with the artwork");
   const moFile = async (button) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator(button).click()]); const bytes = readFileSync(await d.path()); return { bytes, doc: await PDFDocument.load(bytes) }; };
+  // The Seller CNIC is required (owner, 2027-01-02): asked for in a popup, then saved in the account.
+  await page.locator("#moPdf").click(); await page.locator("#moCnicDialog").waitFor();
+  await page.locator("#moCnicInput").fill("3520212345671");
+  const saving = page.waitForResponse((r) => r.url().endsWith("/api/data/moCnic") && r.request().method() === "PUT");
+  const [first] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator("#moCnicDialog button[type=submit]").click()]);
+  assert.equal((await saving).status(), 200, "the server stores the CNIC"); await first.path();
+  assert.equal(await page.locator("#moSellerCnic").inputValue(), "35202-1234567-1");
   const all = await moFile("#moPdf"); assert.equal(all.doc.getPageCount(), 2 * sides, "3 forms, 2 per A4"); assert.ok(Math.abs(all.doc.getPage(0).getWidth() - 297 * 72 / 25.4) < 0.01 && Math.abs(all.doc.getPage(0).getHeight() - 210 * 72 / 25.4) < 0.01); assert.ok(all.bytes.length < (ART ? 1_000_000 : 200_000), `${all.bytes.length} bytes`);
   await page.locator("#moLayout").selectOption("1"); assert.equal((await moFile("#moPdf")).doc.getPageCount(), 3 * sides);
   // EPOST-MO-005: whole forms ask for long-edge duplex at actual size; front-only output has one page per sheet, odd counts included.
@@ -95,7 +102,11 @@ async function run(label, viewport) {
   assert.equal((await moFile("#moOnePdf")).doc.getPageCount(), sides);
   for (const [name, value] of [["remitter.name", "Demo Sender Person"], ["remitter.address", "Street 1, Lahore"], ["remitter.phone", "03000000001"], ["payee.name", "Demo Receiver Person"], ["payee.address", "Street 2, Multan"], ["payee.phone", "03000000002"], ["amount", "5000"]]) await page.locator(`#mobForm [name="${name}"]`).fill(value);
   assert.doesNotMatch(await page.locator("#mobForm").innerText(), /buyer|seller/iu);
-  await page.locator("#mobForm button[type=submit]").click(); const mob = await moFile("#mobPdf"); assert.equal(mob.doc.getPageCount(), 2, "M.O.B front and back");
+  await page.locator("#mobForm button[type=submit]").click();
+  await page.locator("#mobPdf").click(); await page.locator("#moCnicDialog").waitFor(); await page.locator("#moCnicInput").fill("3520212345672");
+  const [asked] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator("#moCnicDialog button[type=submit]").click()]);
+  assert.equal((await PDFDocument.load(readFileSync(await asked.path()))).getPageCount(), 2, "M.O.B prints after the CNIC");
+  const mob = await moFile("#mobPdf"); assert.equal(mob.doc.getPageCount(), 2, "M.O.B front and back");
   await page.locator('#mobForm [name="amount"]').fill("25000"); await page.locator("#mobForm button[type=submit]").click();
   assert.match(await page.locator("#moPopup").innerText(), /20,000/u, "an error opens a popup"); await page.locator("#moPopup button").click(); await page.locator("#moPopup").waitFor({ state: "detached" });
   await audit(page, `${label} money orders`); await page.screenshot({ path: `${evidence}/${label}-3-money-orders.png`, fullPage: true });

@@ -1,7 +1,8 @@
 /**
  * Money Order values for the supplied forms (EPOST-MO-002; released in the registered workspace by EPOST-MO-004).
  * Owner mapping: on a shipment form the BUYER (article receiver) is the remitter («بھیجنے والے») and the SELLER (sender profile) is the payee
- * («وصول کرنے والے»). The uploaded record is never changed. CNICs are passed in for one call and are not stored.
+ * («وصول کرنے والے»). The uploaded record is never changed. CNICs are passed in for one call; only the workspace
+ * keeps the Seller/Sender number (workspace/mo-cnic.ts).
  */
 import { formatSenderCnic } from "./cnic";
 import type { SenderProfile } from "../sender";
@@ -50,8 +51,8 @@ const postcode = (value: string | undefined) => (/^\d{5}$/u.test(value?.trim() ?
 
 function cnic(value: string | undefined, whose: string, blocked: string[]): string {
   const result = formatSenderCnic(value ?? "");
-  if (result.status === "invalid") blocked.push(`${whose} CNIC must be 13 digits or left blank.`);
-  return result.formatted;
+  if (result.status === "invalid") blocked.push(`${whose} CNIC must be 13 digits.`);
+  return result.formatted && `CNIC - ${result.formatted}`; // owner, 2027-01-02: printed with its name
 }
 const filled = (values: Record<string, string>) => Object.freeze(Object.fromEntries(Object.entries(values).filter(([, value]) => value)));
 
