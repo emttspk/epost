@@ -34,7 +34,7 @@ export function adminCommerce(changed) {
     const { ok, data } = await api("admin/commerce");
     if (!ok) return;
     plans = data.plans;
-    $("#planRows").replaceChildren(...plans.map((p) => planRow({ ...p, count: data.counts[p.id] ?? 0 })), planRow({ id: "", name: "", price: 0, labelsBatch: 25, labelsMonth: 100, moneyBatch: 25, moneyMonth: 100, trackedMonth: 0, complaintsMonth: 0, active: true }));
+    $("#planRows").replaceChildren(...plans.map((p) => planRow({ ...p, count: data.counts[p.id] ?? 0 })), planRow({ id: "", name: "", price: 0, labelsBatch: 25, labelsMonth: 1000, moneyBatch: 25, moneyMonth: 1000, trackedMonth: 0, complaintsMonth: 0, active: true }));
     const none = (rows, span, text) => (rows.length ? rows : [el("tr", {}, el("td", { colSpan: span, textContent: text }))]);
     $("#upgradeRows").replaceChildren(...none(data.upgrades.map((u) => el("tr", {}, cell(u.email), cell(plans.find((p) => p.id === u.plan)?.name ?? u.plan), cell(u.note || "—"), cell(new Date(u.at * 1000).toLocaleDateString("en-PK")), cell(button("Set plan", () => open({ id: u.userId, email: u.email }, u.plan)), button("Dismiss", async () => { await api(`admin/upgrades/${u.userId}/dismiss`, "POST", {}); await load(); await changed(); })))), 5, "No open requests."));
     const list = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v || "(empty)"}`).join("; ");

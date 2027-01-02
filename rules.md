@@ -27,4 +27,4 @@ The single authoritative rule file is [AGENTS.md](AGENTS.md). This page only lis
 - **Dashboard (EPOST-DASHBOARD-001):** figures, service cards, import; nothing else. Administrators may clear their own records. See [docs/DASHBOARD_SPECIFICATION.md](docs/DASHBOARD_SPECIFICATION.md).
 - **Printing freeze and releases (EPOST-MO-005):** label and Money Order output change only with the owner; production is deployed only from merged `origin/main`. See [docs/PRINTING_SPECIFICATION.md](docs/PRINTING_SPECIFICATION.md).
 - **Capacity (EPOST-LAUNCH-001A):** browser-side processing; public build files bypass the Worker; check every quota before tests (50 % stop, 80 % warn). See [docs/QUOTA_AND_CAPACITY.md](docs/QUOTA_AND_CAPACITY.md).
-- **Free plan and infrastructure (EPOST-LAUNCH-001B):** Free is 25 per job and 100 per month for Labels and for Money Orders; own Cloudflare account, no GISUPP migration; no purchase without the owner's approval.
+- **Plans and infrastructure (EPOST-LAUNCH-001B):** the published plan table is kept (Free 25 per job, 1,000 a month); own Cloudflare account, no GISUPP migration; no purchase without the owner's approval.

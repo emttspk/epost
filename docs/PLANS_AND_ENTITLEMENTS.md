@@ -6,7 +6,7 @@ replace the seeded figures. Nothing else may hardcode a price or an allowance.
 
 | Plan | PKR/month | Labels job / month | Money Orders job / month | Tracked / month | Complaints / month | Payments |
 |---|---|---|---|---|---|---|
-| Free | 0 | 25 / 100 | 25 / 100 | locked | locked | locked |
+| Free | 0 | 25 / 1,000 | 25 / 1,000 | locked | locked | locked |
 | Business | 1,500 | 250 / 2,500 | 250 / 2,500 | 2,500 | 250 | yes |
 | Premium | 2,500 | 500 / 5,000 | 500 / 5,000 | 5,000 | 500 | yes |
 | Platinum | 15,000 | no fixed limit / 25,000 | no fixed limit / 25,000 | 25,000 | 2,500 | yes, with priority support |

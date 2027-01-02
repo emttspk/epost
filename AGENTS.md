@@ -249,5 +249,5 @@ Owner instruction 2027-01-02. Policy: [docs/QUOTA_AND_CAPACITY.md](docs/QUOTA_AN
 - Production serves `/assets/*` and `/samples/*` without the Worker. No private file may ever be placed there or excluded from it.
 - Run `scripts/epost-quota.ps1` (all limits) before staging or production tests: 50 % stops tests, 80 % is reported to the owner. Never exhaust a live limit.
 - No migration of the account, DNS or resources and no paid plan without the owner’s separate approval.
-- Free plan: 25 Labels and 25 Money Orders per job, 100 of each per month (owner, EPOST-LAUNCH-001B); tracking, complaints and payments locked.
+- The published plan table is kept as it is (owner, 2027-01-02): Free is 25 Labels and 25 Money Orders per job and 1,000 of each per month.
 - ePost keeps its own Cloudflare account; a GISUPP migration is cancelled permanently. Stay on Free until a limit approaches, then ask the owner before buying Paid.

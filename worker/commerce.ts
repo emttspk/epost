@@ -16,22 +16,7 @@ export class CommerceStore {
       CREATE TABLE IF NOT EXISTS sub_history(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, at INTEGER NOT NULL, json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS business(user_id TEXT PRIMARY KEY, json TEXT NOT NULL, locked_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, current TEXT NOT NULL, proposed TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', reason TEXT NOT NULL DEFAULT '', email_verified INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, decided INTEGER);
-      CREATE TABLE IF NOT EXISTS upgrades(user_id TEXT PRIMARY KEY, plan TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS plan_changes(id TEXT PRIMARY KEY);`);
-    this.freeAllowance100();
-  }
-  /** EPOST-LAUNCH-001B, applied once: a saved Free plan that still has the old 1,000 a month gets 100. Any other figure the administrator
-   *  chose stays, and so does everything saved later. Subscriptions, usage and records are not touched. */
-  private freeAllowance100(): void {
-    const id = "free-month-100";
-    if (this.sql.exec("SELECT id FROM plan_changes WHERE id=?", id).toArray().length) return;
-    const row = this.sql.exec("SELECT json FROM plans WHERE id=?", FREE).toArray()[0];
-    if (row) {
-      const saved = JSON.parse(String(row.json)) as Plan, next = { ...saved };
-      for (const key of ["labelsMonth", "moneyMonth"] as const) if (saved[key] === 1000) next[key] = 100;
-      if (next.labelsMonth !== saved.labelsMonth || next.moneyMonth !== saved.moneyMonth) this.sql.exec("UPDATE plans SET json=? WHERE id=?", JSON.stringify(next), FREE);
-    }
-    this.sql.exec("INSERT INTO plan_changes(id) VALUES(?)", id);
+      CREATE TABLE IF NOT EXISTS upgrades(user_id TEXT PRIMARY KEY, plan TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);`);
   }
   plans(): Plan[] {
     const saved = new Map(this.sql.exec("SELECT id,json FROM plans").toArray().map((r) => [String(r.id), JSON.parse(String(r.json)) as Plan]));
