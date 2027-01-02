@@ -14,6 +14,9 @@ foreach ($purpose in 'read', 'deploy') { & $shell -NoProfile -ExecutionPolicy By
 $written = Get-EPostRowsWrittenToday
 Write-Host "[CHECK] rows written in the account today: $written of 100,000 (a run starts only below 50,000)"
 if ($written -lt 0 -or $written -gt 50000) { Write-Host '[STOP] too little of the daily limit is left (or it cannot be read). Nothing was deployed. Run again after 00:00 UTC.'; exit 1 }
+# EPOST-LAUNCH-001A: every other shared limit too.
+& $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'epost-quota.ps1')
+if ($LASTEXITCODE -ne 0) { Write-Host '[STOP] a daily limit is half used or cannot be read. Nothing was deployed. Run again after 00:00 UTC.'; exit 1 }
 Initialize-EPostNative
 $key = [EPost.CredStore]::Read('ePost/worker-STAGING_KEY-staging')
 if (-not $key) { Write-Host '[STOP] no staging key stored'; exit 1 }

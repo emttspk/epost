@@ -7,12 +7,13 @@ import { fileURLToPath } from "node:url";
 import { TMP_DIR } from "./workspace.mjs";
 
 const project = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-export async function startWorker({ port, vars: given = {}, name = "w", keep = false }) {
+export async function startWorker({ port, vars: given = {}, name = "w", keep = false, config }) {
   const vars = { DAILY_BULK_ROWS: 100000000, ...given }; // volume tests run on this PC, where the shared daily limit does not apply
   const persist = join(TMP_DIR, `local-worker-${name}-${port}`);
   if (!keep) rmSync(persist, { recursive: true, force: true }); // keep: restart on the same Durable Object/KV state (configuration changes)
   mkdirSync(persist, { recursive: true });
   const args = [join(project, "node_modules/wrangler/bin/wrangler.js"), "dev", "--local", "--ip", "127.0.0.1", "--port", String(port), "--persist-to", persist];
+  if (config) args.push("--config", config); // tests of a derived configuration (routing.mjs)
   for (const [k, v] of Object.entries(vars)) args.push("--var", `${k}:${v}`);
   const env = { ...process.env, XDG_CONFIG_HOME: join(TMP_DIR, `wrangler-config-${name}`), WRANGLER_HIDE_BANNER: "true", WRANGLER_SEND_METRICS: "false", CI: "1" };
   const child = spawn(process.execPath, args, { cwd: project, env, stdio: ["ignore", "pipe", "pipe"] });

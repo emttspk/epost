@@ -184,7 +184,8 @@ try {
   const waitForLayoutValidation = async () => page.waitForFunction(() => {
     const button = document.querySelector("#downloadMoLayoutPdf");
     const message = document.querySelector("#moMappingFitError")?.textContent ?? "";
-    return Boolean(button && !button.disabled) || message.includes("Mapped layout fields require attention") || message.includes("Full-batch validation failed");
+    // A finished result, not only an enabled button: it is also enabled in the moment before a new check starts.
+    return Boolean(button && !button.disabled && message.includes("PASS ·")) || message.includes("Mapped layout fields require attention") || message.includes("Full-batch validation failed");
   }, undefined, { timeout: 60000 });
   const setFieldBox = async (width, height, alignment = "center") => {
     await page.locator('.mo-editor-field[data-mo-layout-source="declaredPrincipal"]').first().click();

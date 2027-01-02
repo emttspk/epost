@@ -76,9 +76,10 @@ export class Account extends DurableObject {
     this.sql.exec("DELETE FROM activity WHERE id < (SELECT MAX(id) FROM activity) - 500");
   }
   async bands(): Promise<number[]> { const st = (await this.getBlob("settings")) as { bands?: number[] } | null; return st?.bands && core.validBands(st.bands) ? st.bands : core.DEFAULT_BANDS; }
-  async dashboard(agingDays = 15): Promise<Dashboard> {
+  async dashboard(agingDays = 15, tracking = true): Promise<Dashboard> {
     this.ensure();
-    const bands = await this.bands(), today = core.todayPK(), shipments = this.store.all();
+    // A plan without tracking is shown no shipment figures, so no shipment or complaint is read for it (EPOST-LAUNCH-001A).
+    const bands = await this.bands(), today = core.todayPK(), shipments = tracking ? this.store.all() : [];
     const profiles = ((await this.getBlob("profiles")) ?? { profiles: [] }) as { profiles: unknown[] };
     const templates = ((await this.getBlob("templates")) ?? []) as unknown[];
     let inTransit = 0, delivered = 0, returned = 0, notChecked = 0, aging = 0, pendingCount = 0, pendingAmount = 0;
@@ -87,18 +88,19 @@ export class Account extends DurableObject {
       if (core.isOpen(s.status) && core.ageOf(s, today) >= agingDays) aging++;
       const { open } = core.moneyOf(s); if (open) { pendingCount++; pendingAmount += open; }
     }
-    const sum = (where: string, ...args: number[]) => Number(this.sql.exec(`SELECT COALESCE(SUM(count),0) n FROM activity WHERE type IN ('labels_printed','labels_pdf') ${where}`, ...args).one().n);
-    const batches = Number(this.sql.exec("SELECT COUNT(*) n FROM activity WHERE type IN ('labels_printed','labels_pdf')").one().n);
-    const recent = this.sql.exec("SELECT at,type,count FROM activity WHERE type<>'login' ORDER BY id DESC LIMIT 10").toArray().map((r) => ({ at: Number(r.at), type: String(r.type), count: Number(r.count) }));
-    const printedTotal = sum("");
-    const complaints = this.store.complaints();
+    // The activity list is at most 500 rows: read once, then counted here (it was read four times).
+    const log = this.sql.exec("SELECT at,type,count FROM activity ORDER BY id DESC").toArray().map((r) => ({ at: Number(r.at), type: String(r.type), count: Number(r.count) }));
+    const prints = log.filter((r) => r.type === "labels_printed" || r.type === "labels_pdf"), since = now() - 30 * 86400;
+    const total = (list: typeof prints) => list.reduce((n, r) => n + r.count, 0);
+    const recent = log.filter((r) => r.type !== "login").slice(0, 10);
+    const complaints = tracking ? this.store.complaints() : [];
     return {
-      tracking: { ...core.summarize(shipments, today, bands), bandNames: core.BAND_NAMES, bands4: bands, complaints: this.store.complaintCounts(), followUpsDue: core.complaintsDue(complaints as never, today).length },
+      tracking: { ...core.summarize(shipments, today, bands), bandNames: core.BAND_NAMES, bands4: bands, complaints: tracking ? this.store.complaintCounts() : { draft: 0, approved: 0, submitted: 0, closed: 0 }, followUpsDue: core.complaintsDue(complaints as never, today).length },
       shipments: { total: shipments.length, inTransit, delivered, returned, notChecked, aging, agingDays },
       payments: { pendingCount, pendingAmount },
-      labels: { printedTotal, printedLast30Days: sum("AND at>?", now() - 30 * 86400), batches },
+      labels: { printedTotal: total(prints), printedLast30Days: total(prints.filter((r) => r.at > since)), batches: prints.length },
       senderProfiles: profiles.profiles?.length ?? 0, savedMappings: templates.length, recent,
-      hasData: { shipments: shipments.length > 0, labels: batches > 0, activity: recent.length > 0 },
+      hasData: { shipments: shipments.length > 0, labels: prints.length > 0, activity: recent.length > 0 },
     };
   }
   // ---- usage accounting (EPOST-MO-005) ----
@@ -114,7 +116,16 @@ export class Account extends DurableObject {
   async shipList(query: Record<string, unknown>) { this.ensure(); return { ...this.store.list(query, core.todayPK(), await this.bands()), bands: await this.bands() }; }
   async shipExport(query: Record<string, unknown>) { this.ensure(); await this.addActivity("shipments_exported", 1); return this.store.exportRows(query, core.todayPK(), await this.bands()); }
   async shipAdd(raw: unknown, allowReforward: boolean, limit: number | null = null) { this.ensure(); const r = this.store.add(raw, core.todayPK(), allowReforward, this.gate("tracked", limit)); if (r.ok) await this.addActivity("shipment_added", 1); return r; }
-  async shipImport(rows: unknown[], opts: { onDuplicate: string; onReforward: string; dryRun: boolean; batch?: string }, limit: number | null = null) { this.ensure(); const r = this.store.import(rows, core.todayPK(), { ...opts, room: limit === null ? undefined : Math.max(0, limit - this.meter.used(periodOf(), "tracked")), gate: this.gate("tracked", limit) }); if (!opts.dryRun && r.added) await this.addActivity("shipments_imported", r.added); return r; }
+  async shipImport(rows: unknown[], opts: { onDuplicate: string; onReforward: string; dryRun: boolean; batch?: string }, limit: number | null = null) {
+    this.ensure();
+    const meter = this.meter.batch(periodOf(), "tracked", limit);
+    let r: ReturnType<ShipStore["import"]>;
+    // No await between the first count and commit(): another request cannot spend the same allowance.
+    try { r = this.store.import(rows, core.todayPK(), { ...opts, room: limit === null ? undefined : Math.max(0, limit - this.meter.used(periodOf(), "tracked")), gate: (key) => meter.take(fingerprint(key)) }); }
+    finally { meter.commit(); }
+    if (!opts.dryRun && r.added) await this.addActivity("shipments_imported", r.added);
+    return r;
+  }
   async shipUpdate(id: string, patch: Record<string, unknown>) { this.ensure(); return this.store.update(id, patch, core.todayPK()); }
   async shipRemove(id: string) { this.ensure(); const ok = this.store.remove(id); if (ok === true) await this.addActivity("shipment_removed", 1); return ok; }
   async shipStatusImport(updates: { article: string; status: string; asOf: string; booked: string }[], dryRun: boolean) { this.ensure(); return this.store.statusImport(updates, core.todayPK(), dryRun); }

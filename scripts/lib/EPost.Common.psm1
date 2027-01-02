@@ -105,4 +105,47 @@ function Get-EPostRowsWrittenToday {
     } catch { return -1 }
 }
 
-Export-ModuleMember -Function Get-EPostRowsWrittenToday, Initialize-EPostNative, Get-EPostIdentity, Get-EPostCredentialTarget, Get-EPostSecret, Set-EPostSecret, Remove-EPostSecret, New-EPostReport, Add-EPostCheck, Test-EPostReport
+# Today's use of every Workers Free limit (EPOST-LAUNCH-001A), split into production, staging and the account total, from Cloudflare's own
+# analytics with the read-only token. Returns $null when any figure cannot be read: an unknown figure is never treated as zero.
+function Get-EPostUsageToday {
+    $identity = Get-EPostIdentity
+    $token = Get-EPostSecret 'cf-read'
+    if (-not $token) { return $null }
+    $headers = @{ Authorization = "Bearer $token" }
+    $api = 'https://api.cloudflare.com/client/v4'
+    $day = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+    $f = 'limit:1000,filter:{date_geq:"' + $day + '"}'
+    $query = 'query{viewer{accounts(filter:{accountTag:"' + $identity.CfAccountId + '"}){' +
+        "w: workersInvocationsAdaptive($f){sum{requests} dimensions{scriptName}} " +
+        "d: durableObjectsInvocationsAdaptiveGroups($f){sum{requests} dimensions{scriptName}} " +
+        "p: durableObjectsPeriodicGroups($f){sum{duration rowsRead rowsWritten} dimensions{namespaceId}} " +
+        "s: durableObjectsSqlStorageGroups($f){max{storedBytes} dimensions{namespaceId}} " +
+        "k: kvOperationsAdaptiveGroups($f){sum{requests} dimensions{actionType namespaceId}} " +
+        "b: kvStorageAdaptiveGroups($f){max{byteCount} dimensions{namespaceId}}}}}"
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $reply = Invoke-RestMethod -Method Post -Uri "$api/graphql" -Headers $headers -ContentType 'application/json' -Body (@{ query = $query } | ConvertTo-Json)
+        if ($reply.errors) { return $null }
+        $namespaces = @((Invoke-RestMethod -Uri "$api/accounts/$($identity.CfAccountId)/workers/durable_objects/namespaces?per_page=100" -Headers $headers).result)
+        $manifest = Get-Content (Join-Path $identity.AppRoot 'docs\PROJECT_ISOLATION.json') -Raw | ConvertFrom-Json
+    } catch { return $null }
+    $scope = @{}; foreach ($n in $namespaces) { $scope[$n.id] = $n.script }
+    $kvScope = @{ ($manifest.kv.epost) = 'epost'; ($manifest.kv.'epost-staging') = 'epost-staging' }
+    $use = @{}
+    $add = { param($metric, $worker, $value) if (-not $use.ContainsKey($metric)) { $use[$metric] = @{ production = 0.0; staging = 0.0; account = 0.0 } }
+        $use[$metric].account += $value
+        if ($worker -eq 'epost') { $use[$metric].production += $value } elseif ($worker -eq 'epost-staging') { $use[$metric].staging += $value } }
+    $a = $reply.data.viewer.accounts[0]
+    foreach ($m in 'Worker requests', 'Durable Object requests', 'Durable Object duration (GB-s)', 'SQLite rows read', 'SQLite rows written', 'SQLite stored bytes', 'KV reads', 'KV writes', 'KV deletes', 'KV lists', 'KV stored bytes') { & $add $m '' 0 }
+    foreach ($g in @($a.w)) { if ($g) { & $add 'Worker requests' $g.dimensions.scriptName $g.sum.requests } }
+    foreach ($g in @($a.d)) { if ($g) { & $add 'Durable Object requests' $g.dimensions.scriptName $g.sum.requests } }
+    foreach ($g in @($a.p)) { if ($g) { $w = $scope[$g.dimensions.namespaceId]
+        & $add 'Durable Object duration (GB-s)' $w $g.sum.duration; & $add 'SQLite rows read' $w $g.sum.rowsRead; & $add 'SQLite rows written' $w $g.sum.rowsWritten } }
+    foreach ($g in @($a.s)) { if ($g) { & $add 'SQLite stored bytes' $scope[$g.dimensions.namespaceId] $g.max.storedBytes } }
+    $kvName = @{ read = 'KV reads'; write = 'KV writes'; delete = 'KV deletes'; list = 'KV lists' }
+    foreach ($g in @($a.k)) { if ($g -and $kvName.ContainsKey($g.dimensions.actionType)) { & $add $kvName[$g.dimensions.actionType] $kvScope[$g.dimensions.namespaceId] $g.sum.requests } }
+    foreach ($g in @($a.b)) { if ($g) { & $add 'KV stored bytes' $kvScope[($g.dimensions.namespaceId -replace '-', '')] $g.max.byteCount } }
+    return $use
+}
+
+Export-ModuleMember -Function Get-EPostUsageToday, Get-EPostRowsWrittenToday, Initialize-EPostNative, Get-EPostIdentity, Get-EPostCredentialTarget, Get-EPostSecret, Set-EPostSecret, Remove-EPostSecret, New-EPostReport, Add-EPostCheck, Test-EPostReport

@@ -21,12 +21,14 @@ export class ShipStore {
     sql.exec(`CREATE TABLE IF NOT EXISTS shipments(id TEXT PRIMARY KEY, article TEXT NOT NULL, akey TEXT NOT NULL, dno INTEGER NOT NULL DEFAULT 1, booked TEXT NOT NULL, recipient TEXT NOT NULL DEFAULT '', destination TEXT NOT NULL DEFAULT '',
         service TEXT NOT NULL DEFAULT '', amount REAL, payment TEXT NOT NULL DEFAULT 'none', notes TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'unverified', ssource TEXT NOT NULL DEFAULT 'manual', sat TEXT,
         origin TEXT NOT NULL DEFAULT 'api', created INTEGER NOT NULL, updated INTEGER NOT NULL, UNIQUE(akey,dno));
-      CREATE INDEX IF NOT EXISTS shipments_akey ON shipments(akey);
+      DROP INDEX IF EXISTS shipments_akey;
       CREATE TABLE IF NOT EXISTS complaints(id TEXT PRIMARY KEY, status TEXT NOT NULL, json TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS shipment_meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);`);
     // EPOST-006C: which import batch a confirmed dispatch came from ('' = recorded on its own). Added in place; existing rows are untouched.
     if (!sql.exec("SELECT name FROM pragma_table_info('shipments') WHERE name='batch'").toArray().length) sql.exec("ALTER TABLE shipments ADD COLUMN batch TEXT NOT NULL DEFAULT ''");
-    sql.exec("CREATE INDEX IF NOT EXISTS shipments_batch ON shipments(batch) WHERE batch<>''");
+    // EPOST-LAUNCH-001B: no index on batch. It cost one more row written for every imported record and served one lookup, which now reads the
+    // customer's own records as the list and the dashboard already do. Uniqueness of a dispatch is still UNIQUE(akey,dno).
+    sql.exec("DROP INDEX IF EXISTS shipments_batch");
     // EPOST-007: payment history. Append-only: entries are never changed or deleted, a mistake is reversed by a new entry. `received` and `accepted` are
     // the current position on the shipment row (received NULL = no history yet, the earlier payment mark counts). ekey makes a repeated request harmless.
     if (!sql.exec("SELECT name FROM pragma_table_info('shipments') WHERE name='received'").toArray().length) { sql.exec("ALTER TABLE shipments ADD COLUMN received REAL"); sql.exec("ALTER TABLE shipments ADD COLUMN accepted INTEGER NOT NULL DEFAULT 0"); }
@@ -48,10 +50,10 @@ export class ShipStore {
   private byKey(key: string): Rec[] { return this.sql.exec("SELECT * FROM shipments WHERE akey=? ORDER BY dno", key).toArray().map(toRec); }
   private insert(rec: ShipRecord, origin: string, id = newId()): Rec {
     const t = now(), status = rec.status, src = status === "unverified" ? "manual" : core.statusSource(rec.statusSource), at = status === "unverified" ? null : (rec.statusAt ?? null);
-    this.sql.exec("INSERT INTO shipments(id,article,akey,dno,booked,recipient,destination,service,amount,payment,notes,status,ssource,sat,origin,batch,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      id, rec.article, core.articleKey(rec.article), rec.dispatchNo ?? 1, rec.booked, rec.recipient, rec.destination, rec.service, rec.amount, rec.payment, rec.notes, status, src, at, origin, rec.batch ?? "", t, t);
     // A new dispatch takes the net rule. The earlier notebook's records are older than the rule and wait for the customer's review.
-    if (origin !== "legacy") this.sql.exec("UPDATE shipments SET commission=? WHERE id=?", core.commissionFor(rec.article, rec.amount), id);
+    // Written once (EPOST-LAUNCH-001A): a second statement for the commission cost one more row written per record.
+    this.sql.exec("INSERT INTO shipments(id,article,akey,dno,booked,recipient,destination,service,amount,payment,notes,status,ssource,sat,origin,batch,commission,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      id, rec.article, core.articleKey(rec.article), rec.dispatchNo ?? 1, rec.booked, rec.recipient, rec.destination, rec.service, rec.amount, rec.payment, rec.notes, status, src, at, origin, rec.batch ?? "", origin === "legacy" ? null : core.commissionFor(rec.article, rec.amount), t, t);
     return this.byId(id)!;
   }
 
