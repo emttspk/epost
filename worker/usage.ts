@@ -27,6 +27,26 @@ export class UsageStore {
     if (charged) this.sql.exec("INSERT OR REPLACE INTO usage_count(period,kind,n) VALUES(?,?,?)", period, kind, used + charged);
     return { ok: true, charged, used: used + charged };
   }
+  /** Counting for one large job, with the same rule as claim(): the marks are written once at the end instead of two rows for every record
+   *  (EPOST-LAUNCH-001A). The caller runs the whole job without waiting and always calls commit(). */
+  batch(period: string, kind: string, limit: number | null): { take(key: string): boolean; commit(): void } {
+    const buckets = new Map<string, Set<string>>(), changed = new Set<string>(); let used = this.used(period, kind), charged = 0;
+    return {
+      take: (key) => {
+        const b = key.slice(0, 2);
+        let seen = buckets.get(b);
+        if (!seen) buckets.set(b, seen = new Set(String(this.sql.exec("SELECT keys FROM usage_seen WHERE kind=? AND bucket=?", kind, b).toArray()[0]?.keys ?? "").split(",").filter(Boolean)));
+        if (seen.has(key)) return true;
+        if (limit !== null && used + charged + 1 > limit) return false;
+        seen.add(key); changed.add(b); charged += 1; return true;
+      },
+      commit: () => {
+        for (const b of changed) this.sql.exec("INSERT OR REPLACE INTO usage_seen(kind,bucket,keys) VALUES(?,?,?)", kind, b, [...buckets.get(b)!].join(","));
+        if (charged) this.sql.exec("INSERT OR REPLACE INTO usage_count(period,kind,n) VALUES(?,?,?)", period, kind, used + charged);
+        used += charged; charged = 0; changed.clear();
+      },
+    };
+  }
   history(): { period: string; kind: string; n: number }[] { return this.sql.exec("SELECT period,kind,n FROM usage_count ORDER BY period DESC, kind LIMIT 96").toArray().map((r) => ({ period: String(r.period), kind: String(r.kind), n: Number(r.n) })); }
 }
 /** Names and fingerprints of files already imported, so the same file is not imported twice from another device. No file content is kept. */

@@ -330,7 +330,7 @@ export async function handleApi(request: Request, env: ApiEnv, url: URL): Promis
     }
   }
   if (path === "dashboard" && method === "GET") {
-    const dashboard = await account.dashboard(Math.min(365, Math.max(1, Number(url.searchParams.get("aging")) || 15)));
+    const dashboard = await account.dashboard(Math.min(365, Math.max(1, Number(url.searchParams.get("aging")) || 15)), allows(plan!, "tracking"));
     // A plan without tracking shows no figures from stored shipments (they are kept, not shown).
     if (allows(plan!, "tracking")) return json({ dashboard });
     const none = { count: 0, amount: 0 }, t = dashboard.tracking;

@@ -5,7 +5,7 @@ const sub = (patch: object) => ({ plan: "business", start: "2027-01-01", expires
 describe("plans (EPOST-MO-005)", () => {
   it("has the four owner-approved plans", () => {
     expect(DEFAULT_PLANS.map((p) => [p.id, p.price, p.labelsBatch, p.labelsMonth, p.moneyBatch, p.moneyMonth, p.trackedMonth, p.complaintsMonth])).toEqual([
-      ["free", 0, 25, 1000, 25, 1000, 0, 0], ["business", 1500, 250, 2500, 250, 2500, 2500, 250], ["premium", 2500, 500, 5000, 500, 5000, 5000, 500], ["platinum", 15000, null, 25000, null, 25000, 25000, 2500]]);
+      ["free", 0, 25, 100, 25, 100, 0, 0], ["business", 1500, 250, 2500, 250, 2500, 2500, 250], ["premium", 2500, 500, 5000, 500, 5000, 5000, 500], ["platinum", 15000, null, 25000, null, 25000, 25000, 2500]]);
   });
   it("starts the month at midnight in Pakistan", () => {
     expect(periodOf(Date.parse("2027-01-31T18:59:59Z"))).toBe("2027-01");

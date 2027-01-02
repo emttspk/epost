@@ -1,5 +1,7 @@
 // Account sync for browser-local data. Signed-in customers get their sender profiles, saved column mappings and shipment notebook stored in
 // their own account; signed-out visitors keep using local storage only (nothing leaves the device). Shared by the label workspace and Tracking.
+import { api } from "./api.js";
+
 const OWNER = "epost-sync-owner";
 export const KEYS = {
   profiles: "epost-sender-profiles-v1", templates: "epost-label-templates-v1", lastMapping: "epost-label-mapping-v2", shipments: "epost-shipment-notebook-v1", labelPrefs: "epost-label-prefs-v1",
@@ -22,7 +24,9 @@ export function clearLocalAccountData() { for (const key of Object.values(KEYS))
 /** Signs the browser copy to the account: hydrate from the account, adopt guest data into an empty account, then mirror later changes. */
 export async function startSync(names) {
   let user;
-  try { user = (await call("me")).user; } catch { return null; } // no API (local development) or offline: guest mode
+  const answer = await api("me"); // shared with the shell of the same screen
+  if (!answer.ok) return null; // no API (local development) or offline: guest mode
+  user = answer.data.user;
   if (!user) { signedIn = false; return null; }
   signedIn = true;
   // Data left in this browser by a DIFFERENT customer must never reach this account.

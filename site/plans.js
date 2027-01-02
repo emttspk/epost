@@ -5,7 +5,7 @@ export const LIMIT_LABELS = { labelsBatch: "Labels per print job", labelsMonth: 
 export const USAGE_KINDS = { labels: "labels", money: "money", tracked: "tracked", complaints: "complaints" };
 const plan = (id, name, price, limits, flags = {}) => ({ id, name, price, payments: false, priority: false, fairUse: false, active: true, ...limits, ...flags });
 export const DEFAULT_PLANS = [
-  plan("free", "Free", 0, { labelsBatch: 25, labelsMonth: 1000, moneyBatch: 25, moneyMonth: 1000, trackedMonth: 0, complaintsMonth: 0 }),
+  plan("free", "Free", 0, { labelsBatch: 25, labelsMonth: 100, moneyBatch: 25, moneyMonth: 100, trackedMonth: 0, complaintsMonth: 0 }),
   plan("business", "Business", 1500, { labelsBatch: 250, labelsMonth: 2500, moneyBatch: 250, moneyMonth: 2500, trackedMonth: 2500, complaintsMonth: 250 }, { payments: true }),
   plan("premium", "Premium", 2500, { labelsBatch: 500, labelsMonth: 5000, moneyBatch: 500, moneyMonth: 5000, trackedMonth: 5000, complaintsMonth: 500 }, { payments: true }),
   plan("platinum", "Platinum", 15000, { labelsBatch: null, labelsMonth: 25000, moneyBatch: null, moneyMonth: 25000, trackedMonth: 25000, complaintsMonth: 2500 }, { payments: true, priority: true, fairUse: true }),

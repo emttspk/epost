@@ -38,7 +38,7 @@ try {
   }
   ok("C00 an administrator has every module and no allowance");
   const plans = (await get(client(), "plans")).data.plans, row = (p) => [p.id, p.price, p.labelsBatch, p.labelsMonth, p.moneyBatch, p.moneyMonth, p.trackedMonth, p.complaintsMonth, p.payments, p.priority];
-  assert.deepEqual(plans.map(row), [["free", 0, 25, 1000, 25, 1000, 0, 0, false, false], ["business", 1500, 250, 2500, 250, 2500, 2500, 250, true, false], ["premium", 2500, 500, 5000, 500, 5000, 5000, 500, true, false], ["platinum", 15000, null, 25000, null, 25000, 25000, 2500, true, true]]);
+  assert.deepEqual(plans.map(row), [["free", 0, 25, 100, 25, 100, 0, 0, false, false], ["business", 1500, 250, 2500, 250, 2500, 2500, 250, true, false], ["premium", 2500, 500, 5000, 500, 5000, 5000, 500, true, false], ["platinum", 15000, null, 25000, null, 25000, 25000, 2500, true, true]]);
   ok("C01 the four plans, prices and allowances come from one configuration");
 
   const free = await account(`free-a-${RUN}@example.com`), other = await account(`free-b-${RUN}@example.com`);
@@ -63,13 +63,13 @@ try {
   assert.equal((await claim(free, "labels", ["not-a-key"])).status, 422);
   ok("C03 batch limit 25 exactly; the same documents again are not charged");
 
-  for (let i = 0; i < 38; i++) assert.equal((await claim(free, "labels", keys(25))).status, 200);
-  assert.equal((await get(free, "me/plan")).data.usage.labels, 975);
+  for (let i = 0; i < 2; i++) assert.equal((await claim(free, "labels", keys(25))).status, 200);
+  assert.equal((await get(free, "me/plan")).data.usage.labels, 75);
   const race = await Promise.all(Array.from({ length: 5 }, () => claim(free, "labels", keys(25))));
-  assert.deepEqual(race.map((r) => r.status).sort(), [200, 403, 403, 403, 403]); assert.equal((await get(free, "me/plan")).data.usage.labels, 1000);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 403, 403, 403, 403]); assert.equal((await get(free, "me/plan")).data.usage.labels, 100);
   assert.equal((await claim(free, "labels", keys(1))).data.code, "month"); assert.equal((await claim(free, "labels", first)).status, 200);
   const same = keys(25); await Promise.all([1, 2, 3].map(() => claim(other, "money", same))); assert.equal((await get(other, "me/plan")).data.usage.money, 25);
-  ok("C04 monthly limit 1,000 exactly, also under concurrent requests; a repeated concurrent job is charged once; accounts are separate");
+  ok("C04 monthly limit 100 exactly, also under concurrent requests; a repeated concurrent job is charged once; accounts are separate");
 
   const paid = await account(`biz-${RUN}@example.com`);
   assert.equal((await setPlan(paid, "business")).id, "business");

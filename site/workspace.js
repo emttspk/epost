@@ -1,5 +1,7 @@
 // ePost.pk workspace shell: mobile sidebar, account menu and sign-out. Shared by every workspace module (also the label engine page).
 // Access control is enforced by the Worker (every /workspace/ page needs a session); this script only decorates the shell.
+import { api } from "./api.js";
+
 const body = document.body;
 const menuBtn = document.querySelector(".ws-menu");
 const scrim = document.querySelector(".ws-scrim");
@@ -61,18 +63,17 @@ function usageLine({ plan, usage }) {
 
 (async () => {
   try {
-    const response = await fetch("/api/me", { credentials: "same-origin" });
-    if (!response.ok) return;
-    const { user } = await response.json();
+    const response = await api("me");
+    const user = response.ok ? response.data.user : null;
     if (!user) return;
     const label = user.name || user.email;
     document.querySelector(".ws-name").textContent = label;
     document.querySelector(".ws-avatar").textContent = (label.trim()[0] ?? "?").toUpperCase();
     document.querySelector("#wsEmail").textContent = user.email;
     if (user.role === "admin") document.querySelector("#wsAdmin").hidden = false;
-    const plan = await fetch("/api/me/plan", { credentials: "same-origin" });
+    const plan = await api("me/plan");
     if (!plan.ok) return;
-    const data = await plan.json();
+    const data = plan.data;
     lockModules(data.locked ?? []);
     usageLine(data);
   } catch { /* the label engine also runs locally without the account API */ }

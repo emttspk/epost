@@ -25,8 +25,10 @@ export function classifyCodWeight(weightKg: number | undefined): ArticleClass | 
   return weightKg < 2 ? "letter" : "parcel";
 }
 
+// One formatter for every form (EPOST-LAUNCH-001A): building one for each record was most of the time of a 5,000-record list.
+const KARACHI = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", day: "2-digit", month: "2-digit", year: "numeric" });
 export function karachiDate(now: Date): string {
-  const part = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", day: "2-digit", month: "2-digit", year: "numeric" }).formatToParts(now);
+  const part = KARACHI.formatToParts(now);
   const get = (type: string) => part.find((item) => item.type === type)!.value;
   return `${get("day")}-${get("month")}-${get("year")}`;
 }

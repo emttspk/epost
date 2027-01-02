@@ -38,6 +38,8 @@ for (const form of document.querySelectorAll("form[data-api]")) {
 
 // Signed-in visitors see Dashboard / Sign out instead of Sign in. A visitor without a session makes one cheap request that touches no stored data.
 (async () => {
+  // The workspace has no public header: nothing here to change, so nothing is asked (EPOST-LAUNCH-001A).
+  if (!document.querySelector(".header-actions .sign")) return;
   try {
     const response = await fetch("/api/me", { credentials: "same-origin" });
     if (!response.ok) return;

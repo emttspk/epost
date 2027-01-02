@@ -78,3 +78,6 @@ An import sends 0 bytes of customer data.
 - IndexedDB `epost-workspace` version 2 adds `selection`: the selected record numbers of each batch. A new batch starts with every record selected. It stays in this browser and is deleted with the batch.
 - Tables show 10, 25 or 50 records per page (10 at first) with page, filtered and full selection.
 - `src/workspace/label-check.ts` runs the label engine's own check for every record. The dashboard and Labels both show how many records can be printed and why the others cannot. "Valid" means complete data; it does not mean that the text fits a label.
+
+## Server use (EPOST-LAUNCH-001A)
+See [QUOTA_AND_CAPACITY.md](QUOTA_AND_CAPACITY.md).
