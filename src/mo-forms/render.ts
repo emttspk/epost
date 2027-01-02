@@ -2,6 +2,7 @@
  * Preview documents for the supplied forms (EPOST-MO-002). The artwork HTML is passed in by the caller (it is not stored here) and is drawn
  * unchanged. Physical output is the established one: A4 landscape, two halves of 148.5 x 210 mm, the same fit factor as the current engine.
  */
+import { layoutArtwork } from "./artwork-layout.js";
 import type { MoFormData } from "./data";
 import { MO_FORM_FIELDS, MO_STRIKES, type Field } from "./fields";
 
@@ -18,7 +19,7 @@ const escape = (value: string) => value.replace(/[&<>"]/gu, (c) => ({ "&": "&amp
 export function artworkPages(html: string): readonly [string, string] {
   const pages = html.match(/<section\b[\s\S]*?<\/section>/gu);
   if (pages?.length !== 2 || /<script\b|<iframe\b|<img\b|\son\w+=/iu.test(pages.join(""))) throw new Error("MO_ARTWORK_UNEXPECTED");
-  const own = pages.map((page) => page.replace(/'FormNastaleeq',/gu, ""));
+  const own = pages.map((page) => layoutArtwork(page.replace(/'FormNastaleeq',/gu, "")));
   return [own[0], own[1]];
 }
 

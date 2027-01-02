@@ -1,4 +1,5 @@
 /** Field-level tests for the three approved Money Order forms (EPOST-MO-002, EPOST-MO-003). All data is fictional. */
+import { validateBlob } from "../worker/validate";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -35,11 +36,11 @@ describe("VPL and VPP: net = gross less the existing commission", () => {
     expect(v.sender1).toBe("Sample Buyer");
     expect(v.sender2).toContain("House 1, Sample Street, Multan, Punjab");
     expect(v.sender2).toContain("03000000000");
-    expect(v.sender3).toBe("11111-1111111-1");
+    expect(v.sender3).toBe("CNIC - 11111-1111111-1"); // owner, 2027-01-02: printed with its name
     expect(v.payee1).toBe("Sample Seller");
     expect(v.payee2).toContain("Shop 2, Example Market, Lahore, Punjab");
     expect(v.payee2).toContain("03110000000");
-    expect(v).toMatchObject({ payee3: "22222-2222222-2", payeePc: "54000", declDate: "09-03-2026" });
+    expect(v).toMatchObject({ payee3: "CNIC - 22222-2222222-2", payeePc: "54000", declDate: "09-03-2026" });
     expect(v).toMatchObject({ intDate: "09-03-2026" });
     expect(v.intFor).toBeUndefined(); // «برائے» is for the product, which is not mapped
     expect(v).toMatchObject({ intTo: "Sample Buyer", intToPhone: "03000000000" });
@@ -118,9 +119,9 @@ describe("date, fields and isolation", () => {
       expect(fields.map((f) => f.id).join()).not.toMatch(/office|clerk|stamp|oblong|band/iu);
     }
   });
-  it("prints amounts, article numbers and the intimation name and number bold", () => {
+  it("prints amounts, article numbers, the intimation and the seller/receiver block bold, not the sender's", () => {
     for (const fields of Object.values(MO_FORM_FIELDS)) {
-      for (const field of fields) expect(Boolean(field.bold), field.id).toBe(/^(?:amount|figures|words|couponAmt|backRs|backWords|articleNo|int(?:Rs|Ps|Kind|Item|To(?:Phone)?$))/u.test(field.id));
+      for (const field of fields) expect(Boolean(field.bold), field.id).toBe((field.side === "front" && /^payee[123]$/u.test(field.id)) || /^(?:amount|figures|words|couponAmt|backRs|backWords|articleNo|int(?:Rs|Ps|Kind|Item|To(?:Phone)?$))/u.test(field.id));
     }
   });
   it("keeps the established fit: same scale and offset as the current engine, on a 148.5 x 210 half", () => {
@@ -136,7 +137,10 @@ describe("date, fields and isolation", () => {
   it("is used only by the gated Money Order screen", () => {
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
     const users = [...walk("src"), ...walk("site")].filter((file) => /\.(ts|js|html)$/u.test(file) && !file.includes("mo-forms") && readFileSync(file, "utf8").includes("mo-forms"));
-    expect(users.map((file) => file.replaceAll("\\", "/")).sort()).toEqual(["src/workspace/mo-output.ts", "src/workspace/money-orders.ts"]);
+    expect(users.map((file) => file.replaceAll("\\", "/")).sort()).toEqual(["src/workspace/mo-cnic.ts", "src/workspace/mo-output.ts", "src/workspace/money-orders.ts"]);
+    // The CNIC popup is part of that screen: nothing else loads it.
+    const askers = [...walk("src"), ...walk("site")].filter((file) => readFileSync(file, "utf8").includes('from "./mo-cnic"'));
+    expect(askers.map((file) => file.replaceAll("\\", "/"))).toEqual(["src/workspace/mo-output.ts"]);
   });
 });
 
@@ -165,5 +169,12 @@ describe("several money orders for one shipment (EPOST-MO-003)", () => {
   });
   it("keeps the physical output equal to the established engine", () => {
     for (const key of ["halfWidthMm", "sheetHeightMm", "uniformScale"] as const) expect(MO_FORM_GEOMETRY[key]).toBe(OLD_GEOMETRY[key]);
+  });
+});
+
+describe("the saved Seller/Sender CNIC (owner, 2027-01-02)", () => {
+  it("stores a formatted number per sender and nothing else", () => {
+    expect(validateBlob("moCnic", { byProfile: { "test-profile": "35202-1234567-1" }, note: "x" })).toEqual({ byProfile: { "test-profile": "35202-1234567-1" } });
+    for (const bad of [null, {}, { byProfile: { a: "123" } }, { byProfile: { "a b": "35202-1234567-1" } }, { byProfile: { a: 3520212345671 } }]) expect(() => validateBlob("moCnic", bad)).toThrow();
   });
 });

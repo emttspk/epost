@@ -42,7 +42,7 @@ Pages under `/workspace/` (EPOST-006A: dashboard, labels, money-orders, tracking
 4. Registration and reset never reveal whether an address exists; login errors are identical for unknown address and wrong password (a dummy hash is computed).
 5. Rate limits (Directory counters keyed by hashes): register 5/h/IP, login 20/15 min/IP and 6/15 min per address+IP, forgot/resend/verify/reset/password/delete limits.
 6. Password change and reset revoke other sessions; suspension revokes all; deletion removes the user, tokens, sessions, the Account object and the linked early-access record.
-7. CNIC is refused in every stored document (server-side), and never stored by the workspace (existing rule).
+7. CNIC is refused in every stored document (server-side) except `moCnic`, which holds only the Money Order Seller/Sender number per sender profile (owner, 2027-01-02). It is included in the account export and never put in browser storage or logs.
 8. Early-access sign-ups never create accounts. Registering with the same address links the single existing record (`accountLinkedAt`) — no duplicates.
 9. Administrators see account metadata only, never customer business documents.
 10. Uploaded spreadsheets are parsed in the browser and never sent to the Worker; formulas are never executed (existing rule); the 10 MB limit stays in `src/main.ts`.

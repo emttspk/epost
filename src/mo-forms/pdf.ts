@@ -7,6 +7,7 @@
 import type { PDFEmbeddedPage, PDFImage } from "pdf-lib";
 import type { MoFormData } from "./data";
 import { MO_FORM_FIELDS, MO_STRIKES, type Field } from "./fields";
+import { ARTWORK_PAGE_MM } from "./artwork-layout.js";
 import { fitValue, hasValues, MO_ARTWORK, MO_FORM_GEOMETRY, MO_OFFSET_MM, MO_SCALE, type Placed } from "./render";
 
 const PT_MM = 25.4 / 72, PX_MM = 96 / 25.4, MM_PT = 72 / 25.4, DPI_MM = 300 / 25.4, PAD_MM = 1.2;
@@ -40,7 +41,7 @@ export async function moPdf(sheets: readonly (readonly (MoFormData | null)[])[],
         if (!data) continue;
         if (data.blocked.length) throw new Error("MO_FORM_BLOCKED");
         const originMm = h * MO_FORM_GEOMETRY.halfWidthMm + MO_OFFSET_MM;
-        if (forms) page.drawPage((await background(data.form))[side === "front" ? 0 : 1], { x: originMm * MM_PT, y: pageHeight - MO_ARTWORK.heightMm * MO_SCALE * MM_PT, width: MO_ARTWORK.widthMm * MO_SCALE * MM_PT, height: MO_ARTWORK.heightMm * MO_SCALE * MM_PT });
+        if (forms) page.drawPage((await background(data.form))[side === "front" ? 0 : 1], { x: originMm * MM_PT, y: pageHeight - ARTWORK_PAGE_MM * MO_SCALE * MM_PT, width: MO_ARTWORK.widthMm * MO_SCALE * MM_PT, height: ARTWORK_PAGE_MM * MO_SCALE * MM_PT });
         const draw = async (at: Placed, isBold: boolean): Promise<void> => {
           const sizeMm = at.pt * PT_MM, baselineMm = at.height / 2 + sizeMm * (0.905 - 0.212) / 2;
           const plain = at.text.replace(/[⁦-⁩]/gu, "");

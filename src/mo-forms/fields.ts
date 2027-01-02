@@ -2,6 +2,7 @@
  * Positions of the populated fields, in millimetres from the top-left of one supplied 148 x 210 mm form page (measured in EPOST-MO-001).
  * Coordinates only: the official artwork is NOT in this repository. Fields for postal staff are deliberately absent, so they cannot be filled.
  */
+import { PARTY_GAIN_MM } from "./artwork-layout.js";
 import type { ArticleClass, FormKey } from "./data";
 
 export type Slot = readonly [x: number, y: number, width: number, height: number];
@@ -50,6 +51,11 @@ const onAmountLine = (field: Field): Field => {
 };
 const emphasised = (fields: readonly Field[]): readonly Field[] => fields.map((field) => onAmountLine(BOLD.has(field.id) ? { ...field, bold: true } : field));
 
+/** Owner, 2027-01-02: only the seller/receiver (payee) name and address are bold and larger; the sender's print normally. Both sit just above
+ *  their rules and use the longer lines of artwork-layout.js (a long text still shrinks to fit). */
+const parties = (form: FormKey, fields: readonly Field[]): readonly Field[] => fields.map((field) => (field.side !== "front" || !/^(sender|payee|remitter)[123]$/u.test(field.id) ? field
+  : { ...field, ...(field.id.startsWith("payee") ? { bold: true, pt: field.id.endsWith("1") ? 11.5 : field.pt + 0.5 } : {}), slots: field.slots.map(([x, y, w, h]): Slot => [x, Math.round((y - 0.6) * 10) / 10, Math.round((w + PARTY_GAIN_MM[form]) * 10) / 10, h]) }));
+
 const FIELDS: Readonly<Record<FormKey, readonly Field[]>> = {
   vp: article({ art: [86.6, 46.1, 55.6, 4.8], box: 46.1, words: 53, fig: [[50.5, 78, 43, 4.8], [5.6, 78, 43, 4.8]], urdu: 82.9, s1: 93.3, r1: 120.8, date: 144.2, int: 159.5, kind: 177.6, item: 183.3, to: 191.1 }),
   cod: article({ art: [89, 44.7, 53.1, 4.8], box: 44.7, words: 51.6, fig: [[5.6, 80, 99.2, 4.8]], urdu: 85, s1: 95.3, r1: 122.8, date: 146.3, int: 160.2, kind: 178.3, item: 184.1, to: 191.8 }),
@@ -81,7 +87,7 @@ const FIELDS: Readonly<Record<FormKey, readonly Field[]>> = {
     digits(B("backSenderPc", 10, "center", [5.8, 191.6, 34.4, 5.3])),
   ],
 };
-export const MO_FORM_FIELDS: Readonly<Record<FormKey, readonly Field[]>> = Object.freeze({ vp: emphasised(FIELDS.vp), cod: emphasised(FIELDS.cod), mob: emphasised(FIELDS.mob) });
+export const MO_FORM_FIELDS: Readonly<Record<FormKey, readonly Field[]>> = Object.freeze({ vp: emphasised(parties("vp", FIELDS.vp)), cod: emphasised(parties("cod", FIELDS.cod)), mob: emphasised(parties("mob", FIELDS.mob)) });
 
 /** Strike-through of the class that does not apply, on the article-kind mark and in the certification (front side). */
 export const MO_STRIKES: Readonly<Record<"vp" | "cod", Readonly<Record<ArticleClass, readonly (readonly [x: number, y: number, width: number])[]>>>> = Object.freeze({
